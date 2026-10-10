@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferry screen sketch</title>
+<style>
+/*FONTS*/
+:root {
+  --paper: #F6F3EB; --paper-2: #FBF9F4; --ink: #284734; --ink-2: #1F3328; --sage: #8FA394;
+  --rule: #DAD5C8; --tint-1: #E3E7DF; --tint-2: #C9D3CA; --tint-3: #A9B8AC; --rust: #9C4A2E; --ink-press: #1f3a2a;
+  --serif: 'Thmanyah Serif Display', Georgia, serif;
+  --sans: 'Thmanyah Sans', -apple-system, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --ease-brand: cubic-bezier(.22, .8, .2, 1); --t-brand: .34s;
+  --dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg fill='none' stroke='%23284734' stroke-opacity='.13' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M8.5 11h5M33 8.5v5M11 30.5v5M30.5 33h5'/%3E%3C/g%3E%3C/svg%3E");
+  --dots-night: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg fill='none' stroke='%23F6F3EB' stroke-opacity='.09' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M8.5 11h5M33 8.5v5M11 30.5v5M30.5 33h5'/%3E%3C/g%3E%3C/svg%3E");
+  --glass: rgba(246, 243, 235, .92);
+  --line: var(--rule);
+  --text: var(--ink-2); --quiet: var(--sage); --head: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-font-smoothing: antialiased; }
+body { background: var(--paper) var(--dots); background-size: 44px 44px; color: var(--ink-2); font: 400 15px/1.45 var(--sans); }
+svg { display: block; }
+.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ic.sm { width: 18px; height: 18px; }
+.ic.xs { width: 14px; height: 14px; stroke-width: 1.8; }
+
+/* page */
+.page { max-width: 1440px; margin: 0 auto; padding: 56px 40px 120px; }
+.hero { display: flex; align-items: flex-end; gap: 28px; margin-bottom: 18px; flex-wrap: wrap; }
+.hero .mark { width: 128px; height: 55px; color: var(--ink); }
+.hero h1 { font: 300 64px/1 var(--serif); color: var(--ink); letter-spacing: -.01em; }
+.hero p { max-width: 560px; color: var(--ink-2); }
+.eyebrow { font: 500 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--sage); }
+.lede { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin: 28px 0 8px; padding-top: 22px; border-top: 1px solid var(--rule); }
+.lede div p { margin-top: 6px; font-size: 14px; }
+section.group { margin-top: 72px; }
+section.group > header { display: flex; align-items: baseline; gap: 16px; border-bottom: 1px solid var(--rule); padding-bottom: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+section.group > header h2 { font: 300 34px/1.1 var(--serif); color: var(--ink); }
+section.group > header p { color: var(--ink-2); font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 36px 32px; align-items: flex-start; }
+figure { display: flex; flex-direction: column; gap: 12px; }
+figure > .cap { display: flex; gap: 10px; align-items: baseline; }
+figure > .cap b { font: 300 19px/1.2 var(--serif); color: var(--ink); }
+figure > figcaption { max-width: 312px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+figure > figcaption em { font-style: normal; color: var(--ink); font-weight: 500; }
+.zoom { zoom: .8; }
+
+/* device */
+.phone { width: 390px; height: 844px; border-radius: 58px; background: var(--ink-2); padding: 11px; box-shadow: 0 30px 60px -30px rgba(40, 71, 52, .45); flex: none; }
+.phone.land { width: 844px; height: 390px; }
+.scr { position: relative; width: 100%; height: 100%; border-radius: 47px; overflow: hidden; background: var(--paper) var(--dots); background-size: 44px 44px; color: var(--text); }
+.status { position: absolute; top: 0; left: 0; right: 0; height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 6px 34px 0 40px; font: 500 15px var(--sans); color: var(--ink-2); z-index: 30; }
+.status .isl { position: absolute; left: 50%; top: 11px; width: 120px; height: 34px; margin-left: -60px; background: #000; border-radius: 20px; }
+.status .r { display: flex; gap: 6px; align-items: center; }
+.bat { width: 25px; height: 12px; border: 1.2px solid currentColor; border-radius: 3px; position: relative; opacity: .9; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 6px 1.5px 1.5px; background: currentColor; border-radius: 1px; }
+.homebar { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink-2); opacity: .85; z-index: 30; }
+.land .status { display: none; }
+.land .homebar { bottom: 6px; }
+
+/* top band */
+.band { position: absolute; top: 54px; left: 12px; right: 12px; height: 46px; display: flex; align-items: center; gap: 8px; z-index: 20; }
+.chip { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px 0 12px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 2px; font: 500 14px var(--sans); color: var(--head); }
+.chip .sub { font-weight: 400; font-size: 12.5px; color: var(--quiet); }
+.chip .ic { width: 16px; height: 16px; color: var(--quiet); }
+.grow { flex: 1; }
+.ibtn { width: 40px; height: 40px; display: grid; place-items: center; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 2px; color: var(--head); }
+
+/* connection dot: shape carries the state, colour backs it up */
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); flex: none; }
+.dot.fair { background: transparent; border: 2px solid var(--ink); }
+.dot.lost { background: var(--rust); border-radius: 1px; transform: rotate(45deg); width: 8px; height: 8px; }
+.dot.idle { background: var(--tint-3); }
+
+/* mode bar */
+.modebar { position: absolute; left: 12px; right: 12px; bottom: 26px; height: 64px; display: grid; grid-template-columns: repeat(5, 1fr) 62px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 2px; padding: 4px; gap: 2px; z-index: 20; }
+.mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--head); border-radius: 2px; font: 500 9.5px var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.mode .ic { width: 22px; height: 22px; }
+.mode.on { background: var(--ink); color: var(--paper); }
+.mode.key { margin-left: 4px; border-left: 1px solid var(--line); border-radius: 0 2px 2px 0; }
+.mode.key.on { background: var(--ink); color: var(--paper); border-left-color: transparent; }
+
+/* trackpad */
+.pad { position: absolute; top: 108px; left: 12px; right: 12px; bottom: 100px; }
+.mods { position: absolute; top: 0; left: 0; display: flex; gap: 6px; }
+.mods span, .krow span { min-width: 38px; height: 34px; padding: 0 8px; display: grid; place-items: center; background: var(--paper-2); border: 1px solid rgba(40, 71, 52, .45); border-radius: 2px; font: 500 14px var(--sans); color: var(--ink); }
+.mods span.on, .krow span.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.hint { position: absolute; left: 0; right: 0; top: 40%; text-align: center; }
+.hint b { display: block; font: 300 28px/1.15 var(--serif); color: var(--ink); }
+.hint p { margin-top: 8px; font-size: 13px; color: var(--ink-2); opacity: .8; }
+.touch { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: rgba(40, 71, 52, .08); border: 1.5px solid rgba(40, 71, 52, .35); }
+.trail { position: absolute; height: 2px; background: linear-gradient(90deg, rgba(40, 71, 52, 0), rgba(40, 71, 52, .28)); transform-origin: right center; border-radius: 2px; }
+.clicks { position: absolute; left: 0; right: 0; bottom: 0; height: 58px; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.clicks div { display: grid; place-items: center; }
+.clicks div + div { border-left: 1px solid var(--line); }
+
+/* generic content */
+.content { position: absolute; top: 108px; left: 0; right: 0; bottom: 100px; padding: 6px 22px 0; overflow: hidden; }
+.title { font: 300 34px/1.08 var(--serif); color: var(--head); }
+.title.md { font-size: 24px; }
+.para { margin-top: 8px; font-size: 15px; color: var(--text); }
+.btn { height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 2px; font: 500 15px var(--sans); }
+.btn.ink { background: var(--ink); color: var(--paper); }
+.btn.line { border: 1px solid var(--ink); color: var(--ink); background: transparent; }
+.btn.quiet { color: var(--ink); }
+.list { margin-top: 10px; border-top: 1px solid var(--line); }
+.li { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--line); padding: 8px 0; }
+.li .t { font: 500 15px var(--sans); color: var(--head); }
+.li .s { font-size: 12.5px; color: var(--quiet); }
+.li .ic.chev { width: 16px; height: 16px; color: var(--quiet); margin-left: auto; }
+.li .lead { width: 36px; height: 36px; display: grid; place-items: center; color: var(--ink); background: var(--tint-1); border-radius: 2px; flex: none; }
+.pill { font: 500 10px var(--sans); letter-spacing: .12em; text-transform: uppercase; padding: 4px 7px; border: 1px solid var(--line); border-radius: 2px; color: var(--ink); }
+.sect { margin-top: 22px; }
+.toggle { width: 46px; height: 28px; border-radius: 14px; background: var(--tint-3); position: relative; flex: none; margin-left: auto; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--paper-2); box-shadow: 0 1px 2px rgba(31, 51, 40, .3); }
+.toggle.on { background: var(--ink); }
+.toggle.on::after { left: 21px; }
+
+/* weave mark */
+.mark { fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; }
+.weave line { stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1; animation: weave-draw 2.2s cubic-bezier(.45, .05, .3, 1) infinite both; }
+.weave line.long { animation-name: cross; animation-duration: 2.2s; }
+@keyframes weave-draw { 0% { stroke-dashoffset: 1.1; } 38%, 58% { stroke-dashoffset: 0; } 96%, 100% { stroke-dashoffset: -1.1; } }
+@keyframes cross { 0% { stroke-dashoffset: 1.1; } 46%, 60% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1.1; } }
+@media (prefers-reduced-motion: reduce) { .weave line { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; } }
+
+/* code entry */
+.code { display: grid; grid-template-columns: repeat(3, 1fr) 14px repeat(3, 1fr); gap: 8px; margin-top: 30px; }
+.code span { height: 64px; display: grid; place-items: center; border-bottom: 1.5px solid var(--tint-3); font: 300 40px var(--serif); color: var(--ink); }
+.code span.cur { border-bottom-color: var(--ink); }
+.code i { align-self: center; height: 1.5px; background: var(--tint-3); }
+
+/* keyboard */
+.typing { position: absolute; left: 12px; right: 12px; top: 354px; height: 24px; white-space: nowrap; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.typing b { font-weight: 500; color: var(--ink); }
+.krow { position: absolute; left: 0; right: 0; top: 386px; display: flex; gap: 6px; padding: 0 12px; overflow: hidden; }
+.krow span { flex: none; }
+.krow span.wide { min-width: 52px; }
+.srow { position: absolute; left: 0; right: 0; top: 428px; display: flex; gap: 6px; padding: 0 12px; overflow: hidden; }
+.srow span { flex: none; height: 32px; padding: 0 11px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 2px; font: 500 12.5px var(--sans); color: var(--ink); background: var(--glass); }
+.srow span small { font-size: 11px; color: var(--sage); font-weight: 500; }
+.ioskb { position: absolute; left: 0; right: 0; bottom: 0; height: 336px; background: #D1D4DB; padding: 10px 3px 0; }
+.ioskb .r { display: flex; justify-content: center; gap: 6px; margin-bottom: 11px; padding: 0 3px; }
+.ioskb .k { height: 44px; flex: 1; max-width: 34px; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 rgba(0, 0, 0, .3); display: grid; place-items: center; font: 400 22px -apple-system, sans-serif; color: #000; }
+.ioskb .k.f { max-width: 44px; background: #ABB0BA; font-size: 15px; }
+.ioskb .k.sp { max-width: none; flex: 5; font-size: 16px; }
+.ioskb .k.rt { max-width: 92px; flex: 2.2; background: #ABB0BA; font-size: 16px; }
+.ioskb .sug { display: flex; height: 38px; margin: -4px 0 8px; font: 400 16px -apple-system, sans-serif; color: #000; }
+.ioskb .sug div { flex: 1; display: grid; place-items: center; }
+.ioskb .sug div + div { border-left: 1px solid #B9BCC4; }
+
+/* mac screen picture */
+.macshot { position: relative; background: linear-gradient(160deg, #2E5240 0%, #284734 45%, #8FA394 100%); overflow: hidden; }
+.macshot .mb { position: absolute; top: 0; left: 0; right: 0; height: 7%; background: rgba(246, 243, 235, .55); backdrop-filter: blur(6px); display: flex; align-items: center; gap: 4%; padding: 0 2.4%; font: 500 7.5px -apple-system, sans-serif; color: #1F3328; }
+.macshot .win { position: absolute; left: 12%; top: 14%; width: 62%; height: 64%; background: #FBF9F4; border-radius: 6px; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); overflow: hidden; display: grid; grid-template-columns: 30% 1fr; }
+.macshot .win .side { background: #ECE9E1; padding: 14% 8%; }
+.macshot .win .side i, .macshot .win .body i { display: block; height: 5px; border-radius: 2px; background: #C9C4B6; margin-bottom: 8px; }
+.macshot .win .body { padding: 10% 8%; }
+.macshot .win .body i.h { height: 9px; width: 60%; background: #3B3B3B; margin-bottom: 12px; }
+.macshot .win .tl { position: absolute; top: 5%; left: 3%; display: flex; gap: 3px; }
+.macshot .win .tl b { width: 6px; height: 6px; border-radius: 50%; background: #E0645A; }
+.macshot .win .tl b + b { background: #E3B341; } .macshot .win .tl b + b + b { background: #5DBE55; }
+.macshot .win2 { position: absolute; right: 6%; top: 22%; width: 30%; height: 40%; background: #FBF9F4; border-radius: 6px; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); }
+.macshot .dock { position: absolute; bottom: 3%; left: 50%; transform: translateX(-50%); height: 9%; width: 46%; background: rgba(246, 243, 235, .45); border-radius: 8px; display: flex; gap: 6%; align-items: center; justify-content: center; }
+.macshot .dock b { height: 64%; aspect-ratio: 1; border-radius: 22%; background: #F6F3EB; opacity: .9; }
+.macshot .cursor { position: absolute; width: 11px; height: 16px; }
+.screenwrap { position: absolute; top: 108px; left: 12px; right: 12px; height: 264px; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.zoomchip { position: absolute; right: 8px; top: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 2px; background: var(--glass); overflow: hidden; }
+.seg span { padding: 6px 10px; font: 500 12.5px var(--sans); color: var(--ink); }
+.seg span.on { background: var(--ink); color: var(--paper); }
+
+/* media */
+.art { width: 100%; aspect-ratio: 1; border-radius: 2px; position: relative; overflow: hidden; background: radial-gradient(circle at 30% 25%, #8FA394 0%, #284734 55%, #1F3328 100%); }
+.art .mark { position: absolute; width: 60%; left: 20%; top: 37%; color: rgba(246, 243, 235, .85); }
+.transport { display: grid; grid-template-columns: 1fr 76px 1fr; align-items: center; margin-top: 16px; }
+.transport .b { display: grid; place-items: center; height: 56px; color: var(--ink); }
+.transport .b.main { height: 76px; background: var(--ink); color: var(--paper); border-radius: 2px; }
+.transport .ic { width: 28px; height: 28px; }
+.slider { position: relative; height: 4px; border-radius: 2px; background: var(--tint-3); margin: 14px 0; }
+.slider b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
+.slider i { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--paper-2); border: 1px solid var(--rule); box-shadow: 0 2px 6px rgba(31, 51, 40, .25); }
+.vol { display: flex; align-items: center; gap: 12px; }
+.vol .slider { flex: 1; }
+.vol .n { font: 500 13px var(--sans); color: var(--ink); width: 24px; text-align: right; }
+
+/* apps */
+.search { margin-top: 16px; display: flex; align-items: center; gap: 10px; height: 44px; border-bottom: 1.5px solid var(--tint-3); color: var(--quiet); font-size: 16px; }
+.appi { width: 36px; height: 36px; border-radius: 9px; flex: none; position: relative; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.appi.safari { background: radial-gradient(circle, #FFFFFF 0 34%, #2D8CF0 35% 100%); }
+.appi.safari::after { content: ""; position: absolute; left: 50%; top: 18%; width: 3px; height: 64%; margin-left: -1.5px; background: linear-gradient(#E5484D 50%, #FFFFFF 50%); transform: rotate(45deg); }
+.appi.notes { background: linear-gradient(#F5C344 0 26%, #FFFDF5 26%); }
+.appi.notes::after { content: ""; position: absolute; left: 18%; right: 18%; top: 44%; height: 30%; background: repeating-linear-gradient(#D9D4C5 0 1.5px, transparent 1.5px 6px); }
+.appi.music { background: linear-gradient(160deg, #FF5A6E, #E8263F); }
+.appi.music::after { content: "♪"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 700 20px -apple-system; }
+.appi.xcode { background: linear-gradient(160deg, #3FA2F7, #1764D8); }
+.appi.xcode::after { content: ""; position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 3px solid #fff; border-radius: 3px; transform: rotate(-20deg); }
+.appi.slack { background: #4A154B; }
+.appi.slack::after { content: "#"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 700 20px -apple-system; }
+.appi.finder { background: linear-gradient(90deg, #2E8CF5 50%, #9AD2FF 50%); }
+.appi.term { background: #1E1E1E; }
+.appi.term::after { content: ">_"; position: absolute; left: 6px; top: 6px; color: #fff; font: 700 11px var(--mono); }
+.appi.keynote { background: linear-gradient(160deg, #3D8BF2, #1C5FD6); }
+.li.swiped { display: flex; margin: 0 -22px; padding: 0; gap: 0; align-items: stretch; }
+.swiped .front { flex: 1; min-width: 0; padding: 8px 0 8px 2px; display: flex; align-items: center; gap: 12px; background: var(--paper); transform: none; }
+.swiped .act { width: 66px; display: grid; place-items: center; font: 500 13px var(--sans); }
+.swiped .act.hide { background: var(--tint-2); color: var(--ink); }
+.swiped .act.quit { background: var(--ink); color: var(--paper); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; margin-top: 12px; }
+.grid4 div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.grid4 .appi { width: 52px; height: 52px; border-radius: 12px; }
+
+/* layouts */
+.lay { position: absolute; inset: 0; background: var(--ink-2) var(--dots-night); background-size: 44px 44px; }
+.fab { position: absolute; left: 22px; top: 18px; width: 44px; height: 44px; border-radius: 2px; border: 1px solid rgba(246, 243, 235, .2); display: grid; place-items: center; color: var(--paper); opacity: .55; }
+.stick { position: absolute; left: 70px; top: 120px; width: 180px; height: 180px; border-radius: 50%; border: 1.5px solid rgba(246, 243, 235, .28); background: rgba(246, 243, 235, .04); }
+.stick .knob { position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: rgba(246, 243, 235, .9); transform: translate(18px, -26px); }
+.stick .k { position: absolute; font: 500 12px var(--sans); letter-spacing: .12em; color: rgba(246, 243, 235, .7); }
+.gbtn { position: absolute; width: 74px; height: 74px; border-radius: 50%; border: 1.5px solid rgba(246, 243, 235, .35); display: grid; place-items: center; font: 500 13px var(--sans); color: var(--paper); text-align: center; line-height: 1.1; }
+.gbtn.on { background: var(--paper); color: var(--ink); }
+.region { position: absolute; left: 300px; top: 70px; width: 250px; height: 230px; border: 1px dashed rgba(246, 243, 235, .25); border-radius: 2px; display: grid; place-items: center; color: rgba(246, 243, 235, .55); font: 500 11px var(--sans); letter-spacing: .14em; text-transform: uppercase; }
+.lchip { position: absolute; right: 24px; top: 20px; display: flex; gap: 8px; }
+.lchip span { height: 32px; padding: 0 10px; display: flex; align-items: center; gap: 6px; border: 1px solid rgba(246, 243, 235, .22); border-radius: 2px; color: var(--paper); font: 500 12.5px var(--sans); }
+.edgrid { position: absolute; top: 108px; left: 12px; right: 12px; height: 370px; border: 1px solid var(--line); border-radius: 2px; background-image: radial-gradient(circle, rgba(40, 71, 52, .28) 1.1px, transparent 1.3px); background-size: 22px 22px; background-position: 11px 11px; }
+.ctl { position: absolute; border: 1px solid rgba(40, 71, 52, .45); background: var(--paper-2); border-radius: 2px; display: grid; place-items: center; font: 500 14px var(--sans); color: var(--ink); text-align: center; line-height: 1.2; }
+.ctl small { display: block; font-size: 11px; color: var(--sage); font-weight: 500; letter-spacing: .08em; }
+.ctl.sel { border: 2px solid var(--ink); }
+.ctl.sel::before, .ctl.sel::after { content: ""; position: absolute; width: 9px; height: 9px; background: var(--paper-2); border: 2px solid var(--ink); }
+.ctl.sel::before { left: -6px; top: -6px; } .ctl.sel::after { right: -6px; bottom: -6px; }
+.inspector { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: var(--paper-2); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 12px 22px 0; box-shadow: 0 -10px 30px -18px rgba(40, 71, 52, .45); z-index: 25; }
+.inspector .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--tint-3); margin: 0 auto 14px; }
+.field { display: flex; align-items: center; justify-content: space-between; min-height: 46px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.field span:first-child { color: var(--ink-2); }
+.field b { font-weight: 500; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.keycap { min-width: 30px; height: 28px; padding: 0 7px; display: inline-grid; place-items: center; border: 1px solid rgba(40, 71, 52, .45); border-radius: 2px; background: var(--paper); font: 500 13px var(--sans); }
+
+/* more */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.tile { height: 84px; border: 1px solid var(--line); border-radius: 2px; background: var(--paper-2); padding: 12px; display: flex; flex-direction: column; justify-content: space-between; color: var(--ink); font: 500 13px var(--sans); }
+.tile.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* night */
+.night { --glass: rgba(31, 51, 40, .9); --line: rgba(246, 243, 235, .14); --text: var(--paper); --quiet: var(--sage); --head: var(--paper); }
+.night .scr { background: var(--ink-2) var(--dots-night); background-size: 44px 44px; }
+.night .status { color: var(--paper); }
+.night .homebar { background: var(--paper); }
+.night .mode.on { background: var(--paper); color: var(--ink-2); }
+.night .dot { background: var(--paper); }
+.night .dot.fair { background: transparent; border-color: var(--paper); }
+.night .mods span { background: var(--ink); color: var(--paper); border-color: rgba(246, 243, 235, .32); }
+.night .hint b { color: var(--paper); }
+.night .hint p { color: var(--paper); }
+.night .touch { background: rgba(246, 243, 235, .07); border-color: rgba(246, 243, 235, .35); }
+.night .trail { background: linear-gradient(90deg, rgba(246, 243, 235, 0), rgba(246, 243, 235, .3)); }
+.night .clicks div { color: var(--sage); }
+.night .transport .b { color: var(--paper); }
+.night .transport .b.main { background: var(--paper); color: var(--ink-2); }
+.night .slider { background: rgba(246, 243, 235, .2); }
+.night .slider b { background: var(--paper); }
+.night .slider i { background: var(--paper); border-color: transparent; }
+.night .vol .n, .night .li .t { color: var(--paper); }
+.night .li .lead { background: var(--ink); color: var(--paper); }
+.night .art .mark { color: rgba(246, 243, 235, .85); }
+.notice-fail { display: flex; gap: 10px; align-items: center; padding: 10px 12px; background: var(--rust); color: var(--paper); border-radius: 2px; font: 500 13px var(--sans); }
+
+/* mac */
+.macdesk { width: 640px; border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(40, 71, 52, .45); border: 1px solid rgba(31, 51, 40, .3); }
+.macbar { height: 26px; background: rgba(246, 243, 235, .78); display: flex; align-items: center; padding: 0 12px; gap: 16px; font: 500 12.5px -apple-system, sans-serif; color: #1F3328; }
+.macbar .r { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+.macbar .me { padding: 2px 6px; border-radius: 4px; background: rgba(40, 71, 52, .16); }
+.wall { position: relative; height: 560px; background: linear-gradient(160deg, #2E5240 0%, #284734 45%, #8FA394 100%); }
+.menu { position: absolute; right: 70px; top: 6px; width: 318px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 14px 8px; box-shadow: 0 18px 40px -16px rgba(31, 51, 40, .55); font-size: 13.5px; color: var(--ink-2); }
+.menu .hd { display: flex; align-items: center; gap: 10px; }
+.menu .hd .mark { width: 34px; height: 15px; color: var(--ink); }
+.menu .hd b { font: 300 21px var(--serif); color: var(--ink); }
+.menu .st { display: flex; align-items: center; gap: 8px; margin: 10px 0 10px; font-weight: 500; color: var(--ink); }
+.menu .mi { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 6px; margin: 0 -6px; border-radius: 4px; }
+.menu .mi.hl { background: var(--tint-1); }
+.menu .mi .k { margin-left: auto; font-size: 12px; color: var(--sage); }
+.menu .sep { height: 1px; background: var(--rule); margin: 6px 0; }
+.menu .eyebrow { margin: 8px 0 4px; }
+.menu .ok { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; flex: none; }
+.menu .ok .ic { width: 10px; height: 10px; stroke-width: 2.4; }
+.menu .wait { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--tint-3); flex: none; }
+.ctlpill { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 14px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--rule); border-radius: 19px; font: 500 13px var(--sans); color: var(--ink); box-shadow: 0 10px 24px -12px rgba(31, 51, 40, .6); white-space: nowrap; }
+.ctlpill .stop { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--ink); color: var(--paper); display: grid; place-items: center; }
+.ctlpill .k { color: var(--sage); font-size: 12px; }
+.macwin { width: 640px; background: var(--paper) var(--dots); background-size: 44px 44px; border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(40, 71, 52, .45); border: 1px solid rgba(31, 51, 40, .25); }
+.macwin .tb { height: 38px; display: flex; align-items: center; gap: 7px; padding: 0 14px; }
+.macwin .tb b { width: 12px; height: 12px; border-radius: 50%; background: #E0645A; }
+.macwin .tb b + b { background: #E3B341; } .macwin .tb b + b + b { background: #5DBE55; }
+.macwin .in { padding: 14px 40px 36px; }
+.bigcode { font: 300 76px/1 var(--serif); color: var(--ink); letter-spacing: .04em; margin-top: 18px; }
+.qr { width: 150px; height: 150px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px; padding: 10px; }
+.step { display: flex; gap: 16px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.step .n { font: 300 30px var(--serif); color: var(--ink); width: 26px; }
+.step .t { font: 500 15px var(--sans); color: var(--ink); }
+.step .s { font-size: 13.5px; color: var(--ink-2); }
+.step .end { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 500 13px var(--sans); color: var(--ink); white-space: nowrap; }
+.btn.sm { height: 34px; padding: 0 14px; font-size: 13px; }
+
+
+.viewfinder { position: absolute; left: 50%; top: 290px; width: 250px; height: 250px; margin-left: -125px; display: grid; place-items: center; }
+.viewfinder .vc { position: absolute; width: 40px; height: 40px; border: 3px solid var(--paper); }
+.viewfinder .vc.tl { left: 0; top: 0; border-right: 0; border-bottom: 0; } .viewfinder .vc.tr { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+.viewfinder .vc.bl { left: 0; bottom: 0; border-right: 0; border-top: 0; } .viewfinder .vc.br { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+.perms { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 16px; border-top: 1px solid var(--rule); }
+.perms div { display: flex; align-items: center; justify-content: space-between; height: 40px; border-bottom: 1px solid var(--rule); font-size: 13.5px; color: var(--ink-2); }
+.toggle.sm { width: 36px; height: 22px; } .toggle.sm::after { width: 16px; height: 16px; } .toggle.sm.on::after { left: 17px; }
+.notes { margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px; border-top: 1px solid var(--rule); padding-top: 24px; }
+.notes h3 { font: 300 22px var(--serif); color: var(--ink); margin-bottom: 8px; }
+.notes ul { padding-left: 18px; font-size: 14px; }
+.notes li { margin: 4px 0; }
+@media (max-width: 760px) { .page { padding: 32px 16px 80px; } .zoom { zoom: .62; } .hero h1 { font-size: 48px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ferry" viewBox="0 0 168 72"><line x1="15" y1="24" x2="33" y2="24"/><line x1="48" y1="15" x2="48" y2="33"/><line x1="24" y1="39" x2="24" y2="57"/><line x1="39" y1="48" x2="57" y2="48"/><line x1="66" y1="36" x2="102" y2="36"/><line x1="111" y1="24" x2="129" y2="24"/><line x1="144" y1="15" x2="144" y2="33"/><line x1="120" y1="39" x2="120" y2="57"/><line x1="135" y1="48" x2="153" y2="48"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 15.5h17M12 15.5V19"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16.5V20"/></symbol>
+    <symbol id="i-media" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><path d="M7.5 8h9a4.5 4.5 0 0 1 4.3 5.8l-1 3.4a2.2 2.2 0 0 1-3.7.9L14.5 16h-5l-1.6 2.1a2.2 2.2 0 0 1-3.7-.9l-1-3.4A4.5 4.5 0 0 1 7.5 8z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="11.5" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="1.5"/><path d="M6 9.5h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01M18 9.5h.01M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01M8 15h8"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"/></symbol>
+    <symbol id="i-dim" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20h6M14.5 9.5a3 3 0 1 1-3-3 2.4 2.4 0 0 0 3 3z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2.5M12 3.5v2.5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="1.5"/><path d="M9 5V3.5h6V5M9 11h6M9 15h4"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5M5 21h14"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11M12 9.5a1.5 1.5 0 0 1 3 0V11M15 10.5a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.8-2.4L4 14.5a1.5 1.5 0 0 1 2.3-1.9L9 15"/></symbol>
+    <symbol id="i-tilt" viewBox="0 0 24 24"><rect x="7" y="3.5" width="10" height="17" rx="2" transform="rotate(18 12 12)"/><path d="M3 18.5a9 9 0 0 1 2-4M21 5.5a9 9 0 0 1-2 4"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20h6"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 12 18"><path d="M1 1v14l3.6-3.4 2.5 5.4 2.4-1.1-2.5-5.3H12z" fill="#1F3328" stroke="#FBF9F4" stroke-width="1"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 15.8a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r=".9"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="hero">
+    <svg class="mark" viewBox="0 0 168 72"><g class="mark weave"><line pathLength="1" x1="15" y1="24" x2="33" y2="24" style="animation-delay:0s"/><line pathLength="1" x1="48" y1="15" x2="48" y2="33" style="animation-delay:0.12s"/><line pathLength="1" x1="24" y1="39" x2="24" y2="57" style="animation-delay:0.12s"/><line pathLength="1" x1="39" y1="48" x2="57" y2="48" style="animation-delay:0.24s"/><line class="long" pathLength="1" x1="66" y1="36" x2="102" y2="36" style="animation-delay:0.3s"/><line pathLength="1" x1="111" y1="24" x2="129" y2="24" style="animation-delay:0.36s"/><line pathLength="1" x1="144" y1="15" x2="144" y2="33" style="animation-delay:0.48s"/><line pathLength="1" x1="120" y1="39" x2="120" y2="57" style="animation-delay:0.48s"/><line pathLength="1" x1="135" y1="48" x2="153" y2="48" style="animation-delay:0.6s"/></g></svg>
+    <div>
+      <div class="eyebrow">Screen sketch · v1.0 · 10 Oct 2026</div>
+      <h1>Ferry</h1>
+    </div>
+    <p>Your iPhone becomes the trackpad, keyboard, screen, remote and controller for your Mac. These sketches set the look and the layout before the native build. They follow Loom's design contract: paper and deep green, Thmanyah type, the weave, calm screens.</p>
+  </div>
+
+  <div class="lede">
+    <div><div class="eyebrow">The mark</div><p>Loom's thread language: two small woven squares, the phone and the Mac, joined by one thread. It draws itself while Ferry connects, and that is the only working motion in the app.</p></div>
+    <div><div class="eyebrow">The connection dot</div><p>One place on each app. The shape carries the state so it reads without colour: solid when the link is good, a ring when it is fair, a rust diamond only when the Mac is lost.</p>
+      <p style="display:flex;gap:18px;align-items:center;margin-top:10px"><span style="display:flex;gap:7px;align-items:center"><i class="dot"></i>Good</span><span style="display:flex;gap:7px;align-items:center"><i class="dot fair"></i>Fair</span><span style="display:flex;gap:7px;align-items:center"><i class="dot lost"></i>Lost</span><span style="display:flex;gap:7px;align-items:center"><i class="dot idle"></i>Asleep</span></p></div>
+    <div><div class="eyebrow">Thumb reach</div><p>Everything used often sits in the bottom bar: five modes and the keyboard key. The Mac name and More live up top, because they are used least.</p></div>
+  </div>
+
+  <!-- PAIR -->
+  <section class="group">
+    <header><h2>Pair once</h2><p>Scan the code on the Mac, check that both screens show the same digits, click Allow. Once per Mac.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">01</span><b>Welcome</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px">
+            <svg viewBox="0 0 168 72" style="width:176px;height:76px;color:var(--ink)"><g class="mark weave"><line pathLength="1" x1="15" y1="24" x2="33" y2="24" style="animation-delay:0s"/><line pathLength="1" x1="48" y1="15" x2="48" y2="33" style="animation-delay:0.12s"/><line pathLength="1" x1="24" y1="39" x2="24" y2="57" style="animation-delay:0.12s"/><line pathLength="1" x1="39" y1="48" x2="57" y2="48" style="animation-delay:0.24s"/><line class="long" pathLength="1" x1="66" y1="36" x2="102" y2="36" style="animation-delay:0.3s"/><line pathLength="1" x1="111" y1="24" x2="129" y2="24" style="animation-delay:0.36s"/><line pathLength="1" x1="144" y1="15" x2="144" y2="33" style="animation-delay:0.48s"/><line pathLength="1" x1="120" y1="39" x2="120" y2="57" style="animation-delay:0.48s"/><line pathLength="1" x1="135" y1="48" x2="153" y2="48" style="animation-delay:0.6s"/></g></svg>
+            <div style="font:300 54px/1 var(--serif);color:var(--ink);margin-top:30px">Ferry</div>
+            <p class="para" style="margin-top:14px">Control your Mac from here: trackpad, keyboard, screen, sound and apps.</p>
+          </div>
+          <div style="position:absolute;left:22px;right:22px;bottom:46px">
+            <div class="btn ink">Find your Mac</div>
+            <p style="text-align:center;margin-top:14px;font-size:12.5px;color:var(--ink-2);opacity:.8">Ferry Host needs to be running on the Mac.</p>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>The mark draws itself once, then holds. One action.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">02</span><b>Find your Mac</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="content" style="top:70px">
+            <div class="title">Find your Mac</div>
+            <p class="para">Macs running Ferry Host on this Wi-Fi. A new Mac pairs by scanning its code.</p>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:26px">
+              <svg viewBox="0 0 168 72" style="width:32px;height:14px;color:var(--ink)"><g class="mark weave" style="stroke-width:9"><line pathLength="1" x1="15" y1="24" x2="33" y2="24" style="animation-delay:0s;stroke-width:10"/><line pathLength="1" x1="48" y1="15" x2="48" y2="33" style="animation-delay:0.12s;stroke-width:10"/><line pathLength="1" x1="24" y1="39" x2="24" y2="57" style="animation-delay:0.12s;stroke-width:10"/><line pathLength="1" x1="39" y1="48" x2="57" y2="48" style="animation-delay:0.24s;stroke-width:10"/><line class="long" pathLength="1" x1="66" y1="36" x2="102" y2="36" style="animation-delay:0.3s;stroke-width:10"/><line pathLength="1" x1="111" y1="24" x2="129" y2="24" style="animation-delay:0.36s;stroke-width:10"/><line pathLength="1" x1="144" y1="15" x2="144" y2="33" style="animation-delay:0.48s;stroke-width:10"/><line pathLength="1" x1="120" y1="39" x2="120" y2="57" style="animation-delay:0.48s;stroke-width:10"/><line pathLength="1" x1="135" y1="48" x2="153" y2="48" style="animation-delay:0.6s;stroke-width:10"/></g></svg>
+              <span class="eyebrow" style="color:var(--ink-2)">Looking</span>
+            </div>
+            <div class="list">
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-display"/></svg></span><div><div class="t">Hatim's MacBook Air</div><div class="s">Paired · this Wi-Fi</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-display"/></svg></span><div><div class="t">A Mac with Ferry</div><div class="s">Not paired · scan its code</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+            </div>
+            <div class="list" style="margin-top:34px">
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-qr"/></svg></span><div><div class="t">Scan the code on the Mac</div><div class="s">Pairs with no typing</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-plus"/></svg></span><div><div class="t">Add by address</div><div class="s">For Tailscale or blocked networks</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+            </div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>Searching shows as the small mark drawing, never a spinner. A Mac shows its real name only to phones it has paired with.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">03</span><b>Scan the code</b></div>
+        <div class="phone"><div class="scr" style="background:#151E19">
+          <div class="status" style="color:var(--paper)"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 46%, #3a4a41 0%, #151E19 70%)"></div>
+          <div style="position:absolute;left:0;right:0;top:92px;text-align:center;color:var(--paper)">
+            <div style="font:300 30px/1.1 var(--serif)">Point at the code on your Mac</div>
+            <p style="margin-top:8px;font-size:14px;opacity:.8">In the Ferry menu: Pair a phone.</p>
+          </div>
+          <div class="viewfinder">
+            <div class="qr" style="width:170px;height:170px;opacity:.9;transform:rotate(-4deg)"><svg viewBox="0 0 29 29" style="width:100%;height:100%" shape-rendering="crispEdges"><path fill="#284734" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM19 2h2v2h-2zM9 4h1v3H9zM11 3h2v2h-2zM14 4h3v2h-3zM9 9h3v2H9zM13 8h2v3h-2zM17 9h4v1h-4zM22 9h2v2h-2zM25 8h4v2h-4zM0 9h2v2H0zM3 10h3v1H3zM1 13h2v3H1zM4 12h4v2H4zM9 13h1v4H9zM11 12h3v2h-3zM15 13h2v2h-2zM18 12h3v3h-3zM22 13h3v1h-3zM26 12h3v3h-3zM5 16h3v2H5zM11 16h2v3h-2zM14 17h3v1h-3zM19 17h2v2h-2zM23 16h2v4h-2zM27 17h2v2h-2zM0 18h3v2H0zM9 20h4v2H9zM14 19h1v3h-1zM16 21h3v2h-3zM21 21h1v2h-1zM24 22h3v2h-3zM9 24h2v3H9zM12 25h3v1h-3zM16 25h2v4h-2zM20 24h3v2h-3zM25 26h4v1h-4zM12 27h3v2h-3zM21 27h3v2h-3zM27 23h2v2h-2z"/></svg></div>
+            <i class="vc tl"></i><i class="vc tr"></i><i class="vc bl"></i><i class="vc br"></i>
+          </div>
+          <div style="position:absolute;left:22px;right:22px;bottom:46px">
+            <div class="btn line" style="border-color:rgba(246,243,235,.5);color:var(--paper)">Add by address instead</div>
+          </div>
+          <i class="homebar" style="background:var(--paper)"></i>
+        </div></div>
+        <figcaption>The camera opens straight away. The QR carries the Mac's key and a one-time secret, so there is nothing to type and nothing to guess.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">04</span><b>Check the code</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="content" style="top:70px">
+            <div class="title">Check the code</div>
+            <p class="para">Hatim's MacBook Air is asking you to confirm. It should show the same six digits.</p>
+            <div style="font:300 64px/1 var(--serif);color:var(--ink);letter-spacing:.04em;margin-top:40px">418 207</div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:40px"><svg viewBox="0 0 168 72" style="width:32px;height:14px;color:var(--ink)"><g class="mark weave" style="stroke-width:9"><line pathLength="1" x1="15" y1="24" x2="33" y2="24" style="animation-delay:0s;stroke-width:10"/><line pathLength="1" x1="48" y1="15" x2="48" y2="33" style="animation-delay:0.12s;stroke-width:10"/><line pathLength="1" x1="24" y1="39" x2="24" y2="57" style="animation-delay:0.12s;stroke-width:10"/><line pathLength="1" x1="39" y1="48" x2="57" y2="48" style="animation-delay:0.24s;stroke-width:10"/><line class="long" pathLength="1" x1="66" y1="36" x2="102" y2="36" style="animation-delay:0.3s;stroke-width:10"/><line pathLength="1" x1="111" y1="24" x2="129" y2="24" style="animation-delay:0.36s;stroke-width:10"/><line pathLength="1" x1="144" y1="15" x2="144" y2="33" style="animation-delay:0.48s;stroke-width:10"/><line pathLength="1" x1="120" y1="39" x2="120" y2="57" style="animation-delay:0.48s;stroke-width:10"/><line pathLength="1" x1="135" y1="48" x2="153" y2="48" style="animation-delay:0.6s;stroke-width:10"/></g></svg><span style="font-size:14px;color:var(--ink-2)">Waiting for Allow on the Mac</span></div>
+            <p style="margin-top:14px;font-size:13px;color:var(--ink-2)">If the Mac shows different digits, click Decline there. Someone else may be trying to pair.</p>
+          </div>
+          <div style="position:absolute;left:22px;right:22px;bottom:46px"><div class="btn quiet">Cancel</div></div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>Both screens show a code worked out from the encrypted handshake. Matching digits prove the phone in your hand is the one asking.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- CONTROL -->
+  <section class="group">
+    <header><h2>Control</h2><p>The trackpad is home. The keyboard key is always one thumb away.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">05</span><b>Trackpad</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot"></i>Hatim's MacBook Air<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="grow"></div>
+            <div class="ibtn" aria-label="More"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="pad">
+            <div class="mods"><span>⌘</span><span>⌥</span><span>⌃</span><span>⇧</span></div>
+            <div class="hint"><b>Glide to move</b><p>Tap to click. Two fingers scroll.<br>Three fingers switch spaces.</p></div>
+            <div class="trail" style="left:150px;top:470px;width:90px;transform:rotate(-24deg)"></div>
+            <div class="touch" style="left:222px;top:420px"></div>
+            <div class="clicks"><div class="eyebrow" style="color:var(--ink-2)">Click</div><div class="eyebrow" style="color:var(--ink-2)">Right click</div></div>
+          </div>
+          <div class="modebar">
+            <div class="mode on"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>The weave is the touch surface. <em>Modifier keys</em> sit at the top for ⌘-click and ⇧-click. The hint fades after the first glide. The bottom edge is held back so iOS gestures never fire mid-drag.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">06</span><b>Keyboard, following focus</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot"></i>Hatim's MacBook Air<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="pad" style="bottom:auto;height:236px">
+            <div class="hint" style="top:36%"><p style="opacity:.75">The trackpad keeps working above the keys.</p></div>
+          </div>
+          <div class="typing"><span class="appi notes" style="width:18px;height:18px;border-radius:5px"></span>Typing into <b>Notes</b> · new note</div>
+          <div class="krow"><span>esc</span><span class="wide">tab</span><span class="on">⌘</span><span>⌥</span><span>⌃</span><span>⇧</span><span>←</span><span>↑</span><span>↓</span><span>→</span><span>⌦</span><span>fn</span></div>
+          <div class="srow"><span>Copy <small>⌘C</small></span><span>Paste <small>⌘V</small></span><span>Undo <small>⌘Z</small></span><span>Select all</span><span>Find</span><span>Spotlight</span></div>
+          <div class="ioskb">
+            <div class="sug"><div>"Ferry"</div><div>Ferries</div><div>Ferrying</div></div>
+            <div class="r"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
+            <div class="r" style="padding:0 20px"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+            <div class="r"><div class="k f">⇧</div><div style="width:8px"></div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div style="width:8px"></div><div class="k f">⌫</div></div>
+            <div class="r"><div class="k f" style="font-size:15px">123</div><div class="k f" style="font-size:18px">🌐</div><div class="k sp">space</div><div class="k rt">return</div></div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>When a text field gets focus on the Mac, the keyboard opens and <em>names where you are typing</em>. ⌘ is held here (one tap sends one press, a double tap locks it). Words go over as text, so Arabic, emoji and dictation work. Closing the keyboard keeps it closed for that field.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">07</span><b>Screen</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot"></i>Hatim's MacBook Air<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="screenwrap">
+            <div class="macshot" style="position:absolute;left:-150px;top:-60px;width:666px;height:416px">
+              <div class="mb"><b>&#63743;</b><b>Notes</b><span>File</span><span>Edit</span><span>Format</span><span>View</span><span style="margin-left:auto">Sat 10 Oct 21:40</span></div>
+              <div class="win"><div class="tl"><b></b><b></b><b></b></div><div class="side"><i></i><i style="width:70%"></i><i style="width:80%"></i><i style="width:60%"></i></div><div class="body"><i class="h"></i><i></i><i style="width:90%"></i><i style="width:75%"></i><i style="width:84%"></i></div></div>
+              <div class="win2"></div>
+              <div class="dock"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+              <svg class="cursor" style="left:356px;top:150px;width:16px;height:24px" viewBox="0 0 12 18"><use href="#i-cursor"/></svg>
+            </div>
+            <div class="zoomchip seg"><span>2×</span></div>
+          </div>
+          <div style="position:absolute;top:382px;left:12px;right:12px;display:flex;align-items:center;gap:8px">
+            <div class="seg"><span class="on">Trackpad</span><span>Touch</span></div>
+            <span class="grow"></span>
+            <span style="font-size:12.5px;color:var(--ink-2)">Balanced · 60 fps</span>
+          </div>
+          <div class="pad" style="top:424px">
+            <div class="hint" style="top:30%"><p>Glide to move the pointer on the picture.<br>Pinch the picture to zoom, it follows the pointer.</p></div>
+            <div class="touch" style="left:160px;top:96px"></div>
+            <div class="clicks"><div class="eyebrow" style="color:var(--ink-2)">Click</div><div class="eyebrow" style="color:var(--ink-2)">Right click</div></div>
+          </div>
+          <div class="modebar">
+            <div class="mode"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode on"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>On iPhone in portrait the picture sits above a trackpad, because a Mac screen at phone size makes menus too small to tap. <em>Zoom follows the pointer</em> and is sent at full resolution. Turn the phone sideways for edge to edge; Touch mode taps exactly where you point, and is the iPad default.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">08</span><b>Media</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot"></i>Hatim's MacBook Air<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="content">
+            <div class="eyebrow">Now playing in Music</div>
+            <div style="display:flex;gap:16px;align-items:center;margin-top:12px">
+              <div class="art" style="width:112px;flex:none"><svg class="mark" viewBox="0 0 168 72"><use href="#ferry"/></svg></div>
+              <div style="min-width:0">
+                <div dir="rtl" style="font:300 30px/1.1 var(--serif);color:var(--ink);text-align:left">الأماكن</div>
+                <div dir="rtl" style="font-size:15px;color:var(--ink-2);margin-top:4px;text-align:left">محمد عبده</div>
+              </div>
+            </div>
+            <div class="transport">
+              <div class="b"><svg class="ic"><use href="#i-prev"/></svg></div>
+              <div class="b main"><svg class="ic"><use href="#i-pause"/></svg></div>
+              <div class="b"><svg class="ic"><use href="#i-next"/></svg></div>
+            </div>
+            <div class="sect">
+              <div class="eyebrow">Volume</div>
+              <div class="vol"><svg class="ic sm" style="color:var(--ink)"><use href="#i-vol"/></svg><div class="slider"><b style="width:62%"></b><i style="left:62%"></i></div><span class="n">62</span></div>
+            </div>
+            <div class="list" style="margin-top:4px">
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-vol"/></svg></span><div><div class="t">MacBook Air speakers</div><div class="s">Output</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+              <div class="li"><span class="lead"><svg class="ic sm"><use href="#i-sun"/></svg></span><div><div class="t">Brightness</div><div class="s">Built-in display</div></div><div style="margin-left:auto;display:flex;gap:6px"><span class="keycap" style="width:44px;height:36px">−</span><span class="keycap" style="width:44px;height:36px">+</span></div></div>
+            </div>
+          </div>
+          <div class="modebar">
+            <div class="mode"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode on"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>The transport works in Music, Spotify and Safari, and in most other players. Volume is the real output level and moves when the Mac changes it; an output with no software volume, like most TVs, shows that instead of a dead slider. Arabic titles keep their own direction.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">09</span><b>Apps</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot"></i>Hatim's MacBook Air<svg class="ic"><use href="#i-down"/></svg></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="content">
+            <div class="title md">Apps</div>
+            <div class="search"><svg class="ic sm"><use href="#i-search"/></svg>Open an app</div>
+            <div class="eyebrow" style="margin-top:20px">Open now</div>
+            <div class="list" style="margin-top:8px">
+              <div class="li"><span class="appi safari"></span><div><div class="t">Safari</div><div class="s">3 windows</div></div><span class="pill" style="margin-left:auto">In front</span></div>
+              <div class="li swiped"><div class="front" style="margin-left:-110px;padding-left:22px"><span class="appi notes"></span><div><div class="t">Notes</div><div class="s">1 window</div></div></div><div class="act hide">Hide</div><div class="act quit">Quit</div></div>
+              <div class="li"><span class="appi music"></span><div><div class="t">Music</div><div class="s">Playing</div></div></div>
+              <div class="li"><span class="appi xcode"></span><div><div class="t">Xcode</div><div class="s">2 windows</div></div></div>
+            </div>
+            <div class="eyebrow" style="margin-top:20px">Pinned</div>
+            <div class="grid4">
+              <div><span class="appi slack"></span>Slack</div><div><span class="appi term"></span>Terminal</div><div><span class="appi finder"></span>Finder</div><div><span class="appi keynote"></span>Keynote</div>
+            </div>
+          </div>
+          <div class="modebar">
+            <div class="mode"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode on"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>Tap a row to bring it forward. Swipe for Hide and Quit; Force quit asks first. Search launches anything installed. One pill per row at most.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- LAYOUTS -->
+  <section class="group">
+    <header><h2>Make it yours</h2><p>Layouts match iKontroller control for control, and a button can fire any Ferry action.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">10</span><b>Playing a layout</b></div>
+        <div class="phone land"><div class="scr">
+          <div class="lay">
+            <div class="fab"><svg viewBox="0 0 168 72" style="width:30px;height:13px"><g class="mark" style="stroke-width:9"><use href="#ferry"/></g></svg></div>
+            <div class="lchip"><span><svg class="ic xs"><use href="#i-tilt"/></svg>Tilt steer</span><span><i class="dot" style="background:var(--paper)"></i>Mac</span></div>
+            <div class="stick"><div class="knob"></div>
+              <span class="k" style="left:50%;top:10px;margin-left:-6px">W</span><span class="k" style="left:12px;top:50%;margin-top:-8px">A</span><span class="k" style="left:50%;bottom:10px;margin-left:-5px">S</span><span class="k" style="right:12px;top:50%;margin-top:-8px">D</span>
+            </div>
+            <div class="region">Look</div>
+            <div class="gbtn on" style="right:70px;top:208px">Space</div>
+            <div class="gbtn" style="right:160px;top:240px">E</div>
+            <div class="gbtn" style="right:110px;top:120px">R</div>
+            <div class="gbtn" style="right:200px;top:150px;width:60px;height:60px;font-size:12px">⇧<br>Run</div>
+          </div>
+          <i class="homebar" style="background:var(--paper)"></i>
+        </div></div>
+        <figcaption>A WASD layout on a Night background: joystick to four keys, a Look region in relative mode for the camera, four buttons, tilt steering on a chip. The faded mark top left is the way out (size, fade delay and opacity are settings).</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">11</span><b>Layout editor</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip" style="font-size:15px">Presentation</div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-plus"/></svg></div>
+            <div class="chip">Done</div>
+          </div>
+          <div class="edgrid">
+            <div class="ctl sel" style="left:22px;top:22px;width:308px;height:154px"><div>Next slide<small>→</small></div></div>
+            <div class="ctl" style="left:22px;top:198px;width:143px;height:66px"><div>Back<small>←</small></div></div>
+            <div class="ctl" style="left:187px;top:198px;width:143px;height:66px"><div>Black screen<small>B</small></div></div>
+            <div class="ctl" style="left:22px;top:286px;width:308px;height:66px"><div>Start from here<small>⌥⌘P</small></div></div>
+          </div>
+          <div class="inspector">
+            <div class="grab"></div>
+            <div class="eyebrow">Button</div>
+            <div class="title md" style="margin-top:2px">Next slide</div>
+            <div class="field" style="margin-top:8px"><span>Sends</span><b><span class="keycap">→</span></b></div>
+            <div class="field"><span>Repeat while held</span><i class="toggle"></i></div>
+            <div class="field"><span>Size</span><b>Wide, 3 rows</b></div>
+            <div class="field"><span>Opens with</span><b>Keynote, PowerPoint<svg class="ic xs"><use href="#i-chev"/></svg></b></div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>Controls snap to the 22-point weave grid. "Sends" takes a key, a combination, a sequence or a Ferry action. <em>Opens with</em> links the layout to Mac apps, so it appears by itself when Keynote comes to the front.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">12</span><b>More</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="content" style="top:64px;bottom:20px">
+            <div style="display:flex;align-items:center"><span class="eyebrow">macOS 26.5 · 84% charging</span><span class="grow"></span><span class="chip" style="height:32px">Close</span></div>
+            <div class="title" style="margin-top:8px">Hatim's MacBook Air</div>
+            <div class="tiles">
+              <div class="tile"><svg class="ic"><use href="#i-lock"/></svg>Lock</div>
+              <div class="tile"><svg class="ic"><use href="#i-dim"/></svg>Screen off</div>
+              <div class="tile"><svg class="ic"><use href="#i-moon"/></svg>Sleep</div>
+              <div class="tile on"><svg class="ic"><use href="#i-cup"/></svg>Keep awake</div>
+              <div class="tile"><svg class="ic"><use href="#i-restart"/></svg>Restart</div>
+              <div class="tile"><svg class="ic"><use href="#i-power"/></svg>Shut down</div>
+            </div>
+            <div class="eyebrow" style="margin-top:22px">Shortcuts</div>
+            <div class="list" style="margin-top:6px">
+              <div class="li" style="min-height:50px"><span class="lead"><svg class="ic sm"><use href="#i-bolt"/></svg></span><div class="t">Morning setup</div></div>
+              <div class="li" style="min-height:50px"><span class="lead"><svg class="ic sm"><use href="#i-bolt"/></svg></span><div class="t">Start a focus block</div></div>
+              <div class="li" style="min-height:50px"><div class="t" style="padding-left:48px">All 42 shortcuts</div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+            </div>
+            <div class="eyebrow" style="margin-top:22px">Clipboard and files</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+              <div class="btn line" style="height:46px;font-size:14px"><svg class="ic sm"><use href="#i-clip"/></svg>Paste to Mac</div>
+              <div class="btn line" style="height:46px;font-size:14px"><svg class="ic sm"><use href="#i-clip"/></svg>Copy from Mac</div>
+              <div class="btn line" style="height:46px;font-size:14px;grid-column:span 2"><svg class="ic sm"><use href="#i-up"/></svg>Send photos or files to Mac</div>
+            </div>
+            <div class="list" style="margin-top:14px"><div class="li" style="min-height:50px"><span class="lead"><svg class="ic sm"><use href="#i-gear"/></svg></span><div class="t">Settings</div><svg class="ic chev"><use href="#i-chev"/></svg></div></div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>Everything used less often, in a sheet from the top band. Restart and Shut down ask first. Any Mac Shortcut can run from here and be pinned to a layout.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- NIGHT -->
+  <section class="group">
+    <header><h2>Night</h2><p>Built only from Loom's tokens: ink-2 ground, ink surfaces, paper text. Failures turn into paper on rust so they stay readable.</p></header>
+    <div class="row zoom night">
+      <figure>
+        <div class="cap"><span class="eyebrow">13</span><b style="color:var(--ink)">Trackpad at night</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot fair"></i>Hatim's MacBook Air<span class="sub">Fair link</span></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="pad">
+            <div class="mods"><span>⌘</span><span>⌥</span><span>⌃</span><span>⇧</span></div>
+            <div class="hint"><b>Glide to move</b><p style="opacity:.7">Tap to click. Two fingers scroll.</p></div>
+            <div class="trail" style="left:110px;top:420px;width:110px;transform:rotate(18deg)"></div>
+            <div class="touch" style="left:200px;top:410px"></div>
+            <div class="clicks"><div class="eyebrow">Click</div><div class="eyebrow">Right click</div></div>
+          </div>
+          <div class="modebar">
+            <div class="mode on"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>A fair link shows as a ring and says so in words, in the one place connection state lives.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">14</span><b style="color:var(--ink)">Media at night, Mac lost</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot lost"></i>Hatim's MacBook Air<span class="sub">Reconnecting</span></div>
+            <div class="grow"></div>
+            <div class="ibtn"><svg class="ic"><use href="#i-more"/></svg></div>
+          </div>
+          <div class="content">
+            <div class="notice-fail"><svg class="ic sm"><use href="#i-wifi"/></svg>Lost the Mac. Trying again. Keys and clicks were released.</div>
+            <div class="eyebrow" style="margin-top:22px">Now playing in Spotify</div>
+            <div style="display:flex;gap:16px;align-items:center;margin-top:12px;opacity:.55">
+              <div class="art" style="width:112px;flex:none;background:radial-gradient(circle at 70% 30%, #A9B8AC 0%, #284734 60%)"><svg class="mark" viewBox="0 0 168 72"><use href="#ferry"/></svg></div>
+              <div><div style="font:300 28px/1.1 var(--serif);color:var(--paper)">Night drive</div><div style="font-size:15px;color:var(--sage);margin-top:4px">Playlist</div></div>
+            </div>
+            <div class="transport" style="opacity:.55">
+              <div class="b"><svg class="ic"><use href="#i-prev"/></svg></div>
+              <div class="b main"><svg class="ic"><use href="#i-play"/></svg></div>
+              <div class="b"><svg class="ic"><use href="#i-next"/></svg></div>
+            </div>
+            <div class="sect" style="opacity:.55">
+              <div class="eyebrow">Volume</div>
+              <div class="vol"><svg class="ic sm" style="color:var(--paper)"><use href="#i-vol"/></svg><div class="slider"><b style="width:30%"></b><i style="left:30%"></i></div><span class="n">30</span></div>
+            </div>
+          </div>
+          <div class="modebar">
+            <div class="mode"><svg class="ic"><use href="#i-pad"/></svg>Pad</div>
+            <div class="mode"><svg class="ic"><use href="#i-screen"/></svg>Screen</div>
+            <div class="mode on"><svg class="ic"><use href="#i-media"/></svg>Media</div>
+            <div class="mode"><svg class="ic"><use href="#i-apps"/></svg>Apps</div>
+            <div class="mode"><svg class="ic"><use href="#i-layout"/></svg>Layouts</div>
+            <div class="mode key"><svg class="ic"><use href="#i-key"/></svg>Keys</div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>The only rust on any screen, and only because something failed. Controls dim until the Mac is back. It also says that nothing is left held down on the Mac.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">15</span><b style="color:var(--ink)">Mac is locked</b></div>
+        <div class="phone"><div class="scr">
+          <div class="status"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="band">
+            <div class="chip"><i class="dot idle"></i>Hatim's MacBook Air<span class="sub">Locked</span></div>
+            <div class="grow"></div>
+          </div>
+          <div class="content">
+            <svg class="ic" style="width:34px;height:34px;color:var(--paper)"><use href="#i-lock"/></svg>
+            <div class="title" style="margin-top:14px">Mac is locked</div>
+            <p class="para" style="opacity:.85">Music, volume and sleep still work from here. Unlock it at the Mac to do the rest.</p>
+            <div class="transport" style="margin-top:26px">
+              <div class="b"><svg class="ic"><use href="#i-prev"/></svg></div>
+              <div class="b main"><svg class="ic"><use href="#i-pause"/></svg></div>
+              <div class="b"><svg class="ic"><use href="#i-next"/></svg></div>
+            </div>
+            <div class="sect">
+              <div class="eyebrow">Volume</div>
+              <div class="vol"><svg class="ic sm" style="color:var(--paper)"><use href="#i-vol"/></svg><div class="slider"><b style="width:45%"></b><i style="left:45%"></i></div><span class="n">45</span></div>
+            </div>
+            <div class="tiles" style="grid-template-columns:1fr 1fr;margin-top:18px">
+              <div class="tile" style="background:var(--ink);border-color:var(--line);color:var(--paper)"><svg class="ic"><use href="#i-dim"/></svg>Screen off</div>
+              <div class="tile" style="background:var(--ink);border-color:var(--line);color:var(--paper)"><svg class="ic"><use href="#i-moon"/></svg>Sleep</div>
+            </div>
+          </div>
+          <i class="homebar"></i>
+        </div></div>
+        <figcaption>When the Mac locks, the pointer, screen and files stop at once. Only what this phone is allowed while locked stays: media, volume, screen off, sleep.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- MAC -->
+  <section class="group">
+    <header><h2>On the Mac</h2><p>Ferry Host lives in the menu bar. The Mac always shows when a phone is in control.</p></header>
+    <div class="row" style="gap:40px">
+      <figure>
+        <div class="cap"><span class="eyebrow">16</span><b>Menu</b></div>
+        <div class="macdesk">
+          <div class="macbar"><b>&#63743;</b><b>Notes</b><span>File</span><span>Edit</span><span>View</span>
+            <span class="r"><span class="me"><svg viewBox="0 0 168 72" style="width:26px;height:11px;color:#1F3328"><g class="mark" style="stroke-width:11"><use href="#ferry"/></g></svg></span><svg class="ic xs" style="color:#1F3328"><use href="#i-wifi"/></svg><span>Sat 10 Oct 21:40</span></span></div>
+          <div class="wall">
+            <div class="menu">
+              <div class="hd"><svg class="mark" viewBox="0 0 168 72"><use href="#ferry"/></svg><b>Ferry Host</b></div>
+              <div class="st"><i class="dot"></i>Eight is in control</div>
+              <div class="mi hl"><svg class="ic sm"><use href="#i-plus"/></svg>Pair a phone…</div>
+              <div class="mi"><svg class="ic sm"><use href="#i-pause"/></svg>Pause control<span class="k">⌃⌥⌘P</span></div>
+              <div class="sep"></div>
+              <div class="eyebrow">Phones</div>
+              <div class="mi"><i class="dot"></i>Eight<span class="k">iPhone 15 Pro · Wi-Fi</span></div>
+              <div class="mi"><i class="dot idle"></i>Abdulelah's iPhone<span class="k">Yesterday</span></div>
+              <div class="sep"></div>
+              <div class="eyebrow">Permissions</div>
+              <div class="mi"><span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>Accessibility</div>
+              <div class="mi"><span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>Screen Recording</div>
+              <div class="mi"><span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>Local Network<span class="k">Advertising</span></div>
+              <div class="mi"><span class="wait"></span>Automation<span class="k">Allow now</span></div>
+              <div class="sep"></div>
+              <div class="mi">Settings…<span class="k">⌘,</span></div>
+              <div class="mi">Quit Ferry Host<span class="k">⌘Q</span></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>Status, pairing and the pause switch first; phones and permissions below. Every permission shows its live state.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">17</span><b>Control pill</b></div>
+        <div class="macdesk" style="width:640px">
+          <div class="wall" style="height:300px">
+            <div class="macshot" style="position:absolute;inset:0">
+              <div class="win" style="left:6%;top:16%;width:88%;height:78%"><div class="tl"><b></b><b></b><b></b></div><div class="side"><i></i><i style="width:70%"></i><i style="width:80%"></i></div><div class="body"><i class="h"></i><i></i><i style="width:90%"></i><i style="width:75%"></i></div></div>
+            </div>
+            <div class="ctlpill"><i class="dot"></i>Eight is controlling this Mac<span class="k">Pointer, screen · ⌃⌥⌘P pauses</span><span class="stop">Stop</span></div>
+          </div>
+        </div>
+        <figcaption>Full size while input arrives and while Screen streams, naming what is in use; between inputs it shrinks to the mark, so a film is not covered. Stop ends the session. Typing or touching the Mac itself pauses the phone for a moment, so the person at the Mac always wins.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">18</span><b>Pair a phone</b></div>
+        <div class="macwin">
+          <div class="tb"><b></b><b></b><b></b></div>
+          <div class="in" style="display:flex;gap:36px;align-items:center">
+            <div class="qr" style="width:210px;height:210px;flex:none"><svg viewBox="0 0 29 29" style="width:100%;height:100%" shape-rendering="crispEdges"><path fill="#284734" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM19 2h2v2h-2zM9 4h1v3H9zM11 3h2v2h-2zM14 4h3v2h-3zM9 9h3v2H9zM13 8h2v3h-2zM17 9h4v1h-4zM22 9h2v2h-2zM25 8h4v2h-4zM0 9h2v2H0zM3 10h3v1H3zM1 13h2v3H1zM4 12h4v2H4zM9 13h1v4H9zM11 12h3v2h-3zM15 13h2v2h-2zM18 12h3v3h-3zM22 13h3v1h-3zM26 12h3v3h-3zM5 16h3v2H5zM11 16h2v3h-2zM14 17h3v1h-3zM19 17h2v2h-2zM23 16h2v4h-2zM27 17h2v2h-2zM0 18h3v2H0zM9 20h4v2H9zM14 19h1v3h-1zM16 21h3v2h-3zM21 21h1v2h-1zM24 22h3v2h-3zM9 24h2v3H9zM12 25h3v1h-3zM16 25h2v4h-2zM20 24h3v2h-3zM25 26h4v1h-4zM12 27h3v2h-3zM21 27h3v2h-3zM27 23h2v2h-2z"/></svg></div>
+            <div style="flex:1">
+              <div class="title">Pair a phone</div>
+              <p class="para">Open Ferry on your phone and scan this code.</p>
+              <p style="font-size:13px;color:var(--ink-2);margin-top:14px">It works once and ends in 2 minutes. This window never shows up in screen sharing or recordings.</p>
+              <div style="display:flex;gap:10px;margin-top:22px"><div class="btn line sm">Cancel</div></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>Pairing always starts at the Mac, from the menu. Nothing on the network can start it.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">19</span><b>Allow</b></div>
+        <div class="macwin">
+          <div class="tb"><b></b><b></b><b></b></div>
+          <div class="in">
+            <div class="eyebrow">Eight · iPhone 15 Pro</div>
+            <div class="title" style="margin-top:4px">Eight wants to control this Mac</div>
+            <div style="display:flex;align-items:baseline;gap:14px;margin-top:12px"><span style="font:300 40px/1 var(--serif);color:var(--ink);letter-spacing:.04em">418 207</span><span style="font-size:13.5px;color:var(--ink-2)">Check that the phone shows the same code.</span></div>
+            <div class="perms">
+              <div><span>Pointer and keyboard</span><i class="toggle on sm"></i></div>
+              <div><span>Screen</span><i class="toggle sm"></i></div>
+              <div><span>Media, sound and brightness</span><i class="toggle on sm"></i></div>
+              <div><span>Clipboard</span><i class="toggle sm"></i></div>
+              <div><span>Apps</span><i class="toggle on sm"></i></div>
+              <div><span>Files</span><i class="toggle sm"></i></div>
+              <div><span>Lock and display off</span><i class="toggle on sm"></i></div>
+              <div><span>Shortcuts</span><i class="toggle sm"></i></div>
+              <div><span>Sleep and keep awake</span><i class="toggle on sm"></i></div>
+              <div><span>Restart and shut down</span><i class="toggle sm"></i></div>
+            </div>
+            <p style="font-size:13px;color:var(--ink-2);margin-top:12px">Pointer and keyboard let this phone do anything a person at this keyboard can.</p>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px"><div class="btn line sm">Decline</div><div class="btn ink sm">Allow</div></div>
+          </div>
+        </div>
+        <figcaption>The only place a phone becomes trusted. Sensitive switches start off; each can change later in Settings.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">20</span><b>First run</b></div>
+        <div class="macwin">
+          <div class="tb"><b></b><b></b><b></b></div>
+          <div class="in">
+            <div class="eyebrow">Ferry Host · set up</div>
+            <div class="title" style="margin-top:4px">A few switches, then you are done</div>
+            <div style="margin-top:14px;border-top:1px solid var(--rule)">
+              <div class="step"><span class="n">1</span><div><div class="t">Accessibility</div><div class="s">Lets Ferry move the pointer, click and type.</div></div><div class="end"><span class="ok" style="width:18px;height:18px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center"><svg class="ic" style="width:11px;height:11px;stroke-width:2.4"><use href="#i-check"/></svg></span>Allowed</div></div>
+              <div class="step"><span class="n">2</span><div><div class="t">Screen Recording</div><div class="s">Lets your phone show this screen. Only while Screen is open.</div></div><div class="end"><div class="btn ink sm">Open Settings</div></div></div>
+              <div class="step"><span class="n">3</span><div><div class="t">Local Network</div><div class="s">Lets your phone find this Mac. Without it, add the Mac by address.</div></div><div class="end"><span class="ok" style="width:18px;height:18px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center"><svg class="ic" style="width:11px;height:11px;stroke-width:2.4"><use href="#i-check"/></svg></span>Advertising</div></div>
+              <div class="step"><span class="n">4</span><div><div class="t">Automation</div><div class="s">Lets Ferry restart and shut down, and read what Music and Spotify are playing.</div></div><div class="end"><div class="btn line sm">Allow now</div></div></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:20px"><div class="btn ink sm" style="opacity:.4">Done</div></div>
+          </div>
+        </div>
+        <figcaption>Each switch checks itself live. Automation is asked here, while someone is at the Mac, so a remote Restart never waits on a dialog nobody can see. Local Network shows what Ferry Host observes, since macOS has no way to ask.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="notes">
+    <div><h3>Taken from Loom's contract</h3><ul><li>Every colour is a Loom token, including Night.</li><li>Thmanyah Serif Display Light for titles and the pairing code; Thmanyah Sans for the rest.</li><li>2-point corners, the weave ground, glass floating panels, one pill per row.</li><li>The weave draw is the only working motion; Reduce Motion shows the mark whole.</li></ul></div>
+    <div><h3>Where Ferry goes past it</h3><ul><li>Night, from tokens only, because a remote is used in the dark.</li><li>A Ferry mark, so Ferry is never mistaken for Loom.</li><li>Key caps get an ink edge at 45 percent, so keys have edges you can hit.</li><li>iOS draws its own keyboard and sheet corners.</li></ul></div>
+    <div><h3>Open for Hatim</h3><ul><li>The mark: two woven squares joined by one thread. The other candidate (two woven rows with a long thread through the middle) read as a settings icon at small sizes.</li><li>Labels under the mode icons, or icons alone with the label on the active one.</li><li>Night as the default for Layouts.</li></ul></div>
+  </div>
+</div>
+</body>
+</html>

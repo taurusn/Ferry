@@ -1,0 +1,11 @@
+build/
+*.xcodeproj/
+DerivedData/
+.DS_Store
+Icon?
+.build/
+.swiftpm/
+spikes/*/build/
+xcuserdata/
+*.xcuserstate
+*.xcresult

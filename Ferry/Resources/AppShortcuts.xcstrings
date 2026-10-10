@@ -1,0 +1,134 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Lock my Mac with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "اقفل الـ Mac بـ ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Lock my Mac with ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "افتح ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Play or pause my Mac with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "شغّل أو أوقف الـ Mac بـ ${applicationName}",
+              "أوقف الـ Mac مؤقتًا بـ ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Play or pause my Mac with ${applicationName}",
+              "Pause my Mac with ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Turn my Mac down with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "اخفض صوت الـ Mac بـ ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Turn my Mac down with ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Turn my Mac up with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "ارفع صوت الـ Mac بـ ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Turn my Mac up with ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Turn off my Mac's screen with ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "أطفئ شاشة الـ Mac بـ ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Turn off my Mac's screen with ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.2"
+}

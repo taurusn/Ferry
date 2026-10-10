@@ -1,0 +1,330 @@
+import Foundation
+
+public enum MediaAction: String, Codable, Sendable, CaseIterable {
+    case playPause, next, previous
+}
+
+public enum PowerAction: String, Codable, Sendable {
+    case lock, displayOff, sleep, restart, shutDown
+}
+
+/// A request from the phone. Every command that changes state carries a request ID (PRD CONN-9).
+public enum Command: Codable, Sendable, Equatable {
+    // Media and sound
+    case media(MediaAction)
+    case getVolume
+    case setVolume(Float)
+    case stepVolume(up: Bool)
+    case setMuted(Bool)
+    case setOutputDevice(id: UInt32)
+    case listOutputDevices
+    case stepBrightness(up: Bool)
+    case nowPlaying
+    // Apps
+    case listRunningApps
+    case listInstalledApps
+    case activateApp(bundleID: String)
+    case hideApp(bundleID: String)
+    case quitApp(bundleID: String)
+    case forceQuitApp(bundleID: String)
+    case launchApp(bundleID: String)
+    case appIcon(bundleID: String, size: Int)
+    case openURL(String)
+    // System
+    case power(PowerAction)
+    case keepAwake(Bool)
+    case systemStatus
+    // Shortcuts
+    case listShortcuts
+    case runShortcut(id: String, input: String?)
+    case cancel(requestID: UInt32)
+    // Clipboard
+    case pasteToMac(ClipboardItem)
+    case copyFromMac
+    // Files
+    case openBulk
+    // Keyboard
+    case keyboardClosed(fieldID: String)
+    /// Apps that ignore Unicode key events and need the paste path (PRD KEY-2), by bundle ID.
+    case setPasteApps([String])
+    // Screen
+    case startScreen(ScreenRequest)
+    case updateScreen(ScreenRequest)
+    case stopScreen
+    case requestKeyframe
+    // Session
+    case takeOver
+
+    /// Commands that change something on the Mac; the phone never resends these after a reconnect.
+    public var changesState: Bool {
+        switch self {
+        case .getVolume, .listOutputDevices, .nowPlaying, .listRunningApps, .listInstalledApps, .appIcon, .systemStatus,
+             .listShortcuts, .copyFromMac, .requestKeyframe:
+            false
+        default:
+            true
+        }
+    }
+
+    /// The permission this command needs (PRD PAIR-6).
+    public var requiredPermission: Permissions {
+        switch self {
+        case .media, .getVolume, .setVolume, .stepVolume, .setMuted, .setOutputDevice, .listOutputDevices, .stepBrightness, .nowPlaying:
+            .media
+        case .listRunningApps, .listInstalledApps, .activateApp, .hideApp, .quitApp, .forceQuitApp, .launchApp, .appIcon, .openURL:
+            .apps
+        case .power(let a):
+            switch a {
+            case .lock, .displayOff: .lockAndDisplay
+            case .sleep: .sleep
+            case .restart, .shutDown: .restart
+            }
+        case .keepAwake: .sleep
+        case .systemStatus, .cancel, .takeOver, .keyboardClosed, .setPasteApps: []
+        case .listShortcuts, .runShortcut: .shortcuts
+        case .pasteToMac, .copyFromMac: .clipboard
+        case .openBulk: .files
+        case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
+        }
+    }
+
+    /// What a one-shot connection (Siri, the Action button) may ask for: one of these, then it closes (PRD INT-1).
+    public var allowedForOneShot: Bool {
+        switch self {
+        case .media, .getVolume, .setVolume, .stepVolume, .setMuted, .listShortcuts, .runShortcut, .systemStatus:
+            true
+        case .power(let a):
+            a == .lock || a == .displayOff
+        default:
+            false
+        }
+    }
+
+    /// Allowed while the Mac is locked (PRD CONN-7), still subject to `requiredPermission`.
+    public var allowedWhileLocked: Bool {
+        switch self {
+        case .media, .getVolume, .setVolume, .stepVolume, .setMuted:
+            true
+        case .power(let a):
+            a == .displayOff || a == .sleep
+        default:
+            false
+        }
+    }
+}
+
+public struct CommandEnvelope: Codable, Sendable, Equatable {
+    public var id: UInt32
+    public var command: Command
+    public init(id: UInt32, command: Command) { self.id = id; self.command = command }
+}
+
+public enum ClipboardItem: Codable, Sendable, Equatable {
+    case text(String)
+    case url(String)
+    case png(Data)
+}
+
+/// What the phone wants from the screen stream.
+public struct ScreenRequest: Codable, Sendable, Equatable {
+    public var display: UInt32
+    /// Region of the display to capture, normalised 0...1 (full screen when nil). Used for zoom.
+    public var region: NormalizedRect?
+    public var maxWidth: Int
+    public var maxHeight: Int
+    public var quality: Quality
+    public enum Quality: String, Codable, Sendable { case automatic, saver, balanced, sharp }
+
+    public init(display: UInt32, region: NormalizedRect? = nil, maxWidth: Int, maxHeight: Int, quality: Quality = .automatic) {
+        self.display = display; self.region = region; self.maxWidth = maxWidth; self.maxHeight = maxHeight; self.quality = quality
+    }
+}
+
+public struct NormalizedRect: Codable, Sendable, Equatable {
+    public var x: Double, y: Double, width: Double, height: Double
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+}
+
+// MARK: - Replies
+
+public struct RunningApp: Codable, Sendable, Equatable, Identifiable {
+    public var bundleID: String
+    public var name: String
+    public var isFrontmost: Bool
+    public var isHidden: Bool
+    public var windowCount: Int
+    public var id: String { bundleID }
+    public init(bundleID: String, name: String, isFrontmost: Bool, isHidden: Bool, windowCount: Int) {
+        self.bundleID = bundleID; self.name = name; self.isFrontmost = isFrontmost; self.isHidden = isHidden; self.windowCount = windowCount
+    }
+}
+
+public struct InstalledApp: Codable, Sendable, Equatable, Identifiable {
+    public var bundleID: String
+    public var name: String
+    public var id: String { bundleID }
+    public init(bundleID: String, name: String) { self.bundleID = bundleID; self.name = name }
+}
+
+public struct OutputDevice: Codable, Sendable, Equatable, Identifiable {
+    public var id: UInt32
+    public var name: String
+    public var isDefault: Bool
+    public var hasVolume: Bool
+    public init(id: UInt32, name: String, isDefault: Bool, hasVolume: Bool) {
+        self.id = id; self.name = name; self.isDefault = isDefault; self.hasVolume = hasVolume
+    }
+}
+
+public struct ShortcutInfo: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
+public struct SystemStatus: Codable, Sendable, Equatable {
+    public var batteryPercent: Int?
+    public var charging: Bool?
+    public var onPower: Bool
+    public var keepingAwake: Bool
+    public var osVersion: String
+    public var model: String
+    public init(batteryPercent: Int?, charging: Bool?, onPower: Bool, keepingAwake: Bool, osVersion: String, model: String) {
+        self.batteryPercent = batteryPercent; self.charging = charging; self.onPower = onPower
+        self.keepingAwake = keepingAwake; self.osVersion = osVersion; self.model = model
+    }
+}
+
+public struct NowPlaying: Codable, Sendable, Equatable {
+    public var app: String
+    public var title: String
+    public var artist: String
+    public var isPlaying: Bool
+    public var artwork: Data?
+    public init(app: String, title: String, artist: String, isPlaying: Bool, artwork: Data?) {
+        self.app = app; self.title = title; self.artist = artist; self.isPlaying = isPlaying; self.artwork = artwork
+    }
+}
+
+public struct VolumeState: Codable, Sendable, Equatable {
+    /// 0...1, nil when this output has no software volume.
+    public var level: Float?
+    public var muted: Bool?
+    public var deviceName: String
+    public init(level: Float?, muted: Bool?, deviceName: String) { self.level = level; self.muted = muted; self.deviceName = deviceName }
+}
+
+/// Why a command did not happen, in words the phone can show.
+public struct CommandFailure: Codable, Sendable, Equatable, Error {
+    public enum Kind: String, Codable, Sendable {
+        case notPermitted, locked, unsupported, permissionMissing, notFound, timedOut, cancelled, failed, busy
+    }
+    public var kind: Kind
+    public var message: String
+    public init(_ kind: Kind, _ message: String) { self.kind = kind; self.message = message }
+}
+
+public enum ReplyValue: Codable, Sendable, Equatable {
+    case done
+    case runningApps([RunningApp])
+    case installedApps([InstalledApp])
+    case outputDevices([OutputDevice])
+    case icon(Data)
+    case shortcuts([ShortcutInfo])
+    case shortcutOutput(String)
+    case clipboard(ClipboardItem?)
+    case systemStatus(SystemStatus)
+    case nowPlaying(NowPlaying?)
+    case volume(VolumeState)
+    case screenStarted(channelToken: Data)
+    case channelToken(Data)
+}
+
+public struct Reply: Codable, Sendable, Equatable {
+    public var id: UInt32
+    public var result: Result<ReplyValue, CommandFailure>
+
+    public init(id: UInt32, result: Result<ReplyValue, CommandFailure>) { self.id = id; self.result = result }
+
+    private enum CodingKeys: String, CodingKey { case id, value, failure }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UInt32.self, forKey: .id)
+        if let f = try c.decodeIfPresent(CommandFailure.self, forKey: .failure) {
+            result = .failure(f)
+        } else {
+            result = .success(try c.decode(ReplyValue.self, forKey: .value))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        switch result {
+        case .success(let v): try c.encode(v, forKey: .value)
+        case .failure(let f): try c.encode(f, forKey: .failure)
+        }
+    }
+}
+
+// MARK: - Events
+
+/// What a focused Mac text field looks like to the phone.
+public struct FocusedField: Codable, Sendable, Equatable {
+    /// Stable for the life of the field: process, element and role.
+    public var id: String
+    public var appName: String
+    public var appBundleID: String
+    /// A short description such as "Search" or "new note".
+    public var label: String
+    public init(id: String, appName: String, appBundleID: String, label: String) {
+        self.id = id; self.appName = appName; self.appBundleID = appBundleID; self.label = label
+    }
+}
+
+/// Host to phone, unprompted.
+public enum HostEvent: Codable, Sendable, Equatable {
+    case frontApp(bundleID: String, name: String)
+    case focus(FocusedField?)
+    /// The host ended the typing epoch (local input, focus or selection change); the phone resets its shadow.
+    case typingEpoch(UInt32)
+    case volume(VolumeState)
+    case nowPlaying(NowPlaying?)
+    case locked(Bool)
+    case paused(Bool)
+    case goingToSleep
+    case permissions(Permissions)
+    case displays([DisplayInfo])
+    case capabilities(Capabilities)
+    case pairing(PairingStatus)
+    case localInput
+    /// Another phone is in control (its name), or nil when this phone is.
+    case controlledBy(String?)
+    /// Recent inputs with the host's injection time, for the phone's latency figures.
+    case inputTimings([InputTiming])
+    /// The screen stream could not start or stopped, in words the phone can show.
+    case screenError(String)
+}
+
+/// When one input reached the Mac: the phone computes latency as injected minus offset minus touchTime.
+public struct InputTiming: Codable, Sendable, Equatable {
+    public var seq: UInt32
+    public var touchTime: UInt64
+    public var injected: UInt64
+    public init(seq: UInt32, touchTime: UInt64, injected: UInt64) { self.seq = seq; self.touchTime = touchTime; self.injected = injected }
+}
+
+// MARK: - JSON helpers
+
+public enum WireJSON {
+    public static func encode<T: Encodable>(_ value: T) throws -> Data {
+        try JSONEncoder().encode(value)
+    }
+
+    public static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        try JSONDecoder().decode(type, from: data)
+    }
+}

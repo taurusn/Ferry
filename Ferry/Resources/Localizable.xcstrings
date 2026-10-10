@@ -1,0 +1,2933 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+
+    },
+    " · %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · %@"
+          }
+        }
+      }
+    },
+    "%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ has no volume control on the Mac. Use the device's own remote." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن التحكم بصوت %@ من الـ Mac. استخدم جهاز التحكم الخاص به."
+          }
+        }
+      }
+    },
+    "%@ is asking you to confirm. It should show the same six digits." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يطلب %@ تأكيدك. يجب أن تظهر عليه الأرقام الستة نفسها."
+          }
+        }
+      }
+    },
+    "%@ is in control" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ يتحكم الآن"
+          }
+        }
+      }
+    },
+    "%@ is ready." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ جاهز."
+          }
+        }
+      }
+    },
+    "%@ key, %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفتاح %1$@، %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ key, %2$@"
+          }
+        }
+      }
+    },
+    "%@ Turn it on in Settings, Privacy and Security, Local Network, or add the Mac by address." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ شغّله من الإعدادات، الخصوصية والأمن، الشبكة المحلية، أو أضف الـ Mac بعنوانه."
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@، %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld ms" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ملّي ث"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld٪"
+          }
+        }
+      }
+    },
+    "%lld%% charging" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld٪ قيد الشحن"
+          }
+        }
+      }
+    },
+    "+" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+"
+          }
+        }
+      }
+    },
+    "+%lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld"
+          }
+        }
+      }
+    },
+    "A Mac with Ferry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac عليه Ferry"
+          }
+        }
+      }
+    },
+    "A Mac you have not paired with still needs its code once: open Pair a phone in the Ferry menu on the Mac, then scan it. After pairing, Ferry remembers the Mac's addresses, including a Tailscale address, and tries them when Bonjour cannot find it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac الذي لم تقرنه بعد يحتاج رمزه مرة واحدة: افتح «إقران هاتف» من قائمة Ferry على الـ Mac ثم امسحه. بعد الإقران يتذكر Ferry عناوين الـ Mac، ومنها عنوان Tailscale، ويجربها حين لا يجده Bonjour."
+          }
+        }
+      }
+    },
+    "Add" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة"
+          }
+        }
+      }
+    },
+    "Add a control" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة عنصر تحكم"
+          }
+        }
+      }
+    },
+    "Add a control with the plus button." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أضف عنصر تحكم بزر الزائد."
+          }
+        }
+      }
+    },
+    "Add back the %@ starter" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة القالب الجاهز %@"
+          }
+        }
+      }
+    },
+    "Add back the starter layouts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة القوالب الجاهزة"
+          }
+        }
+      }
+    },
+    "Add by address" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة بالعنوان"
+          }
+        }
+      }
+    },
+    "Add by address instead" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة بالعنوان بدلًا من ذلك"
+          }
+        }
+      }
+    },
+    "after" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بعد"
+          }
+        }
+      }
+    },
+    "All %lld shortcuts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل الاختصارات (%lld)"
+          }
+        }
+      }
+    },
+    "An empty layout" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تخطيط فارغ"
+          }
+        }
+      }
+    },
+    "Appearance" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المظهر"
+          }
+        }
+      }
+    },
+    "Apps" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التطبيقات"
+          }
+        }
+      }
+    },
+    "Arrow keys" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفاتيح الأسهم"
+          }
+        }
+      }
+    },
+    "Ask" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسأل"
+          }
+        }
+      }
+    },
+    "Autocorrect and capitals" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التصحيح التلقائي والأحرف الكبيرة"
+          }
+        }
+      }
+    },
+    "Automatic" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تلقائي"
+          }
+        }
+      }
+    },
+    "Automatically" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تلقائيًا"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رجوع"
+          }
+        }
+      }
+    },
+    "Balanced" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوازن"
+          }
+        }
+      }
+    },
+    "Brightness" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "السطوع"
+          }
+        }
+      }
+    },
+    "Built-in display" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة المدمجة"
+          }
+        }
+      }
+    },
+    "Buttons, sticks and regions for games, talks and films. A layout can open by itself with its app." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أزرار وعصي تحكم ومساحات للألعاب والعروض والأفلام. ويمكن للتخطيط أن يفتح وحده مع تطبيقه."
+          }
+        }
+      }
+    },
+    "By bundle ID" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بمعرّف الحزمة"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إلغاء"
+          }
+        }
+      }
+    },
+    "Canvas" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اللوحة"
+          }
+        }
+      }
+    },
+    "Check the code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحقّق من الرمز"
+          }
+        }
+      }
+    },
+    "Click" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقر"
+          }
+        }
+      }
+    },
+    "Click buttons at the bottom" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أزرار النقر في الأسفل"
+          }
+        }
+      }
+    },
+    "Clipboard" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحافظة"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إغلاق"
+          }
+        }
+      }
+    },
+    "Close the keyboard" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إغلاق لوحة المفاتيح"
+          }
+        }
+      }
+    },
+    "Code %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الرمز %@"
+          }
+        }
+      }
+    },
+    "com.apple.iWork.Keynote" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "com.apple.iWork.Keynote"
+          }
+        }
+      }
+    },
+    "Connect again" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصل مجددًا"
+          }
+        }
+      }
+    },
+    "Control your Mac from here: trackpad, keyboard, screen, sound and apps." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحكّم بالـ Mac من هنا: لوحة التتبع، لوحة المفاتيح، الشاشة، الصوت والتطبيقات."
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسخ"
+          }
+        }
+      }
+    },
+    "Copy from Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسخ من الـ Mac"
+          }
+        }
+      }
+    },
+    "Could not read the file." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة الملف."
+          }
+        }
+      }
+    },
+    "Could not send to the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الإرسال إلى الـ Mac."
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قص"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف"
+          }
+        }
+      }
+    },
+    "Delete %@?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف %@؟"
+          }
+        }
+      }
+    },
+    "Diagnostics" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التشخيص"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إخفاء"
+          }
+        }
+      }
+    },
+    "Display" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة"
+          }
+        }
+      }
+    },
+    "Display off" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إطفاء الشاشة"
+          }
+        }
+      }
+    },
+    "Do not open the keyboard for %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تفتح لوحة المفاتيح لـ %@"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم"
+          }
+        }
+      }
+    },
+    "Done." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم."
+          }
+        }
+      }
+    },
+    "Double tap to clear the selection." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضغط مرتين لإلغاء التحديد."
+          }
+        }
+      }
+    },
+    "Double tap to pause or resume." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضغط مرتين للإيقاف المؤقت أو المتابعة."
+          }
+        }
+      }
+    },
+    "Drag lock" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قفل السحب"
+          }
+        }
+      }
+    },
+    "Duplicate" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تكرار"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعديل"
+          }
+        }
+      }
+    },
+    "Exit button" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "زر الخروج"
+          }
+        }
+      }
+    },
+    "Exit layout" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الخروج من التخطيط"
+          }
+        }
+      }
+    },
+    "Ferry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferry"
+          }
+        }
+      }
+    },
+    "Ferry could not reach the Mac. Check that the phone and the Mac are on the same network." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يصل Ferry إلى الـ Mac. تأكد أن الهاتف والـ Mac على الشبكة نفسها."
+          }
+        }
+      }
+    },
+    "Ferry Host needs to be running on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يجب أن يعمل Ferry Host على الـ Mac."
+          }
+        }
+      }
+    },
+    "Ferry mode" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وضع Ferry"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الملفات"
+          }
+        }
+      }
+    },
+    "Files go to the Downloads folder on the Mac, marked as coming from this phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُحفظ الملفات في مجلد التنزيلات على الـ Mac، مع علامة أنها من هذا الهاتف."
+          }
+        }
+      }
+    },
+    "Find" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بحث"
+          }
+        }
+      }
+    },
+    "Find your Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابحث عن الـ Mac"
+          }
+        }
+      }
+    },
+    "Fold the inspector away" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طيّ لوحة الخصائص"
+          }
+        }
+      }
+    },
+    "For Tailscale or blocked networks" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لـ Tailscale أو الشبكات المحجوبة"
+          }
+        }
+      }
+    },
+    "Force quit" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنهاء قسري"
+          }
+        }
+      }
+    },
+    "Force quit %@?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنهاء %@ قسريًا؟"
+          }
+        }
+      }
+    },
+    "Forget this Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسيان هذا الـ Mac"
+          }
+        }
+      }
+    },
+    "Function keys" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفاتيح الوظائف"
+          }
+        }
+      }
+    },
+    "Glide to move" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مرّر للتحريك"
+          }
+        }
+      }
+    },
+    "Glide to move the pointer. The zoomed picture follows it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مرّر لتحريك المؤشر. الصورة المكبّرة تتبعه."
+          }
+        }
+      }
+    },
+    "Haptics" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاهتزاز"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إخفاء"
+          }
+        }
+      }
+    },
+    "If the Mac shows different digits, click Decline there. Someone else may be trying to pair." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إن ظهرت على الـ Mac أرقام مختلفة فاضغط «رفض» هناك. ربما يحاول شخص آخر الإقران."
+          }
+        }
+      }
+    },
+    "Import" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استيراد"
+          }
+        }
+      }
+    },
+    "In %lld days" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بعد %lld أيام"
+          }
+        }
+      }
+    },
+    "In Downloads" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في التنزيلات"
+          }
+        }
+      }
+    },
+    "IN FRONT" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في الواجهة"
+          }
+        }
+      }
+    },
+    "In the Ferry menu: Pair a phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في قائمة Ferry: إقران هاتف."
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قيد الاستخدام"
+          }
+        }
+      }
+    },
+    "Input latency" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تأخر الإدخال"
+          }
+        }
+      }
+    },
+    "It arrives in the next build. The pad and keys work now." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تصل في الإصدار القادم. لوحة التتبع والمفاتيح تعمل الآن."
+          }
+        }
+      }
+    },
+    "Its app is in front on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تطبيقه في الواجهة على الـ Mac"
+          }
+        }
+      }
+    },
+    "Keep awake" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إبقاء مستيقظًا"
+          }
+        }
+      }
+    },
+    "Key presets" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفاتيح جاهزة"
+          }
+        }
+      }
+    },
+    "Keyboard" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لوحة المفاتيح"
+          }
+        }
+      }
+    },
+    "Keys" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفاتيح"
+          }
+        }
+      }
+    },
+    "Keys and clicks were released." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُفلتت المفاتيح والنقرات."
+          }
+        }
+      }
+    },
+    "Keys and pointer are off for it in Ferry Host's settings." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفاتيح والمؤشر مطفأة له في إعدادات Ferry Host."
+          }
+        }
+      }
+    },
+    "Keys pressed one after another. Each waits its delay first. Tap keys below to add steps." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفاتيح تُضغط واحدًا بعد الآخر، وكل منها ينتظر مهلته أولًا. اضغط المفاتيح أدناه لإضافة خطوات."
+          }
+        }
+      }
+    },
+    "Keys pressed together, in this order, and let go together. Tap a key to add it or take it out." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفاتيح تُضغط معًا بهذا الترتيب وتُفلت معًا. اضغط مفتاحًا لإضافته أو إزالته."
+          }
+        }
+      }
+    },
+    "Label" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التسمية"
+          }
+        }
+      }
+    },
+    "Layout" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التخطيط"
+          }
+        }
+      }
+    },
+    "Layout settings for %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعدادات تخطيط %@"
+          }
+        }
+      }
+    },
+    "Layouts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التخطيطات"
+          }
+        }
+      }
+    },
+    "Link" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ربط"
+          }
+        }
+      }
+    },
+    "Link %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ربط %@"
+          }
+        }
+      }
+    },
+    "Linked layouts open by themselves only while Layouts is open." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التخطيطات المرتبطة تفتح وحدها فقط حين يكون قسم التخطيطات مفتوحًا."
+          }
+        }
+      }
+    },
+    "Local Network is off" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشبكة المحلية مطفأة"
+          }
+        }
+      }
+    },
+    "Lock" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قفل"
+          }
+        }
+      }
+    },
+    "Lock the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قفل الـ Mac"
+          }
+        }
+      }
+    },
+    "Locked" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مقفل"
+          }
+        }
+      }
+    },
+    "Look" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النظر"
+          }
+        }
+      }
+    },
+    "Looking" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ البحث"
+          }
+        }
+      }
+    },
+    "Lost the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقطع الاتصال بالـ Mac."
+          }
+        }
+      }
+    },
+    "Mac: %@, %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac: %1$@، %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mac: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Macs" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجهزة Mac"
+          }
+        }
+      }
+    },
+    "Macs running Ferry Host on this Wi-Fi. A new Mac pairs by scanning its code." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجهزة Mac التي يعمل عليها Ferry Host على هذه الشبكة. أي Mac جديد يُقرن بمسح رمزه."
+          }
+        }
+      }
+    },
+    "Media" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوسائط"
+          }
+        }
+      }
+    },
+    "Mode" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوضع"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المزيد"
+          }
+        }
+      }
+    },
+    "More for %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المزيد لـ %@"
+          }
+        }
+      }
+    },
+    "Move one finger to move the pointer. Tap to click." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حرّك إصبعًا واحدًا لتحريك المؤشر. اضغط للنقر."
+          }
+        }
+      }
+    },
+    "Mute" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كتم الصوت"
+          }
+        }
+      }
+    },
+    "Mute or unmute the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كتم صوت الـ Mac أو إعادته"
+          }
+        }
+      }
+    },
+    "Muted." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الكتم."
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاسم"
+          }
+        }
+      }
+    },
+    "Name the Mac sees" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاسم الذي يراه الـ Mac"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أبدًا"
+          }
+        }
+      }
+    },
+    "New layout" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تخطيط جديد"
+          }
+        }
+      }
+    },
+    "New tab" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "علامة تبويب جديدة"
+          }
+        }
+      }
+    },
+    "Next click" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النقرة التالية"
+          }
+        }
+      }
+    },
+    "Next key" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفتاح التالي"
+          }
+        }
+      }
+    },
+    "Next step holds" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الخطوة التالية تبقى مضغوطة"
+          }
+        }
+      }
+    },
+    "Next track on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المقطع التالي على الـ Mac"
+          }
+        }
+      }
+    },
+    "No address for this Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا عنوان لهذا الـ Mac."
+          }
+        }
+      }
+    },
+    "No keys yet" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا مفاتيح بعد"
+          }
+        }
+      }
+    },
+    "No layouts here yet. Make one, import a file, or add back the starters." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تخطيطات هنا بعد. أنشئ واحدًا أو استورد ملفًا أو أعد القوالب الجاهزة."
+          }
+        }
+      }
+    },
+    "No pinned shortcut called %@. Pin it in Ferry first." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد اختصار مثبّت باسم %@. ثبّته في Ferry أولًا."
+          }
+        }
+      }
+    },
+    "Not connected to the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غير متصل بالـ Mac."
+          }
+        }
+      }
+    },
+    "Not from a profile" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ليست من ملف تعريف"
+          }
+        }
+      }
+    },
+    "Not paired" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتم الإقران"
+          }
+        }
+      }
+    },
+    "Not paired · scan its code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غير مقترن · امسح رمزه"
+          }
+        }
+      }
+    },
+    "Not sent" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُرسل"
+          }
+        }
+      }
+    },
+    "Now playing in %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُشغَّل الآن في %@"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف"
+          }
+        }
+      }
+    },
+    "One key, with the modifiers held for it. Keys go by their place on the keyboard, so the layout works with any Mac input source." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مفتاح واحد مع مفاتيح التعديل المضغوطة له. تُحدد المفاتيح بمكانها على لوحة المفاتيح، فيعمل التخطيط مع أي مصدر إدخال على الـ Mac."
+          }
+        }
+      }
+    },
+    "Open an app" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح تطبيقًا"
+          }
+        }
+      }
+    },
+    "Open documents may ask to be saved on the Mac first." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد تطلب المستندات المفتوحة حفظها على الـ Mac أولًا."
+          }
+        }
+      }
+    },
+    "Open Ferry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح Ferry"
+          }
+        }
+      }
+    },
+    "Open in the editor" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح في المحرر"
+          }
+        }
+      }
+    },
+    "Open linked layouts automatically" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح التخطيطات المرتبطة تلقائيًا"
+          }
+        }
+      }
+    },
+    "Open now" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المفتوحة الآن"
+          }
+        }
+      }
+    },
+    "Open on Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح على الـ Mac"
+          }
+        }
+      }
+    },
+    "Open on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح على الـ Mac"
+          }
+        }
+      }
+    },
+    "Open the keyboard for %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح لوحة المفاتيح لـ %@"
+          }
+        }
+      }
+    },
+    "Open the keyboard on Mac text fields" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح لوحة المفاتيح عند حقول النص على الـ Mac"
+          }
+        }
+      }
+    },
+    "Opens with" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح مع"
+          }
+        }
+      }
+    },
+    "Output" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مخرج الصوت"
+          }
+        }
+      }
+    },
+    "Pad" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اللوحة"
+          }
+        }
+      }
+    },
+    "Pair another Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إقران Mac آخر"
+          }
+        }
+      }
+    },
+    "Paired" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الإقران"
+          }
+        }
+      }
+    },
+    "Paired · this Wi-Fi" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مقترن · هذه الشبكة"
+          }
+        }
+      }
+    },
+    "Paired %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اقترن %@"
+          }
+        }
+      }
+    },
+    "Pairs with no typing" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يقترن دون كتابة"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لصق"
+          }
+        }
+      }
+    },
+    "Paste a link" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصق رابطًا"
+          }
+        }
+      }
+    },
+    "Paste into %@ instead of typing" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصق في %@ بدل الكتابة"
+          }
+        }
+      }
+    },
+    "Paused at the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوقف مؤقتًا من الـ Mac"
+          }
+        }
+      }
+    },
+    "Pin" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تثبيت"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المثبّتة"
+          }
+        }
+      }
+    },
+    "Play" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل"
+          }
+        }
+      }
+    },
+    "Play %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل %@"
+          }
+        }
+      }
+    },
+    "Play or pause" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل أو إيقاف مؤقت"
+          }
+        }
+      }
+    },
+    "Play or pause on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل أو إيقاف مؤقت على الـ Mac"
+          }
+        }
+      }
+    },
+    "Play, pause and skip reach Music, Spotify and Safari, and most other players." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التشغيل والإيقاف والتخطي تصل إلى الموسيقى وSpotify وSafari ومعظم المشغلات الأخرى."
+          }
+        }
+      }
+    },
+    "Plays or pauses whatever is playing on your Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يشغّل أو يوقف مؤقتًا ما يعمل على الـ Mac."
+          }
+        }
+      }
+    },
+    "Point at the code on your Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وجّه الكاميرا إلى الرمز على الـ Mac"
+          }
+        }
+      }
+    },
+    "Pointer" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المؤشر"
+          }
+        }
+      }
+    },
+    "Pointer and keyboard are off for it in Ferry Host's settings." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المؤشر ولوحة المفاتيح مطفأة له في إعدادات Ferry Host."
+          }
+        }
+      }
+    },
+    "Press ⌃⌥⌘P on the Mac to resume." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضغط ⌃⌥⌘P على الـ Mac للمتابعة."
+          }
+        }
+      }
+    },
+    "Quality" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الجودة"
+          }
+        }
+      }
+    },
+    "Quit" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنهاء"
+          }
+        }
+      }
+    },
+    "Quit app" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنهاء التطبيق"
+          }
+        }
+      }
+    },
+    "Reaching %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ الوصول إلى %@"
+          }
+        }
+      }
+    },
+    "Redo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة"
+          }
+        }
+      }
+    },
+    "Relative pointer for games" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مؤشر نسبي للألعاب"
+          }
+        }
+      }
+    },
+    "Remove step %lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إزالة الخطوة %lld"
+          }
+        }
+      }
+    },
+    "Restart" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة التشغيل"
+          }
+        }
+      }
+    },
+    "Restart the Mac?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة تشغيل الـ Mac؟"
+          }
+        }
+      }
+    },
+    "Right click" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقر أيمن"
+          }
+        }
+      }
+    },
+    "Round trip" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "زمن الذهاب والعودة"
+          }
+        }
+      }
+    },
+    "Run a Mac Shortcut" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل اختصار على الـ Mac"
+          }
+        }
+      }
+    },
+    "Run a shortcut on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل اختصار على الـ Mac"
+          }
+        }
+      }
+    },
+    "Running %@…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ تشغيل %@…"
+          }
+        }
+      }
+    },
+    "Running apps appear here while the Mac is connected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تظهر هنا التطبيقات العاملة ما دام الـ Mac متصلًا."
+          }
+        }
+      }
+    },
+    "Runs one of your Mac's shortcuts by name." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يشغّل أحد اختصارات الـ Mac باسمه."
+          }
+        }
+      }
+    },
+    "Saver" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "موفّر"
+          }
+        }
+      }
+    },
+    "Scan again" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "امسح مجددًا"
+          }
+        }
+      }
+    },
+    "Scan its code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "امسح رمزه"
+          }
+        }
+      }
+    },
+    "Scan the code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "امسح الرمز"
+          }
+        }
+      }
+    },
+    "Scan the code on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "امسح الرمز على الـ Mac"
+          }
+        }
+      }
+    },
+    "Screen" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة"
+          }
+        }
+      }
+    },
+    "Screen is off for this phone. Turn it on in Ferry Host's settings on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة مطفأة لهذا الهاتف. شغّلها من إعدادات Ferry Host على الـ Mac."
+          }
+        }
+      }
+    },
+    "Screen is on its way" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة في الطريق"
+          }
+        }
+      }
+    },
+    "Screen off" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إطفاء الشاشة"
+          }
+        }
+      }
+    },
+    "Screenshot" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لقطة شاشة"
+          }
+        }
+      }
+    },
+    "Select all" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحديد الكل"
+          }
+        }
+      }
+    },
+    "Send a file" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إرسال ملف"
+          }
+        }
+      }
+    },
+    "Send photos" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إرسال صور"
+          }
+        }
+      }
+    },
+    "Sends" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يرسل"
+          }
+        }
+      }
+    },
+    "Sends %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يرسل %@"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإعدادات"
+          }
+        }
+      }
+    },
+    "SF Symbol name" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسم رمز SF"
+          }
+        }
+      }
+    },
+    "Share" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مشاركة"
+          }
+        }
+      }
+    },
+    "Sharp" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حاد"
+          }
+        }
+      }
+    },
+    "Shortcut name" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسم الاختصار"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاختصارات"
+          }
+        }
+      }
+    },
+    "Shortcuts on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الاختصارات على الـ Mac"
+          }
+        }
+      }
+    },
+    "Show the inspector" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إظهار لوحة الخصائص"
+          }
+        }
+      }
+    },
+    "Shut down" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف التشغيل"
+          }
+        }
+      }
+    },
+    "Shut down the Mac?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف تشغيل الـ Mac؟"
+          }
+        }
+      }
+    },
+    "Sleep" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إسبات"
+          }
+        }
+      }
+    },
+    "Someone else used this pairing code. Start pairing again on the Mac, and check the code on both screens." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استخدم شخص آخر رمز الإقران هذا. ابدأ الإقران من جديد على الـ Mac وتحقق من الرمز على الشاشتين."
+          }
+        }
+      }
+    },
+    "Something Ferry does on the Mac. Restart and shut down stay in More, where they ask first." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إجراء ينفّذه Ferry على الـ Mac. إعادة التشغيل وإيقافه تبقيان في «المزيد» حيث تطلبان التأكيد أولًا."
+          }
+        }
+      }
+    },
+    "Spotlight" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotlight"
+          }
+        }
+      }
+    },
+    "Stopped at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُوقف من الـ Mac."
+          }
+        }
+      }
+    },
+    "Take over" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تولَّ التحكم"
+          }
+        }
+      }
+    },
+    "Tap to click" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الضغط للنقر"
+          }
+        }
+      }
+    },
+    "Tap to click. Hold to right click. Drag to drag. Two fingers scroll. Pinch the picture to zoom." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضغط للنقر. اضغط مطولًا للنقر الأيمن. اسحب للسحب. إصبعان للتمرير. قرّب الإصبعين على الصورة للتكبير."
+          }
+        }
+      }
+    },
+    "Tap to click. Two fingers scroll.\nThree fingers switch spaces." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضغط للنقر. إصبعان للتمرير.\nثلاثة أصابع للتنقل بين المساحات."
+          }
+        }
+      }
+    },
+    "The camera is off for Ferry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الكاميرا مطفأة لـ Ferry"
+          }
+        }
+      }
+    },
+    "The connection closed." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقطع الاتصال."
+          }
+        }
+      }
+    },
+    "The display is off." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة مطفأة."
+          }
+        }
+      }
+    },
+    "The Mac declined. If you did not decline, pair again from the Ferry menu on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفض الـ Mac الإقران. إن لم تكن أنت من رفض فأعد الإقران من قائمة Ferry على الـ Mac."
+          }
+        }
+      }
+    },
+    "The Mac did not accept the files." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يقبل الـ Mac الملفات."
+          }
+        }
+      }
+    },
+    "The Mac did not answer." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يرد الـ Mac."
+          }
+        }
+      }
+    },
+    "The Mac does not accept this phone. Pair again at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac لا يقبل هذا الهاتف. أعد الإقران من الـ Mac."
+          }
+        }
+      }
+    },
+    "The Mac is locked." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac مقفل."
+          }
+        }
+      }
+    },
+    "The Mac stopped pairing. Start again from the Ferry menu on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أوقف الـ Mac الإقران. ابدأ من جديد من قائمة Ferry على الـ Mac."
+          }
+        }
+      }
+    },
+    "The Mac's screen" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شاشة الـ Mac"
+          }
+        }
+      }
+    },
+    "The screen did not start." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تبدأ الشاشة."
+          }
+        }
+      }
+    },
+    "The screen stopped. Tap to try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقفت الشاشة. اضغط للمحاولة مجددًا."
+          }
+        }
+      }
+    },
+    "This build expires" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تنتهي صلاحية هذه النسخة"
+          }
+        }
+      }
+    },
+    "This build of Ferry stops opening today. Plug the iPhone into the Mac to reinstall it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه النسخة من Ferry تتوقف عن الفتح اليوم. وصّل الـ iPhone بالـ Mac لإعادة تثبيتها."
+          }
+        }
+      }
+    },
+    "This build of Ferry stops opening tomorrow. Plug the iPhone into the Mac to reinstall it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه النسخة من Ferry تتوقف عن الفتح غدًا. وصّل الـ iPhone بالـ Mac لإعادة تثبيتها."
+          }
+        }
+      }
+    },
+    "This cannot be undone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن التراجع عن هذا."
+          }
+        }
+      }
+    },
+    "This layout is locked. Unlock it in the layout's settings to edit." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا التخطيط مقفل. افتح قفله من إعداداته لتعديله."
+          }
+        }
+      }
+    },
+    "This layout opens by itself when one of these apps comes to the front on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح هذا التخطيط وحده حين يصبح أحد هذه التطبيقات في الواجهة على الـ Mac."
+          }
+        }
+      }
+    },
+    "This output cannot be muted from the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن كتم هذا المخرج من الـ Mac."
+          }
+        }
+      }
+    },
+    "This phone" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الهاتف"
+          }
+        }
+      }
+    },
+    "This phone is a remote only" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الهاتف جهاز تحكم بالوسائط فقط"
+          }
+        }
+      }
+    },
+    "This phone was removed on the Mac. Pair again to use it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُزيل هذا الهاتف من الـ Mac. أعد الإقران لاستخدامه."
+          }
+        }
+      }
+    },
+    "Three-finger shortcuts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختصارات الأصابع الثلاثة"
+          }
+        }
+      }
+    },
+    "Timer" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المؤقت"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اليوم"
+          }
+        }
+      }
+    },
+    "Tomorrow" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غدًا"
+          }
+        }
+      }
+    },
+    "Touch" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اللمس"
+          }
+        }
+      }
+    },
+    "Trackpad" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لوحة التتبع"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حاول مجددًا"
+          }
+        }
+      }
+    },
+    "Turn it on in Settings, Ferry, Camera, or add the Mac by address." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شغّلها من الإعدادات، Ferry، الكاميرا، أو أضف الـ Mac بعنوانه."
+          }
+        }
+      }
+    },
+    "Turn the Mac's display off" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إطفاء شاشة الـ Mac"
+          }
+        }
+      }
+    },
+    "Turn the Mac's volume down" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خفض صوت الـ Mac"
+          }
+        }
+      }
+    },
+    "Turn the Mac's volume up" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفع صوت الـ Mac"
+          }
+        }
+      }
+    },
+    "Type into %@ normally" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اكتب في %@ بالطريقة المعتادة"
+          }
+        }
+      }
+    },
+    "Typing into " : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الكتابة في"
+          }
+        }
+      }
+    },
+    "Typing into %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الكتابة في %@"
+          }
+        }
+      }
+    },
+    "Undo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تراجع"
+          }
+        }
+      }
+    },
+    "Unlink %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فك ربط %@"
+          }
+        }
+      }
+    },
+    "Unmute" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إلغاء الكتم"
+          }
+        }
+      }
+    },
+    "Unmuted." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُعيد الصوت."
+          }
+        }
+      }
+    },
+    "Unpin" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إلغاء التثبيت"
+          }
+        }
+      }
+    },
+    "Unsaved changes in it will be lost." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ستضيع تغييراته غير المحفوظة."
+          }
+        }
+      }
+    },
+    "Volume" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصوت"
+          }
+        }
+      }
+    },
+    "Volume down" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خفض الصوت"
+          }
+        }
+      }
+    },
+    "Volume up" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفع الصوت"
+          }
+        }
+      }
+    },
+    "W A S D" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W A S D"
+          }
+        }
+      }
+    },
+    "Waiting for Allow on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بانتظار السماح على الـ Mac"
+          }
+        }
+      }
+    },
+    "When a linked app comes to the front on the Mac, its layout opens, whatever mode Ferry is in." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حين يصبح تطبيق مرتبط في الواجهة على الـ Mac يفتح تخطيطه، أيًا كان وضع Ferry."
+          }
+        }
+      }
+    },
+    "Windows and links" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النوافذ والروابط"
+          }
+        }
+      }
+    },
+    "You can add the starter back from this list." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكنك إعادة القالب الجاهز من هذه القائمة."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
