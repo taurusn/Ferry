@@ -1,0 +1,41 @@
+/* README images: Ferry's tokens (PRD section 8), the weave ground, a plain phone frame. */
+@font-face { font-family: "Thmanyah Serif"; src: url("../Shared/Fonts/thmanyahserifdisplay-Light.otf"); font-weight: 300; }
+@font-face { font-family: "Thmanyah Sans"; src: url("../Shared/Fonts/thmanyahsans-Regular.otf"); font-weight: 400; }
+@font-face { font-family: "Thmanyah Sans"; src: url("../Shared/Fonts/thmanyahsans-Medium.otf"); font-weight: 500; }
+
+:root {
+  --paper: #F6F3EB; --paper-2: #FBF9F4; --ink: #284734; --ink-2: #1F3328; --sage: #8FA394; --rule: #DAD5C8;
+  --ground: var(--paper); --text: var(--ink); --quiet: #5f7466; --tick: var(--rule); --frame: #141b17; --frame-edge: rgba(40, 71, 52, .18);
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg stroke='%23D3CDBE' stroke-width='1.5' stroke-linecap='round' fill='none'%3E%3Cpath d='M11 8v6M30 11h6M8 33h6M33 30v6'/%3E%3C/g%3E%3C/svg%3E");
+}
+.night {
+  --ground: var(--ink-2); --text: var(--paper); --quiet: var(--sage); --tick: rgba(246, 243, 235, .10); --frame: #0c120e; --frame-edge: rgba(246, 243, 235, .14);
+  --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg stroke='%23F6F3EB' stroke-opacity='.12' stroke-width='1.5' stroke-linecap='round' fill='none'%3E%3Cpath d='M11 8v6M30 11h6M8 33h6M33 30v6'/%3E%3C/g%3E%3C/svg%3E");
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; }
+body {
+  background: var(--ground); color: var(--text); font-family: "Thmanyah Sans", -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+/* The weave: short ticks on a 22 px grid, alternating direction, like the pad surface. */
+.ground { position: absolute; inset: 0; background-color: var(--ground); background-image: var(--weave); background-size: 44px 44px; }
+
+.stage { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+
+/* Phones: the simulator capture inside a dark band, corners matched to the screen's own. */
+.phone { position: relative; background: var(--frame); padding: 9px; border-radius: 50px; box-shadow: 0 0 0 1px var(--frame-edge), 0 24px 48px -28px rgba(31, 51, 40, .55); }
+.phone img { display: block; width: 100%; border-radius: 41px; }
+.phone.land { border-radius: 50px; }
+.phone.land img { border-radius: 41px; }
+.label {
+  margin-top: 18px; text-align: center; font-weight: 500; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--quiet);
+}
+.col { display: flex; flex-direction: column; align-items: center; }
+
+.mark line { stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; }
+.word { font-family: "Thmanyah Serif"; font-weight: 300; letter-spacing: -.01em; }
+.window { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--frame-edge), 0 24px 48px -28px rgba(31, 51, 40, .55); }
+.window img { display: block; width: 100%; }
+/* Letter spacing breaks Arabic joining. */
+.label:lang(ar) { letter-spacing: 0; text-transform: none; font-size: 15px; }

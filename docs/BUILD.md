@@ -24,7 +24,9 @@ ferry/
     App/ Session/ Policy/ Input/ Focus/ Screen/ Media/ Apps/ System/ Shortcuts/ Clipboard/ Files/ UI/
   FerryProbe/              macOS test witness, never shipped
   Shared/Fonts Shared/Brand
-  docs/
+  scripts/                 hostctl (test hooks), readme_images (README pictures)
+  docs/                    PRD, this file, reviews, design sketch, images/ for the README
+  README.md                the GitHub front page
 ```
 
 ## Conventions
@@ -48,9 +50,16 @@ ferry/
 | `make probe` | Build and launch Ferry Probe, logging to `build/logs/probe.jsonl` |
 | `make sim` | Build, install and launch Ferry on the iPhone 17 Pro simulator |
 | `make device` | Build, install and launch Ferry on the iPhone "Eight" over the cable (`DEVICE=<name>` for another) |
+| `python3 scripts/readme_images.py` | Rebuild the README pictures in `docs/images/` from the captures in `build/readme/shots/` (how to take them: the script's header) |
 | `swift scripts/hostctl.swift pair` | Test hooks (Debug host started with `make host`): `pair`, `allow-all`, `allow-default`, `decline`, `pause`, `stop` |
 
 ## Test runs on this Mac
 
 - Launching Ferry Host's binary directly from the shell makes macOS attribute permission checks to the terminal, which already holds Accessibility and Screen Recording. Normal use (`open`, login item) needs Ferry Host's own grants once.
 - Input tests move the real pointer and keyboard. Run them only when the Mac is idle (`secondsSinceLastEventType` over 60 s) and keep them short.
+
+## When something does not work
+
+- **The phone shows connected but the pointer does not move.** Ferry Host is running without its own Accessibility grant, usually because it was opened from Finder or Spotlight after earlier runs from the shell. macOS drops every event it posts while the session stays up, and the host log has no `focus` lines. To confirm, `/usr/bin/log show --last 5m --style compact --predicate 'process == "WindowServer" AND eventMessage CONTAINS "prohibited from synthesizing"'` prints one line per dropped event. Fix: turn on Ferry Host in System Settings > Privacy & Security > Accessibility, then reopen it.
+- **The setup window still says Open Settings after the switches are on.** Ferry Host reads the post-event and Screen Recording answers once per launch (`CGPreflightPostEventAccess`, `CGPreflightScreenCaptureAccess`; seen on macOS 26.5). Quit and reopen it.
+- **Ferry stops opening on the iPhone after about a week.** Installs from the free account last 7 days. Connect the phone by cable and run `make device`.
