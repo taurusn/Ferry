@@ -243,6 +243,7 @@ struct WireCommandsTests {
         .controlledBy("Sara’s iPhone"), .controlledBy(nil),
         .inputTimings([InputTiming(seq: 1, touchTime: 9_007_199_254_740_993, injected: UInt64.max - 1)]),
         .screenError("Screen Recording is off for Ferry Host."),
+        .addresses([HostAddress("10.2.30.15", kind: .lan), HostAddress("100.64.0.1", kind: .tunnel)]),
     ]
 
     static func eventName(_ e: HostEvent) -> String {
@@ -263,12 +264,13 @@ struct WireCommandsTests {
         case .controlledBy: "controlledBy"
         case .inputTimings: "inputTimings"
         case .screenError: "screenError"
+        case .addresses: "addresses"
         }
     }
 
     @Test("every host event round trips, including nil payloads and 64-bit times above 2^53")
     func hostEvents() throws {
-        #expect(Set(Self.events.map(Self.eventName)).count == 16)
+        #expect(Set(Self.events.map(Self.eventName)).count == 17)
         for e in Self.events {
             #expect(try WireJSON.decode(HostEvent.self, from: WireJSON.encode(e)) == e, "\(e)")
         }

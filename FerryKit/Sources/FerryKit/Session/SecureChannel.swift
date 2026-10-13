@@ -180,13 +180,18 @@ public final class SecureChannel: @unchecked Sendable {
     /// so a hello sent right after the handshake is never lost.
     public func attach(frames: @escaping @Sendable (Frame) -> Void, closed: @escaping @Sendable (Error?) -> Void) {
         queue.async { [self] in
-            handlers.closed = closed
-            frameSink = frames
             let early = buffered
             buffered = []
             bufferedBytes = 0
+            if finished {
+                // Already over: deliver what came, then the close, and keep no reference to the owner's closures.
+                early.forEach(frames)
+                closed(ChannelError.closed)
+                return
+            }
+            handlers.closed = closed
+            frameSink = frames
             early.forEach(frames)
-            if finished { closed(ChannelError.closed) }
         }
     }
 
@@ -289,6 +294,9 @@ public final class SecureChannel: @unchecked Sendable {
         link.close()
         handlers.closed(error)
         handlers = Handlers()
+        // The owner's frame closure usually captures this channel; dropping it ends that cycle (Codex C3/C4 review 8).
+        // Frames not yet delivered stay: a later attach() still gets them, then the close.
+        frameSink = nil
     }
 }
 

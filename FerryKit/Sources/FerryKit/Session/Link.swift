@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Synchronization
 
 /// A reliable, ordered byte pipe: TCP in the apps, memory in tests.
 public protocol ByteLink: AnyObject, Sendable {
@@ -26,15 +27,33 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
     private let queue: DispatchQueue
     private var closed = false
     private var onClose: (@Sendable (Error?) -> Void)?
+    private let receivedAt = Mutex<TimeInterval>(ProcessInfo.processInfo.systemUptime)
 
     public init(connection: NWConnection, label: String = "ferry.link") {
         self.connection = connection
         self.queue = DispatchQueue(label: label)
     }
 
-    /// Opens an outgoing TCP connection with no-delay and keepalive.
-    public convenience init(endpoint: NWEndpoint, serviceClass: NWParameters.ServiceClass = .interactiveVoice) {
-        self.init(connection: NWConnection(to: endpoint, using: TCPLink.parameters(serviceClass: serviceClass)))
+    /// System uptime when bytes last arrived, stamped on the link's own queue as they arrive, so a hang elsewhere in
+    /// the app cannot make a live link look silent (PRD CONN-14). Starts at the link's creation.
+    public var lastReceived: TimeInterval { receivedAt.withLock { $0 } }
+
+    /// Network.framework's view of this connection's path: `viable` false means it cannot move data right now;
+    /// `better` true means a better path exists and a new connection would use it (PRD CONN-16).
+    public func watchPath(viable: @escaping @Sendable (Bool) -> Void, better: @escaping @Sendable (Bool) -> Void) {
+        queue.async { [self] in
+            guard !closed else { return }
+            connection.viabilityUpdateHandler = { v in viable(v) }
+            connection.betterPathUpdateHandler = { b in better(b) }
+        }
+    }
+
+    /// Opens an outgoing TCP connection with no-delay and keepalive. `prohibitCellular` keeps a LAN route off the
+    /// cellular network, where it could only hang until the timeout (PRD CONN-15).
+    public convenience init(endpoint: NWEndpoint, serviceClass: NWParameters.ServiceClass = .interactiveVoice, prohibitCellular: Bool = false) {
+        let p = TCPLink.parameters(serviceClass: serviceClass)
+        if prohibitCellular { p.prohibitedInterfaceTypes = [.cellular] }
+        self.init(connection: NWConnection(to: endpoint, using: p))
     }
 
     public static func parameters(serviceClass: NWParameters.ServiceClass = .interactiveVoice) -> NWParameters {
@@ -52,6 +71,33 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
     }
 
     public var remoteDescription: String { "\(connection.endpoint)" }
+
+    /// The address the connection actually reached, once ready: for a Bonjour service this is the resolved address
+    /// on the chosen interface, so other channels can follow the same route (PRD CONN-15).
+    public var effectiveRemote: NWEndpoint? { connection.currentPath?.remoteEndpoint }
+
+    /// Which way the connection runs, for connection logs: "awdl0/other fe80::1%awdl0.51234 > fe80::2%awdl0.47800".
+    public var pathSummary: String {
+        guard let path = connection.currentPath else { return "no-path" }
+        // The interface in use is the available one whose type the path uses; the first in the list is only a preference.
+        let used = path.availableInterfaces.first { path.usesInterfaceType($0.type) } ?? path.availableInterfaces.first
+        let iface = used.map { "\($0.name)/\(TCPLink.kind($0.type))" } ?? "?"
+        let local = path.localEndpoint.map { "\($0)" } ?? "?"
+        let remote = path.remoteEndpoint.map { "\($0)" } ?? "?"
+        let flags = (path.isExpensive ? " expensive" : "") + (path.isConstrained ? " constrained" : "")
+        return "\(iface) \(local) > \(remote)\(flags)"
+    }
+
+    static func kind(_ type: NWInterface.InterfaceType) -> String {
+        switch type {
+        case .wifi: "wifi"
+        case .cellular: "cellular"
+        case .wiredEthernet: "wired"
+        case .loopback: "loopback"
+        case .other: "other"
+        @unknown default: "unknown"
+        }
+    }
 
     public func start(onReceive: @escaping @Sendable (Data) -> Void, onClose: @escaping @Sendable (Error?) -> Void) {
         queue.async { [self] in
@@ -73,7 +119,10 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
     private func receiveLoop(_ onReceive: @escaping @Sendable (Data) -> Void) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            if let data, !data.isEmpty { onReceive(data) }
+            if let data, !data.isEmpty {
+                self.receivedAt.withLock { $0 = ProcessInfo.processInfo.systemUptime }
+                onReceive(data)
+            }
             if let error { self.finish(error); return }
             if isComplete { self.finish(nil); return }
             if !self.closed { self.receiveLoop(onReceive) }
@@ -84,6 +133,9 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
         guard !closed else { return }
         closed = true
         connection.cancel()
+        // Handlers capture their owners; a finished link lets them go.
+        connection.viabilityUpdateHandler = nil
+        connection.betterPathUpdateHandler = nil
         onClose?(error)
         onClose = nil
     }

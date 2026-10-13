@@ -33,8 +33,24 @@ final class ControlSession: @unchecked Sendable {
     private var held = HeldInput()
     private var watch = HeartbeatWatch(now: ProcessInfo.processInfo.systemUptime)
     private var timer: DispatchSourceTimer?
+    /// The history row, from the core at hello (a replacement keeps its predecessor's row).
     private var historyID: UUID?
     private var ended = false
+    /// Why the session ended, for the host log; the first reason wins.
+    private var endReason: String?
+    private let startedAt = ProcessInfo.processInfo.systemUptime
+    /// The core's pre-hello place for this channel, given back on hello or close (CONN-22). Set once, on the core's queue.
+    var preHelloSlot: PreHelloSlot?
+    /// Ended because a newer session from the same phone took over: the phone's keep-awake and history row carry on.
+    private var superseded = false
+    /// Runs on the injector's queue after this session's release, so a successor can take control safely (CONN-23).
+    private var afterRelease: (@Sendable () -> Void)?
+    /// The welcome waits for activation behind an earlier session's release (CONN-23).
+    private var welcomeDeferred = false
+    private var deferredAt: TimeInterval = 0
+    /// When any valid frame last arrived; a full session silent for 5 s ends (CONN-24).
+    private var lastFrame = ProcessInfo.processInfo.systemUptime
+    static let silenceLimit: TimeInterval = 5
     private var timings: [InputTiming] = []
     private var lastActivityReport: TimeInterval = 0
     private let sessionID = PairingWindow.randomToken()
@@ -89,9 +105,22 @@ final class ControlSession: @unchecked Sendable {
             helloReceived = true
             helloFlag.withLock { $0 = true }
             watch.heard(at: now)
-            historyID = core.history.begin(phoneID: phone.id, phoneName: phone.name)
+            lastFrame = now
             oneShot = hello.oneShot == true
+            // Whatever happens to its one command, a one-shot ends within 75 s of its hello; a Shortcut gets its 70 s.
+            if oneShot { queue.asyncAfter(deadline: .now() + 75) { [weak self] in self?.end(.silent) } }
             let result = core.queue.sync { core.register(self, oneShot: oneShot) }
+            historyID = result.historyID
+            if result.deferred {
+                // The welcome goes out when the core activates this session, after the old one's release.
+                active = false
+                isLockedState = core.isLocked
+                welcomeDeferred = true
+                deferredAt = now
+                HostLog.write("session hello phone=\(phone.name) from=\(address) waiting for the earlier release")
+                return
+            }
+            HostLog.write("session hello phone=\(phone.name) from=\(address) oneShot=\(oneShot) active=\(result.active)")
             active = result.active
             isLockedState = core.isLocked
             sendWelcome(controlledBy: result.controlledBy)
@@ -103,9 +132,15 @@ final class ControlSession: @unchecked Sendable {
                 end(.goodbye(Goodbye(.protocolError, "Bad input frame.")))
                 return
             }
+            lastFrame = now
             input(msg)
         case .ping:
-            guard let ping = try? Ping(decoding: frame.payload) else { return }
+            // Only a valid ping is a sign of life (Codex C1/C2 review 7).
+            guard let ping = try? Ping(decoding: frame.payload) else {
+                end(.goodbye(Goodbye(.protocolError, "Bad ping.")))
+                return
+            }
+            lastFrame = now
             let received = monotonicNanos()
             let pong = Pong(id: ping.id, phoneSent: ping.phoneSent, hostReceived: received, hostSent: monotonicNanos())
             channel.send(Frame(.pong, pong.encoded()))
@@ -115,8 +150,10 @@ final class ControlSession: @unchecked Sendable {
                 end(.goodbye(Goodbye(.protocolError, "Bad command.")))
                 return
             }
+            lastFrame = now
             command(env)
         case .goodbye:
+            endReason = "phone-goodbye"
             end(.silent)
         default:
             end(.goodbye(Goodbye(.protocolError, "Unexpected frame.")))
@@ -130,7 +167,8 @@ final class ControlSession: @unchecked Sendable {
             hostID: core.identity.hostID, hostName: core.hostName, hostModel: SystemInfo.model,
             osVersion: SystemInfo.osVersion, sessionID: sessionID, permissions: permissions,
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
-            displays: SystemInfo.displays(), channelTokens: [:], hostTime: monotonicNanos())
+            displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
+            addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort)
         channel.send(.welcome, json: welcome)
         send(event: .typingEpoch(core.currentEpoch))
         send(event: .controlledBy(controlledBy))
@@ -238,8 +276,6 @@ final class ControlSession: @unchecked Sendable {
         if oneShot {
             guard !oneShotUsed else { return }
             oneShotUsed = true
-            // Whatever happens to the one command, the connection ends; a Shortcut gets its full 70 s.
-            queue.asyncAfter(deadline: .now() + 75) { [weak self] in self?.end(.silent) }
         }
         // Duplicates of a state-changing request never run twice.
         if env.command.changesState {
@@ -296,7 +332,7 @@ final class ControlSession: @unchecked Sendable {
             reply(env.id, .success(.screenStarted(channelToken: token)))
         case .updateScreen(let r):
             pendingScreen = r
-            if let s = screen { Task { await s.update(r) } }
+            screen?.update(r)
             reply(env.id, .success(.done))
         case .stopScreen:
             stopScreen()
@@ -341,16 +377,26 @@ final class ControlSession: @unchecked Sendable {
 
     func send(event: HostEvent) {
         queue.async { [self] in
-            guard helloReceived, !ended else { return }
+            // Nothing goes out before the welcome; a deferred one sends the current state itself.
+            guard helloReceived, !ended, !welcomeDeferred else { return }
             channel.send(.event, json: event)
         }
     }
 
     func setActive(_ value: Bool, controlledBy: String?) {
         queue.async { [self] in
+            guard !ended else { return }
+            // The core may have chosen another session since it queued this; commit only if this one still holds control
+            // (Codex verification). Session queues may sync onto the core's queue, never the other way.
+            if value, !core.isActive(self) { return }
             active = value
             if !value { releaseAll() }
-            channel.send(.event, json: HostEvent.controlledBy(controlledBy))
+            if welcomeDeferred {
+                welcomeDeferred = false
+                sendWelcome(controlledBy: controlledBy)
+            } else {
+                channel.send(.event, json: HostEvent.controlledBy(controlledBy))
+            }
         }
     }
 
@@ -377,7 +423,7 @@ final class ControlSession: @unchecked Sendable {
                 self.queue.async { if self.video === ch { self.stopScreen() } }
             })
             core.reportActivity(self, screen: true)
-            Task { await streamer.start() }
+            streamer.start()
         }
     }
 
@@ -413,6 +459,12 @@ final class ControlSession: @unchecked Sendable {
         core.dropTokens(for: self)
     }
 
+    func displaysChanged() {
+        queue.async { [self] in
+            screen?.displaysChanged()
+        }
+    }
+
     func locked() {
         receiver.withLock { $0?.abandon() }
         queue.async { [self] in
@@ -420,7 +472,8 @@ final class ControlSession: @unchecked Sendable {
             stopScreen()
             closeBulk()
             releaseAll()
-            channel.send(.event, json: HostEvent.locked(true))
+            // A deferred welcome reports the lock itself.
+            if !welcomeDeferred { channel.send(.event, json: HostEvent.locked(true)) }
         }
     }
 
@@ -431,23 +484,45 @@ final class ControlSession: @unchecked Sendable {
             if !p.contains(.screen) { stopScreen() }
             if !p.contains(.files) { closeBulk() }
             if !p.contains(.sleep) { core.commands.keepAwake.set(false, reason: "phone:\(phone.id)") }
-            channel.send(.event, json: HostEvent.permissions(p))
+            if !welcomeDeferred { channel.send(.event, json: HostEvent.permissions(p)) }
         }
     }
 
     private func tick() {
         guard helloReceived, !ended else { return }
         if watch.isSilent(at: now) { releaseAll() }
+        // A session that never got its turn (its activation was overtaken) does not linger.
+        if welcomeDeferred, now - deferredAt > 3 {
+            endReason = "never-activated"
+            end(.silent)
+            return
+        }
+        // One-shots keep their own 75 s limit: a Shortcut may run a long time with nothing on the wire.
+        if !oneShot, now - lastFrame > ControlSession.silenceLimit {
+            endReason = "silent"
+            end(.silent)
+            return
+        }
         if !timings.isEmpty, Int(now * 10) % 10 == 0 {
             channel.send(.event, json: HostEvent.inputTimings(timings))
             timings = []
         }
     }
 
-    func end(_ how: Ending) {
+    /// Ends the session. `afterRelease` runs on the injector's queue once this session's held input is released,
+    /// even if the session had already ended.
+    func end(_ how: Ending, superseded: Bool = false, afterRelease: (@Sendable () -> Void)? = nil) {
         receiver.withLock { $0?.abandon() }
         queue.async { [self] in
-            guard !ended else { return }
+            guard !ended else {
+                if let afterRelease { core.injector.queue.async(execute: afterRelease) }
+                return
+            }
+            if superseded { self.superseded = true }
+            self.afterRelease = afterRelease
+            if endReason == nil {
+                if case .goodbye(let g) = how { endReason = "sent-goodbye-\(g.reason)" } else { endReason = "ended" }
+            }
             if case .goodbye(let g) = how { channel.send(Frame(.goodbye, (try? WireJSON.encode(g)) ?? Data()), thenClose: true) }
             else { channel.close() }
             closed()
@@ -457,12 +532,24 @@ final class ControlSession: @unchecked Sendable {
     private func closed() {
         guard !ended else { return }
         ended = true
+        let after = ProcessInfo.processInfo.systemUptime - startedAt
+        if helloReceived {
+            HostLog.write(String(format: "session end phone=%@ reason=%@ after=%.1fs", phone.name, endReason ?? "link-closed", after))
+        } else {
+            HostLog.write(String(format: "candidate closed phone=%@ after=%.1fs", phone.name, after))
+        }
         timer?.cancel()
         stopScreen()
         closeBulk()
-        if !oneShot { core.commands.keepAwake.set(false, reason: "phone:\(phone.id)") }
+        // A candidate that never sent hello changes nothing (CONN-22); a superseded session hands its keep-awake
+        // and its history row to the newer one (CONN-23).
+        if helloReceived, !oneShot, !superseded { core.commands.keepAwake.set(false, reason: "phone:\(phone.id)") }
         releaseAll()
-        if let id = historyID { core.history.end(id) }
+        if let afterRelease {
+            core.injector.queue.async(execute: afterRelease)
+            self.afterRelease = nil
+        }
+        // The core ends the history row, unless a successor took it on (CONN-23).
         core.unregister(self)
     }
 }

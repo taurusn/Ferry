@@ -27,11 +27,6 @@ struct ScreenView: View {
                     .pickerStyle(.segmented).frame(width: 190)
                     Spacer()
                     Menu {
-                        if let displays = model.connection?.welcome?.displays, displays.count > 1 {
-                            Picker("Display", selection: Binding(get: { display ?? session.display }, set: { display = $0 })) {
-                                ForEach(displays) { Text($0.name).tag($0.id) }
-                            }
-                        }
                         Picker("Quality", selection: $quality) {
                             Text("Automatic").tag(ScreenRequest.Quality.automatic)
                             Text("Saver").tag(ScreenRequest.Quality.saver)
@@ -64,9 +59,37 @@ struct ScreenView: View {
             if model.screen === session { model.screen = nil }
             UIApplication.shared.isIdleTimerDisabled = false
         }
-        .onChange(of: quality) { _, _ in session.stop(); begin() }
-        .onChange(of: display) { _, _ in session.stop(); begin() }
-        .onChange(of: model.connection?.state) { _, s in if s == .connected, session.state == .idle { begin() } }
+        .onChange(of: quality) { _, _ in change() }
+        .onChange(of: display) { _, _ in change() }
+        .onChange(of: model.connection?.displays) { old, now in displaysChanged(from: old ?? [], to: now ?? []) }
+        .onChange(of: model.connection?.sessionEpoch) { _, _ in
+            // A new session (a reconnect, an unlock, or a swap to another link): the old screen channel belongs to
+            // the old session, so start again on this one, with no tap (PRD CONN-27).
+            guard model.connection?.state == .connected else { return }
+            switch session.state {
+            case .idle, .failed: begin()
+            case .starting, .streaming:
+                session.stop()
+                begin()
+            }
+        }
+    }
+
+    private var displays: [DisplayInfo] { model.connection?.displays ?? [] }
+
+    private func change() {
+        guard let c = model.connection, c.state == .connected else { return }
+        session.change(connection: c, maxPixels: maxPixels, quality: quality, display: display)
+    }
+
+    /// The display being shown went away (unplugged, or mirrored into another): show the main one and say so.
+    private func displaysChanged(from old: [DisplayInfo], to now: [DisplayInfo]) {
+        guard session.state != .idle, let showing = session.request?.display, !now.contains(where: { $0.id == showing }),
+              let main = DisplayInfo.resolve(nil, in: now) else { return }
+        if let gone = old.first(where: { $0.id == showing }) {
+            model.notice = String(localized: "\(gone.name) was disconnected. Showing \(main.name).")
+        }
+        if display == nil { change() } else { display = nil }
     }
 
     private var statusText: String {
@@ -82,11 +105,15 @@ struct ScreenView: View {
         }
     }
 
+    private var maxPixels: CGSize {
+        let px = UIScreen.main.nativeBounds.size
+        return CGSize(width: max(px.width, px.height), height: min(px.width, px.height))
+    }
+
     private func begin() {
         guard let c = model.connection, c.state == .connected else { return }
-        let px = UIScreen.main.nativeBounds.size
         UIApplication.shared.isIdleTimerDisabled = true
-        session.start(connection: c, maxPixels: CGSize(width: max(px.width, px.height), height: min(px.width, px.height)), quality: quality, display: display)
+        session.start(connection: c, maxPixels: maxPixels, quality: quality, display: display)
     }
 
     @ViewBuilder private func picture(landscape: Bool) -> some View {
@@ -109,6 +136,7 @@ struct ScreenView: View {
                 EmptyView()
             }
             HStack(spacing: 0) {
+                if displays.count > 1 { displayMenu }
                 zoomButton("minus.magnifyingglass", "Zoom out") { session.setZoom(session.zoom / 1.5) }
                 if session.zoom > 1.01 {
                     Text(String(format: "%.1f×", session.zoom)).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head).padding(.horizontal, 6)
@@ -122,6 +150,24 @@ struct ScreenView: View {
         .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The Mac's screen")
+    }
+
+    /// Which Mac display to show (PRD SCR-5). On the picture, so it is there in portrait and sideways alike.
+    private var displayMenu: some View {
+        let current = displays.first { $0.id == session.request?.display } ?? DisplayInfo.resolve(display, in: displays)
+        return Menu {
+            Picker("Display", selection: Binding(get: { current?.id ?? 0 }, set: { display = $0 })) {
+                ForEach(displays) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Icon(name: "display", size: 16)
+                Text(current?.name ?? "").font(Tok.sans(12.5, medium: true)).lineLimit(1).frame(maxWidth: 130, alignment: .leading)
+            }
+            .foregroundStyle(palette.head).padding(.leading, 9).padding(.trailing, 6).frame(height: 32)
+        }
+        .accessibilityLabel(String(localized: "Display: \(current?.name ?? "")"))
+        .accessibilityHint("Shows another of the Mac's displays.")
     }
 
     private func zoomButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
@@ -208,8 +254,9 @@ final class VideoTouchView: UIView {
     }
 
     private func moveTo(_ p: CGPoint) {
-        guard let s = session, let d = displayPoint(p) else { return }
-        connection?.send(.moveTo(display: s.display, x: Float(d.x), y: Float(d.y)))
+        // Until a frame arrives there is no picture to point at.
+        guard let s = session, let shown = s.shownDisplay, let d = displayPoint(p) else { return }
+        connection?.send(.moveTo(display: shown, x: Float(d.x), y: Float(d.y)))
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

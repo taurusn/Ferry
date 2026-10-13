@@ -23,6 +23,9 @@ final class ScreenSession {
     private(set) var frameSize = CGSize(width: 16, height: 9)
     private(set) var zoom: Double = 1
     private(set) var request: ScreenRequest?
+    /// The display the newest frame shows. Touches go there, so they always land on what the picture shows,
+    /// even while a switch is under way (PRD SCR-5).
+    private(set) var shownDisplay: UInt32?
 
     let layer = AVSampleBufferDisplayLayer()
     private var sink: VideoSink?
@@ -39,11 +42,11 @@ final class ScreenSession {
             state = .failed(String(localized: "Screen is off for this phone. Turn it on in Ferry Host's settings on the Mac."))
             return
         }
-        let displayID = chosen.flatMap { id in welcome.displays.first { $0.id == id }?.id }
-            ?? (welcome.displays.first(where: \.isMain) ?? welcome.displays.first)?.id ?? 0
+        let displayID = DisplayInfo.resolve(chosen, in: connection.displays)?.id ?? 0
         let req = ScreenRequest(display: displayID, region: nil, maxWidth: Int(maxPixels.width), maxHeight: Int(maxPixels.height), quality: quality)
         request = req
         zoom = 1
+        shownDisplay = nil
         state = .starting
         generation += 1
         let gen = generation
@@ -90,6 +93,7 @@ final class ScreenSession {
                 MainActor.assumeIsolated {
                     guard let s = me, s.generation == gen, s.channel === ch else { return }
                     s.state = .streaming
+                    s.shownDisplay = stats.display
                     s.fps = stats.fps
                     s.latencyMs = stats.latencyMs
                     s.shownRegion = stats.region
@@ -109,6 +113,24 @@ final class ScreenSession {
                 }
             }
         }
+    }
+
+    /// Shows another display or quality. A running stream changes in place through the Mac's update path, which
+    /// stops the old capture before the new one starts; otherwise the screen starts afresh.
+    func change(connection: MacConnection, maxPixels: CGSize, quality: ScreenRequest.Quality, display chosen: UInt32?) {
+        guard state == .streaming, channel != nil, var req = request else {
+            stop()
+            start(connection: connection, maxPixels: maxPixels, quality: quality, display: chosen)
+            return
+        }
+        let target = DisplayInfo.resolve(chosen, in: connection.displays)?.id ?? req.display
+        guard target != req.display || quality != req.quality else { return }
+        req.display = target
+        req.quality = quality
+        req.region = nil
+        zoom = 1
+        request = req
+        connection.perform(.updateScreen(req))
     }
 
     func stop() {
@@ -160,7 +182,7 @@ final class ScreenSession {
 
 /// Decodes on the channel's queue; reports stats to the main thread a few times a second.
 final class VideoSink: @unchecked Sendable {
-    struct Stats { var fps: Double; var latencyMs: Double?; var region: NormalizedRect; var cursor: CGPoint?; var size: CGSize }
+    struct Stats { var fps: Double; var latencyMs: Double?; var display: UInt32; var region: NormalizedRect; var cursor: CGPoint?; var size: CGSize }
 
     private let layer: AVSampleBufferDisplayLayer
     private weak var channel: SecureChannel?
@@ -173,6 +195,9 @@ final class VideoSink: @unchecked Sendable {
     private var frames = 0
     private var windowStart = CACurrentMediaTime()
     private var latencies: [Double] = []
+    private var fps: Double = 0
+    /// What the last report said the picture shows; a frame showing something else is reported at once.
+    private var reported: (display: UInt32, region: NormalizedRect, width: UInt16, height: UInt16)?
     private var lastKeyframeAsk = 0.0
     var onStats: (@Sendable (Stats) -> Void)?
     var onNeedKeyframe: (@Sendable () -> Void)?
@@ -225,15 +250,21 @@ final class VideoSink: @unchecked Sendable {
             if ms > -100, ms < 3000 { latencies.append(ms) }
         }
         let now = CACurrentMediaTime()
-        guard now - windowStart >= 0.5 else { return }
-        let fps = Double(frames) / (now - windowStart)
-        frames = 0
-        windowStart = now
+        // Touches map through the display, region and size, so a change of any of them cannot wait for the window.
+        let moved = reported.map { $0.display != v.display || $0.region != v.region || $0.width != v.width || $0.height != v.height } ?? true
+        guard moved || now - windowStart >= 0.5 else { return }
+        if now - windowStart >= 0.5 {
+            fps = Double(frames) / (now - windowStart)
+            frames = 0
+            windowStart = now
+        }
+        reported = (v.display, v.region, v.width, v.height)
         let sorted = latencies.sorted()
         latencies.removeAll(keepingCapacity: true)
         let latency = sorted.isEmpty ? nil : sorted[sorted.count / 2]
         let cursor = v.cursorX >= 0 ? CGPoint(x: Double(v.cursorX), y: Double(v.cursorY)) : nil
-        onStats?(Stats(fps: fps, latencyMs: latency, region: v.region, cursor: cursor, size: CGSize(width: Int(v.width), height: Int(v.height))))
+        onStats?(Stats(fps: fps, latencyMs: latency, display: v.display, region: v.region, cursor: cursor,
+                       size: CGSize(width: Int(v.width), height: Int(v.height))))
         let getter = clockOffset
         DispatchQueue.main.async { [weak self] in
             let o = MainActor.assumeIsolated { getter() }

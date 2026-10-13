@@ -48,7 +48,8 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     // MARK: Control
 
-    /// Runs lifecycle work strictly in call order.
+    /// Runs lifecycle work strictly in call order. The entry points below are plain calls, not async, so a caller on
+    /// one queue enqueues in the order it calls; an unstructured task per call could start in either order.
     private func enqueue(_ work: @escaping @Sendable () async -> Void) {
         chainLock.lock()
         let previous = chain
@@ -61,7 +62,7 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     private var isStopped: Bool { queue.sync { stopped } }
 
-    func start() async {
+    func start() {
         let r = queue.sync { request }
         enqueue { [self] in
             do {
@@ -72,13 +73,29 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         }
     }
 
-    func update(_ r: ScreenRequest) async {
+    func update(_ r: ScreenRequest) {
         enqueue { [self] in
             guard !isStopped else { return }
             let old = queue.sync { request }
             let rebuild = r.display != old.display || r.maxWidth != old.maxWidth || r.maxHeight != old.maxHeight || r.quality != old.quality
             do {
                 try await configure(r, restart: rebuild)
+            } catch {
+                if !isStopped { onError("The screen could not change: \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    /// The Mac's displays changed. A capture whose display moved or changed size starts again with the new
+    /// geometry; one whose display is gone waits for the phone to choose another.
+    func displaysChanged() {
+        enqueue { [self] in
+            guard !isStopped else { return }
+            let (r, id, before) = queue.sync { (request, displayID, displayBounds) }
+            let now = CGDisplayBounds(id)
+            guard !now.isEmpty, now != before else { return }
+            do {
+                try await configure(r, restart: true)
             } catch {
                 if !isStopped { onError("The screen could not change: \(error.localizedDescription)") }
             }
@@ -108,7 +125,8 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     private func configure(_ r: ScreenRequest, restart: Bool) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == r.display }) ?? content.displays.first else {
+        guard let display = content.displays.first(where: { $0.displayID == r.display })
+                ?? content.displays.first(where: { CGDisplayIsMain($0.displayID) != 0 }) ?? content.displays.first else {
             throw NSError(domain: "Ferry", code: 1, userInfo: [NSLocalizedDescriptionKey: "No display to capture"])
         }
         let bounds = CGDisplayBounds(display.displayID)
@@ -271,10 +289,16 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        // Only the live capture's failure matters; a replaced one stopping is expected.
-        queue.async { [self] in
-            guard stream === self.stream, !stopped else { return }
+        // Only the live capture's failure matters; a replaced one stopping is expected. The stop can come before
+        // macOS reports an unplugged display gone, so look again a second later: by then the display is offline
+        // or the phone has already moved the capture to another one, and neither needs an error.
+        queue.asyncAfter(deadline: .now() + 1) { [self] in
+            guard stream === self.stream, !stopped, CGDisplayIsOnline(displayID) != 0 else { return }
+            stopped = true
+            generation.withLock { $0 &+= 1 }
             onError("The screen stopped: \(error.localizedDescription)")
+            // Ends the stream as well, so the phone's Screen shows it stopped instead of a frozen picture.
+            onEnded()
         }
     }
 

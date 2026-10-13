@@ -13,6 +13,8 @@ final class PairSession: @unchecked Sendable {
     private let channel: SecureChannel
     private var gotHello = false
     var hasHello: Bool { gotHello }
+    /// The core's pre-hello place, given back on the first message or on close (Codex C1/C2 review 4).
+    var preHelloSlot: PreHelloSlot?
     private var done = false
 
     init(core: HostCore, channel: SecureChannel, info: ChannelInfo) {
@@ -31,6 +33,7 @@ final class PairSession: @unchecked Sendable {
             closed: { [weak self] _ in
                 guard let self else { return }
                 self.done = true
+                self.core.queue.async { self.core.giveBack(self.preHelloSlot) }
                 self.core.pairSessionEnded(self)
             }
         )
@@ -40,6 +43,7 @@ final class PairSession: @unchecked Sendable {
     private func handle(_ frame: Frame) {
         guard !gotHello else { return }
         gotHello = true
+        core.giveBack(preHelloSlot)
         guard frame.type == .hello, let hello = try? WireJSON.decode(Hello.self, from: frame.payload),
               hello.role == .pair, let token = hello.pairingToken else {
             channel.send(Frame(.goodbye, (try? WireJSON.encode(Goodbye(.protocolError))) ?? Data()), thenClose: true)

@@ -6,7 +6,7 @@ DD = build/DerivedData
 XB = xcodebuild -project Ferry.xcodeproj -derivedDataPath $(DD) -allowProvisioningUpdates
 HOST_APP = $(DD)/Build/Products/Debug/Ferry Host.app
 
-.PHONY: gen test build host host-app probe sim device clean
+.PHONY: gen test build host host-app probe sim device device-log clean
 
 gen:
 	xcodegen generate
@@ -22,12 +22,16 @@ build: gen
 host: gen
 	$(XB) -scheme FerryHost -configuration Debug -destination 'platform=macOS' build
 	-pkill -f "Ferry Host.app/Contents/MacOS/Ferry Host"
+	@for i in $$(seq 50); do pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null || break; sleep 0.1; done
+	@if pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null; then pkill -9 -f "[F]erry Host.app/Contents/MacOS/Ferry Host"; for i in $$(seq 20); do pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null || break; sleep 0.1; done; if pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null; then echo "Ferry Host did not quit" >&2; exit 1; fi; fi
 	FERRY_TEST_HOOKS=1 "$(HOST_APP)/Contents/MacOS/Ferry Host" > build/logs/host-stdout.log 2>&1 &
 
 # Ferry Host as a real app in /Applications, for daily use and milestone exit runs.
 host-app: gen
 	$(XB) -scheme FerryHost -configuration Debug -destination 'platform=macOS' build
 	-pkill -f "Ferry Host.app/Contents/MacOS/Ferry Host"
+	@for i in $$(seq 50); do pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null || break; sleep 0.1; done
+	@if pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null; then pkill -9 -f "[F]erry Host.app/Contents/MacOS/Ferry Host"; for i in $$(seq 20); do pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null || break; sleep 0.1; done; if pgrep -f "[F]erry Host.app/Contents/MacOS/Ferry Host" > /dev/null; then echo "Ferry Host did not quit" >&2; exit 1; fi; fi
 	rm -rf "/Applications/Ferry Host.app" && cp -R "$(HOST_APP)" "/Applications/Ferry Host.app"
 	open "/Applications/Ferry Host.app"
 
@@ -45,6 +49,12 @@ device: gen
 	$(XB) -scheme Ferry -configuration Debug -destination 'platform=iOS,id=$(DEVICE)' build
 	xcrun devicectl device install app --device $(DEVICE) "$(DD)/Build/Products/Debug-iphoneos/Ferry.app"
 	xcrun devicectl device process launch --device $(DEVICE) com.hatim.ferry
+
+# The phone's connection journal (PRD CONN-13), copied off the iPhone over the cable.
+device-log:
+	xcrun devicectl device copy from --device $(DEVICE) --domain-type appDataContainer --domain-identifier com.hatim.ferry \
+		--source "Library/Application Support/connection.log" --destination build/conn/device-connection.log
+	@echo build/conn/device-connection.log
 
 clean:
 	rm -rf $(DD) build/loc

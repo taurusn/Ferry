@@ -10,24 +10,23 @@ struct MainShell: View {
     var body: some View {
         @Bindable var model = model
         let landscape = vSize == .compact
-        Group {
+        // One container for both orientations: turning the phone keeps the mode's view, so a running screen
+        // stream, its display and its zoom carry on instead of stopping and starting again.
+        let layout = landscape ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+        layout {
+            if !landscape {
+                TopBand()
+                if let c = model.connection, case .lost(let why) = c.state { FailNotice(text: "\(why) \(String(localized: "Keys and clicks were released."))").padding(.horizontal, 12) }
+                if let n = model.notice { NoticeLine(text: n) }
+            }
+            content
             if landscape {
-                HStack(spacing: 8) {
-                    content
-                    ModeBar(vertical: true)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-            } else {
-                VStack(spacing: 8) {
-                    TopBand()
-                    if let c = model.connection, case .lost(let why) = c.state { FailNotice(text: "\(why) \(String(localized: "Keys and clicks were released."))").padding(.horizontal, 12) }
-                    if let n = model.notice { NoticeLine(text: n) }
-                    content
-                    if !model.keyboardOpen { ModeBar(vertical: false) }
-                }
-                .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 4)
+                ModeBar(vertical: true)
+            } else if !model.keyboardOpen {
+                ModeBar(vertical: false)
             }
         }
+        .padding(.horizontal, landscape ? 8 : 12).padding(.vertical, landscape ? 6 : 4)
         .sheet(isPresented: $model.showMore) { MoreSheet().environment(\.palette, palette).presentationDetents([.large]) }
         .sheet(isPresented: $model.showMacs) { MacSwitcher().environment(\.palette, palette).presentationDetents([.medium, .large]) }
         .overlay(alignment: .bottom) {

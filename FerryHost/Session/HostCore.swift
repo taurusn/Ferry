@@ -1,6 +1,14 @@
 import AppKit
+import Network
 import Synchronization
 import FerryKit
+
+/// One place among the few channels allowed to wait for their first message; given back exactly once (CONN-22).
+final class PreHelloSlot: Sendable {
+    private let taken = Mutex(false)
+    /// True the first time only.
+    func take() -> Bool { taken.withLock { t in defer { t = true }; return !t } }
+}
 
 /// What the menu, pill and windows need to know, sent to the main thread in order.
 enum HostUIEvent: Sendable {
@@ -48,11 +56,26 @@ final class HostCore: @unchecked Sendable {
     /// The focused Mac text field and front app right now, for new sessions.
     let lastFocus = Mutex<FocusedField?>(nil)
     let lastFrontApp = Mutex<(String, String)?>(nil)
+    /// The Mac's displays, read on the main thread whenever they change; welcomes and updates both use it.
+    let displays = Mutex<[DisplayInfo]>([])
     let hostName = Host.current().localizedName ?? "Mac"
 
     let queue = DispatchQueue(label: "ferry.host.core")
+    /// Control sessions that sent hello. Only these count for the pill, history, keep-awake and who is in control.
     private var controls: [ObjectIdentifier: ControlSession] = [:]
+    /// Control channels that finished the handshake but have not sent hello yet: route-race candidates among them.
+    /// Nothing about them is visible, and closing one has no side effects (CONN-22).
+    private var pending: [ObjectIdentifier: ControlSession] = [:]
     private var activeID: ObjectIdentifier?
+    /// Releases of ended sessions still on their way to the injector; no session becomes active before they land.
+    private let releases = DispatchGroup()
+    /// Each full session's history row, owned here so a replacement can carry the row on (CONN-23).
+    private var historyRows: [ObjectIdentifier: UUID] = [:]
+    /// Keeps App Nap off while a phone controls the Mac, without holding off idle sleep (CONN-20).
+    private var napActivity: NSObjectProtocol?
+    /// The Mac's addresses now, for welcomes, and a monitor that sends changes to the phones (CONN-17).
+    let addresses = Mutex<[HostAddress]>(HostServer.localAddresses())
+    private let addressMonitor = NWPathMonitor()
     private var pairing: PairingWindow?
     private var pairSessions: [UUID: PairSession] = [:]
     private var backoff: PairingBackoff
@@ -94,6 +117,19 @@ final class HostCore: @unchecked Sendable {
         localInput.start()
         sessionState.start()
         ui(.locked(isLocked))
+        addressMonitor.pathUpdateHandler = { [weak self] _ in self?.addressesMayHaveChanged() }
+        addressMonitor.start(queue: queue)
+    }
+
+    private func addressesMayHaveChanged() {
+        let list = HostServer.localAddresses()
+        let changed = addresses.withLock { old in
+            defer { old = list }
+            return old != list
+        }
+        guard changed else { return }
+        HostLog.write("addresses \(list.map { "\($0.address)/\($0.kind)" }.joined(separator: " "))")
+        broadcast(.addresses(list))
     }
 
     var isLocked: Bool { sessionState.locked.withLock { $0 } }
@@ -115,6 +151,7 @@ final class HostCore: @unchecked Sendable {
             authorize: { [weak self] role, key in self?.authorize(role: role, key: key) ?? false },
             ready: { [weak self] info in
                 guard let self else { return }
+                HostLog.write("channel \(channel.role.map { "\($0)" } ?? "?") ready path=\(link.pathSummary)")
                 self.queue.async {
                     switch channel.role {
                     case .pair?: self.startPairSession(channel: channel, info: info)
@@ -150,63 +187,104 @@ final class HostCore: @unchecked Sendable {
     // MARK: Control sessions
 
     /// A channel must send its first transport message within 3 s, and at most a few may wait at once, so a
-    /// replayed first handshake message cannot pile up sessions (Codex M1 review).
-    func admitPreHello(_ channel: SecureChannel, until hello: @escaping @Sendable () -> Bool) -> Bool {
-        guard preHello < HostCore.maxPreHello else { channel.close(); return false }
+    /// replayed first handshake message cannot pile up sessions (Codex M1 review). The place is given back on the
+    /// first message or on close, not only when the 3 s run out, so route races do not use the places up (CONN-22).
+    func admitPreHello(_ channel: SecureChannel, until hello: @escaping @Sendable () -> Bool) -> PreHelloSlot? {
+        guard preHello < HostCore.maxPreHello else { channel.close(); return nil }
         preHello += 1
+        let slot = PreHelloSlot()
         queue.asyncAfter(deadline: .now() + 3) { [weak self, weak channel] in
             guard let self else { return }
-            self.preHello -= 1
+            self.giveBack(slot)
             if !hello() { channel?.close() }
         }
-        return true
+        return slot
+    }
+
+    /// Call on `queue`.
+    func giveBack(_ slot: PreHelloSlot?) {
+        if let slot, slot.take() { preHello -= 1 }
     }
 
     private func startControlSession(channel: SecureChannel, info: ChannelInfo, address: String) {
         guard let phone = trust.phone(forKey: info.remoteStaticKey) else { channel.close(); return }
         let session = ControlSession(core: self, channel: channel, phone: phone, address: address)
-        guard admitPreHello(channel, until: { [weak session] in session?.hasHello ?? true }) else { return }
-        controls[ObjectIdentifier(session)] = session
+        guard let slot = admitPreHello(channel, until: { [weak session] in session?.hasHello ?? true }) else { return }
+        session.preHelloSlot = slot
+        pending[ObjectIdentifier(session)] = session
         session.start()
     }
 
-    /// Called on `queue` once the session's hello has arrived.
-    func register(_ session: ControlSession, oneShot: Bool = false) -> (active: Bool, controlledBy: String?) {
+    /// Called on `queue` once the session's hello has arrived: from here on it is a real session. Returns whether it is
+    /// in control now, who is if not, whether its activation (and so its welcome) waits for an earlier session's
+    /// release, and the history row it writes to (a same-phone replacement keeps its row).
+    func register(_ session: ControlSession, oneShot: Bool = false) -> (active: Bool, controlledBy: String?, deferred: Bool, historyID: UUID) {
+        let sid = ObjectIdentifier(session)
+        pending[sid] = nil
+        giveBack(session.preHelloSlot)
+        controls[sid] = session
         if oneShot {
-            // Siri or the Action button: in control only if nobody else is (PRD INT-1).
+            // Siri or the Action button: in control only if nobody else is (PRD INT-1). Its own history row.
+            let row = history.begin(phoneID: session.phone.id, phoneName: session.phone.name, oneShot: true)
+            historyRows[sid] = row
             let free = activeID == nil || controls[activeID!] == nil || controls[activeID!]?.phone.id == session.phone.id
             publishSessions()
-            return (free, free ? nil : controls[activeID!]?.phone.name)
+            return (free, free ? nil : controls[activeID!]?.phone.name, false, row)
         }
-        // The same phone reconnecting replaces its old session.
+        // The same phone reconnecting replaces its old session (CONN-23), and its history row carries on.
+        var row: UUID?
         for (id, other) in controls where other !== session && other.phone.id == session.phone.id && !other.oneShot {
-            other.end(.goodbye(Goodbye(.takenOver, "Replaced by a new connection from the same phone.")))
             controls[id] = nil
             if activeID == id { activeID = nil }
+            if let r = historyRows.removeValue(forKey: id) {
+                if row == nil { row = r } else { history.end(r) }
+            }
+            retire(other, .goodbye(Goodbye(.superseded, "Replaced by a newer connection from this phone.")), superseded: true)
         }
+        let historyID = row ?? history.begin(phoneID: session.phone.id, phoneName: session.phone.name)
+        historyRows[sid] = historyID
         if activeID == nil || controls[activeID!] == nil {
-            activeID = ObjectIdentifier(session)
+            activeID = sid
         }
         trust.update(id: session.phone.id) { $0.lastSeen = Date() }
         publishSessions()
-        let active = activeID == ObjectIdentifier(session)
-        return (active, active ? nil : controls[activeID!]?.phone.name)
+        guard activeID == sid else { return (false, controls[activeID!]?.phone.name, false, historyID) }
+        // In control at once only if no ended session's release is still on its way to the Mac; otherwise when it lands,
+        // and the session's welcome waits for that moment, so the phone sends nothing the Mac would drop (Codex C3/C4 4).
+        if releases.wait(timeout: .now()) == .success { return (true, nil, false, historyID) }
+        activate(session)
+        return (false, nil, true, historyID)
+    }
+
+    /// Ends a session with its release counted in the fence (CONN-23).
+    private func retire(_ s: ControlSession, _ how: ControlSession.Ending, superseded: Bool = false) {
+        releases.enter()
+        s.end(how, superseded: superseded, afterRelease: { [releases] in releases.leave() })
+    }
+
+    /// Hands control to `s` once every release of an ended session has reached the Mac, so a late key-up from a
+    /// predecessor can never undo what `s` presses (Codex C1/C2 review 1). Call on `queue`.
+    private func activate(_ s: ControlSession) {
+        let sid = ObjectIdentifier(s)
+        releases.notify(queue: queue) { [weak self, weak s] in
+            guard let self, let s, self.activeID == sid, self.controls[sid] != nil else { return }
+            HostLog.write("session active phone=\(s.phone.name) after the earlier release")
+            s.setActive(true, controlledBy: nil)
+        }
     }
 
     func takeOver(_ session: ControlSession) {
         queue.async { [self] in
-            guard controls[ObjectIdentifier(session)] != nil else { return }
-            if let id = activeID, id != ObjectIdentifier(session), let old = controls[id] {
-                old.end(.goodbye(Goodbye(.takenOver, "\(session.phone.name) took over.")))
+            let sid = ObjectIdentifier(session)
+            guard controls[sid] != nil else { return }
+            if let id = activeID, id != sid, let old = controls[id] {
                 controls[id] = nil
+                if let r = historyRows.removeValue(forKey: id) { history.end(r) }
+                retire(old, .goodbye(Goodbye(.takenOver, "\(session.phone.name) took over.")))
             }
-            activeID = ObjectIdentifier(session)
+            activeID = sid
             publishSessions()
-            // The old session's release goes through its queue, then the injector's; activate after both.
-            let injector = injector
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
-                injector.queue.async { session.setActive(true, controlledBy: nil) }
-            }
+            activate(session)
         }
     }
 
@@ -214,16 +292,23 @@ final class HostCore: @unchecked Sendable {
         queue.sync { activeID == ObjectIdentifier(session) }
     }
 
+    /// A session or a pending candidate closed.
     func unregister(_ session: ControlSession) {
         queue.async { [self] in
             let id = ObjectIdentifier(session)
-            controls[id] = nil
+            giveBack(session.preHelloSlot)
+            // A candidate that never sent hello leaves no trace (CONN-22).
+            if pending.removeValue(forKey: id) != nil { return }
+            // A superseded session's row moved to its successor already.
+            if let r = historyRows.removeValue(forKey: id) { history.end(r) }
+            guard controls.removeValue(forKey: id) != nil else { return }
             if activeID == id {
                 activeID = nil
-                // Hand control to another connected phone, if any, as standby promoted.
-                if let (nextID, next) = controls.first {
+                // Hand control to another connected phone, if any, as standby promoted; never to a one-shot; and only
+                // after every earlier release has landed.
+                if let (nextID, next) = controls.first(where: { !$0.value.oneShot }) {
                     activeID = nextID
-                    next.setActive(true, controlledBy: nil)
+                    activate(next)
                 }
             }
             publishSessions()
@@ -238,10 +323,22 @@ final class HostCore: @unchecked Sendable {
 
     private func publishSessions() {
         updateStayAwake()
+        updateAppNap()
         let list = controls.map { id, s in
             SessionSummary(id: s.phone.id, phoneName: s.phone.name, model: s.phone.model, active: id == activeID, address: s.address)
         }
         ui(.sessions(list.sorted { $0.active && !$1.active }))
+    }
+
+    private func updateAppNap() {
+        let want = controls.values.contains { !$0.oneShot }
+        if want, napActivity == nil {
+            napActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                                                                reason: "A phone is controlling this Mac")
+        } else if !want, let a = napActivity {
+            ProcessInfo.processInfo.endActivity(a)
+            napActivity = nil
+        }
     }
 
     func reportActivity(_ session: ControlSession, screen: Bool) {
@@ -257,6 +354,18 @@ final class HostCore: @unchecked Sendable {
         lastFrontApp.withLock { $0 = (bundleID, name) }
         broadcast(.frontApp(bundleID: bundleID, name: name))
         bumpEpoch()
+    }
+
+    /// A display was added, removed, rearranged or resized: tell every phone, and let a running capture follow
+    /// its display's new size (PRD SCR-5).
+    func displaysChanged(_ list: [DisplayInfo]) {
+        let changed = displays.withLock { old in
+            defer { old = list }
+            return old != list
+        }
+        guard changed else { return }
+        broadcast(.displays(list))
+        queue.async { [self] in controls.values.forEach { $0.displaysChanged() } }
     }
 
     func focusChanged(_ field: FocusedField?) {
@@ -291,13 +400,14 @@ final class HostCore: @unchecked Sendable {
     private func startSecondary(channel: SecureChannel, info: ChannelInfo) {
         let role = channel.role
         let got = Mutex(false)
-        guard admitPreHello(channel, until: { got.withLock { $0 } }) else { return }
+        guard let slot = admitPreHello(channel, until: { got.withLock { $0 } }) else { return }
         channel.attach(frames: { [weak self] frame in
             guard let self else { return }
             self.queue.async {
                 // Nothing happens until the first transport message proves the token (PRD section 9).
                 let first = got.withLock { done in defer { done = true }; return !done }
                 guard first else { return }
+                self.giveBack(slot)
                 // Every binding is checked before the token is consumed, so a copied token presented by another
                 // key cannot use up the real phone's token.
                 guard frame.type == .hello, let hello = try? WireJSON.decode(Hello.self, from: frame.payload),
@@ -311,7 +421,7 @@ final class HostCore: @unchecked Sendable {
                 self.channelTokens[token] = nil
                 if role == .bulk { session.attachBulk(channel) } else { session.attachVideo(channel) }
             }
-        }, closed: { _ in })
+        }, closed: { [weak self] _ in self?.queue.async { self?.giveBack(slot) } })
     }
 
     // MARK: Typing epochs (PRD KEY-1)
@@ -350,7 +460,9 @@ final class HostCore: @unchecked Sendable {
                 controls.values.forEach { $0.locked() }
             } else {
                 // A fresh handshake after unlock (PRD CONN-7): the phones reconnect by themselves.
-                controls.values.forEach { $0.end(.goodbye(Goodbye(.locked, "The Mac was unlocked. Reconnecting."))) }
+                controls.values.forEach { retire($0, .goodbye(Goodbye(.locked, "The Mac was unlocked. Reconnecting."))) }
+                for r in historyRows.values { history.end(r) }
+                historyRows.removeAll()
                 controls.removeAll()
                 activeID = nil
                 publishSessions()
@@ -364,9 +476,14 @@ final class HostCore: @unchecked Sendable {
 
     func revoke(phoneID: String) {
         queue.async { [self] in
+            for (id, s) in pending where s.phone.id == phoneID {
+                s.end(.silent)
+                pending[id] = nil
+            }
             for (id, s) in controls where s.phone.id == phoneID {
-                s.end(.goodbye(Goodbye(.revoked, "This phone was removed on the Mac.")))
+                retire(s, .goodbye(Goodbye(.revoked, "This phone was removed on the Mac.")))
                 controls[id] = nil
+                if let r = historyRows.removeValue(forKey: id) { history.end(r) }
                 if activeID == id { activeID = nil }
             }
             publishSessions()
@@ -378,8 +495,9 @@ final class HostCore: @unchecked Sendable {
     func revokeSession(phoneID: String) {
         queue.async { [self] in
             for (id, s) in controls where s.phone.id == phoneID {
-                s.end(.goodbye(Goodbye(.userStopped, "Stopped at the Mac.")))
+                retire(s, .goodbye(Goodbye(.userStopped, "Stopped at the Mac.")))
                 controls[id] = nil
+                if let r = historyRows.removeValue(forKey: id) { history.end(r) }
                 if activeID == id { activeID = nil }
             }
             publishSessions()
@@ -401,8 +519,8 @@ final class HostCore: @unchecked Sendable {
             if pairing?.isOpen == true, let p = pairing, !p.isExpired(at: now) { window = p } else { window = PairingWindow(now: now) }
             pairing = window
             let invite = PairingInvite(hostPublicKey: identity.keyPair.publicKey, token: window.token,
-                                       port: server.port == 0 ? HostServer.defaultPort : server.port,
-                                       addresses: HostServer.localAddresses(), hostName: hostName)
+                                       port: server.advertisedPort ?? HostServer.defaultPort,
+                                       addresses: HostServer.localAddresses().map(\.address), hostName: hostName)
             guard let url = try? invite.url() else { return }
             ui(.pairingOpened(invite: url, expiresAt: Date().addingTimeInterval(window.lifetime - (now - window.openedAt))))
             queue.asyncAfter(deadline: .now() + window.lifetime + 0.5) { [weak self] in
@@ -422,7 +540,8 @@ final class HostCore: @unchecked Sendable {
 
     private func startPairSession(channel: SecureChannel, info: ChannelInfo) {
         let s = PairSession(core: self, channel: channel, info: info)
-        guard admitPreHello(channel, until: { [weak s] in s?.hasHello ?? true }) else { return }
+        guard let slot = admitPreHello(channel, until: { [weak s] in s?.hasHello ?? true }) else { return }
+        s.preHelloSlot = slot
         pairSessions[s.id] = s
         s.start()
     }

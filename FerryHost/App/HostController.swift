@@ -11,6 +11,8 @@ final class HostController {
 
     var advertising: HostServer.Advertising = .starting
     var sessions: [SessionSummary] = []
+    /// Hides the pill 2 s after the last session ends, so a reconnect does not make it flicker (CONN-23).
+    private var pillHide: DispatchWorkItem?
     var phones: [PairedPhone] = []
     var pairingURL: URL?
     var pairingExpires: Date?
@@ -34,19 +36,32 @@ final class HostController {
     private var permissionTimer: Timer?
 
     private init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Ferry Host", isDirectory: true)
+        let claim = SingleInstance.claim(in: support)
+        if claim == .elsewhere {
+            // Another copy (a second build, or one started from the shell) is already running. Before this, the second
+            // copy could only fail to listen on the port and retried every 2 s for as long as it ran.
+            HostLog.write("another Ferry Host is running, so this one quits (pid \(getpid()), \(Bundle.main.bundlePath))")
+            HostLog.flush()
+            exit(0)
+        }
         do {
+            // Without the lock a second copy could share the stores unseen, so Ferry Host does not start; the menu says why.
+            if case .failed(let why) = claim { throw SingleInstance.LockFailed(why: why) }
             let identity = try HostIdentity.loadOrCreate()
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Ferry Host", isDirectory: true)
             let core = HostCore(identity: identity, supportDirectory: support) { event in
                 DispatchQueue.main.async { MainActor.assumeIsolated { HostController.shared.apply(event) } }
             }
             self.core = core
             phones = core.trust.all
+            core.displaysChanged(SystemInfo.displays())
             core.start()
             HostLog.write("start host=\(identity.hostID.prefix(8)) keychain=\(identity.keychain) service=\(core.server.serviceName)")
+            HostLog.write("displays \(HostController.describe(core.displays.withLock { $0 }))")
         } catch {
             startupError = error.localizedDescription
+            HostLog.write("start failed: \(error.localizedDescription)")
         }
         hotkey = Hotkey { [weak self] in self?.togglePause() }
         if let core {
@@ -58,6 +73,14 @@ final class HostController {
             focus.onSelectionMoved = { core.bumpEpoch() }
             focus.lastTyping = { core.injector.lastText.withLock { $0 } }
             focus.start()
+            // Posted on the main thread when a display is added, removed, rearranged or changes resolution.
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    let list = SystemInfo.displays()
+                    if list != core.displays.withLock({ $0 }) { HostLog.write("displays \(HostController.describe(list))") }
+                    core.displaysChanged(list)
+                }
+            }
         }
         TestHooks.install()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
@@ -69,6 +92,10 @@ final class HostController {
         if !permissions.allRequired { DispatchQueue.main.async { self.windows.showFirstRun() } }
     }
 
+    static func describe(_ displays: [DisplayInfo]) -> String {
+        displays.map { "\($0.id) \($0.name) \(Int($0.width))x\(Int($0.height))\($0.isMain ? " main" : "")" }.joined(separator: ", ")
+    }
+
     // MARK: Events from the core
 
     func apply(_ e: HostUIEvent) {
@@ -78,7 +105,17 @@ final class HostController {
             HostLog.write("advertising \(a)")
         case .sessions(let s):
             sessions = s
-            if s.isEmpty { windows.hidePill() } else { windows.showPill(for: s.first(where: \.active)?.id) }
+            pillHide?.cancel()
+            pillHide = nil
+            if s.isEmpty {
+                let work = DispatchWorkItem { [weak self] in
+                    MainActor.assumeIsolated { if self?.sessions.isEmpty == true { self?.windows.hidePill() } }
+                }
+                pillHide = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+            } else {
+                windows.showPill(for: s.first(where: \.active)?.id)
+            }
         case .pairingOpened(let url, let expires):
             pairingURL = url
             pairingExpires = expires
@@ -246,12 +283,64 @@ extension HostController {
     }
 }
 
+/// One Ferry Host per user account. Two would share the trust store, the history and the keychain identity, and
+/// the second could not listen anyway. The lock is an flock on a file in the support directory, so it holds however
+/// the copy was started and is released when the process ends, even by a crash.
+enum SingleInstance {
+    enum Claim: Equatable { case acquired, elsewhere, failed(String) }
+
+    struct LockFailed: LocalizedError {
+        let why: String
+        var errorDescription: String? { "Ferry Host could not lock its folder in Application Support (\(why))." }
+    }
+
+    nonisolated(unsafe) private static var held: Int32 = -1
+
+    /// Whether this process may run. A copy that is still quitting (a relaunch after an update) gets 2 s to let go.
+    static func claim(in dir: URL) -> Claim {
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        // Close-on-exec, so a process Ferry Host starts (a Shortcut, an app) never keeps the lock after it quits.
+        let fd = open(dir.appendingPathComponent("host.lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { return .failed(String(cString: strerror(errno))) }
+        var waits = 0
+        while true {
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+                held = fd
+                return .acquired
+            }
+            let e = errno
+            if e == EINTR { continue }
+            // Only a lock someone else holds means another copy; any other error is a real failure.
+            guard e == EWOULDBLOCK else {
+                close(fd)
+                return .failed(String(cString: strerror(e)))
+            }
+            waits += 1
+            if waits >= 20 { break }
+            usleep(100_000)
+        }
+        close(fd)
+        return .elsewhere
+    }
+}
+
 /// A plain log for test runs: ~/Library/Logs/Ferry Host.log.
 enum HostLog {
     private static let queue = DispatchQueue(label: "ferry.host.log")
     nonisolated(unsafe) private static var handle: FileHandle? = {
-        let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/Ferry Host.log")
-        FileManager.default.createFile(atPath: url.path, contents: nil)
+        // Kept across launches so a drop can be explained after a restart; past 1 MB the old log moves to `.1`.
+        let fm = FileManager.default
+        let url = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/Ferry Host.log")
+        if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? UInt64, size > 1_048_576 {
+            let old = url.appendingPathExtension("1")
+            try? fm.removeItem(at: old)
+            try? fm.moveItem(at: url, to: old)
+        }
+        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
         return try? FileHandle(forWritingTo: url)
     }()
 
@@ -261,5 +350,10 @@ enum HostLog {
             handle?.seekToEndOfFile()
             handle?.write(Data("\(stamp) \(line)\n".utf8))
         }
+    }
+
+    /// Waits for every line written so far, for a process about to exit.
+    static func flush() {
+        queue.sync { try? handle?.synchronize() }
     }
 }

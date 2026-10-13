@@ -82,10 +82,40 @@ struct WireMessagesTests {
         #expect(object?["permissions"] as? [String] == ["input", "media", "apps", "lockAndDisplay", "sleep"])
     }
 
+    @Test("welcome carries the Mac's addresses with their kind, and an older welcome without them still decodes (CONN-17)")
+    func welcomeAddresses() throws {
+        let addresses = [HostAddress("192.168.8.20", kind: .lan), HostAddress("192.168.2.1", kind: .bridge),
+                         HostAddress("100.101.102.103", kind: .tunnel)]
+        let w = Welcome(hostID: "H1", hostName: "Mac", hostModel: "Mac16,12", osVersion: "26.5", sessionID: Data(repeating: 1, count: 16),
+                        permissions: .defaults, capabilities: Capabilities(canPostEvents: true, canCaptureScreen: true, hasBattery: true),
+                        locked: false, paused: false, displays: [], channelTokens: [:], hostTime: 7, addresses: addresses)
+        let back = try WireJSON.decode(Welcome.self, from: WireJSON.encode(w))
+        #expect(back.addresses == addresses)
+        // An older host's welcome has no addresses field at all.
+        var object = try #require(try JSONSerialization.jsonObject(with: WireJSON.encode(w)) as? [String: Any])
+        object["addresses"] = nil
+        let older = try WireJSON.decode(Welcome.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(older.addresses == nil)
+        #expect(older.hostID == "H1")
+        let event = HostEvent.addresses(addresses)
+        #expect(try WireJSON.decode(HostEvent.self, from: WireJSON.encode(event)) == event)
+    }
+
+    @Test("the chosen display holds while the Mac has it, else the main one, else the first (PRD SCR-5)")
+    func resolveDisplay() {
+        let main = DisplayInfo(id: 1, name: "Built-in", x: 0, y: 0, width: 1470, height: 956, scale: 2, isMain: true)
+        let side = DisplayInfo(id: 3, name: "27-V1", x: 1047, y: -1080, width: 1920, height: 1080, scale: 1, isMain: false)
+        #expect(DisplayInfo.resolve(3, in: [main, side]) == side)
+        #expect(DisplayInfo.resolve(nil, in: [side, main]) == main)
+        #expect(DisplayInfo.resolve(3, in: [main]) == main)
+        #expect(DisplayInfo.resolve(9, in: [side]) == side)
+        #expect(DisplayInfo.resolve(1, in: []) == nil)
+    }
+
     @Test("goodbye and every pairing status round trip")
     func goodbyeAndPairing() throws {
         let reasons: [Goodbye.Reason] = [.versionMismatch, .notPaired, .blocked, .declined, .tokenInvalid, .takenOver,
-                                         .revoked, .locked, .paused, .hostQuitting, .userStopped, .protocolError]
+                                         .revoked, .locked, .paused, .hostQuitting, .userStopped, .protocolError, .superseded]
         for r in reasons {
             let g = Goodbye(r, "because")
             #expect(try WireJSON.decode(Goodbye.self, from: WireJSON.encode(g)) == g)

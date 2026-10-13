@@ -7,6 +7,8 @@ import FerryKit
 @MainActor @Observable
 final class MacConnection {
     enum State: Equatable {
+        /// Not trying: the app left the foreground, or the person switched Macs (PRD CONN-26).
+        case idle
         case connecting
         case connected
         case locked
@@ -19,6 +21,8 @@ final class MacConnection {
     let mac: PairedMac
     private(set) var state: State = .connecting
     private(set) var welcome: Welcome?
+    /// The Mac's displays now: from the welcome, then from every change the Mac reports (PRD SCR-5).
+    private(set) var displays: [DisplayInfo] = []
     private(set) var quality: LinkQuality = .good
     private(set) var rttMs: Double?
     private(set) var inputLatencyMs: (p50: Double, p95: Double)?
@@ -43,14 +47,61 @@ final class MacConnection {
     private(set) var screenError: String?
     private var seq: UInt32 = 0
     private var commandID: UInt32 = 0
-    private var pending: [UInt32: CheckedContinuation<ReplyValue, Error>] = [:]
+    /// Commands waiting for their reply, and whether each changes something on the Mac (for the wording if the
+    /// session ends first, PRD CONN-27).
+    private var pending: [UInt32: (cont: CheckedContinuation<ReplyValue, Error>, changesState: Bool)] = [:]
     private var clock = ClockSync()
-    private var pingID: UInt32 = 0
     private var timers: [Timer] = []
-    private var attempt = 0
     private var latencySamples: [Double] = []
     private var wantConnected = false
     private var generation = 0
+    /// When the current attempt started (system uptime), for connection logs.
+    private var openedAt: TimeInterval = 0
+    /// The one race running for this Mac, if any; events join it instead of starting another (PRD CONN-15, CONN-16).
+    private var race: RouteRace?
+    /// The route the current session won with, saved as the last good route once the welcome arrives.
+    private var wonRoute: NWEndpoint?
+    /// When the phone lost the Mac, for the retry cadence: every 1 s for a minute, then every 3 s.
+    private var lostSince: TimeInterval?
+    /// When the Mac said it is going to sleep: automatic retries stop 10 s later.
+    private var asleepSince: TimeInterval?
+    private var retryWork: DispatchWorkItem?
+    private var lastKick: TimeInterval = 0
+    /// Silence on the current link, from its liveness checker (PRD CONN-14).
+    private var liveStage: LinkLiveness.Stage = .alive
+    private var liveness: LinkLiveness?
+    /// A replacement that finished its handshake while the old link was quiet; it takes over at 1.5 s of silence,
+    /// when the old link fails, or at once if a better path was reported.
+    private var standby: RouteRace.Win?
+    /// The label says Reconnecting because the link went quiet, while the old link is still kept (CONN-14).
+    private var silenceLost = false
+    /// Network.framework reports a better path for the current link (CONN-16).
+    private var betterPath = false
+    /// Input held back while the link is quiet, sent when it speaks again or on the next session (CONN-21).
+    private var heldBack: [InputHold.Held] = []
+    /// Bumped on every welcome: Screen and file sending start again on a new session, with no tap (CONN-27).
+    private(set) var sessionEpoch = 0
+    /// Bumped whenever a session's link is let go, before any new welcome: work started on it can tell it is gone.
+    private(set) var teardowns = 0
+    /// A swap sent hello on the new link and waits for its welcome; input is held back meanwhile, because the Mac
+    /// makes the new session active only after the old one's release (CONN-23).
+    private var awaitingWelcome = false
+    /// The Mac ended the session for an unlock: reconnect at once.
+    private var quickReconnect = false
+    /// The person turned keep-awake on from this phone; a new session after a drop asks for it again (CONN-27).
+    private var keepAwakeWanted = false
+    /// The current link, for its received-bytes stamp.
+    private var link: TCPLink?
+    /// Network.framework's latest word on whether the current link can move data (CONN-16).
+    private var pathViableNow = true
+    private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    #if DEBUG
+    private var isTestRoute: Bool { TestOverrides.endpoint != nil }
+    #else
+    private let isTestRoute = false
+    #endif
+    /// The saved Mac as it is now, with the routes learned since this connection was made.
+    private var currentMac: PairedMac { AppModel.shared.mac(mac.hostID) ?? mac }
 
     /// Keys and buttons this phone holds right now; the heartbeat carries them (PRD CONN-4).
     private(set) var heldKeys: Set<UInt16> = []
@@ -64,51 +115,138 @@ final class MacConnection {
     // MARK: Lifecycle
 
     func connect() {
+        #if DEBUG
+        if TestOverrides.oneShotOnly { return }
+        #endif
         wantConnected = true
         if case .stopped = state { return }
         guard channel == nil else { return }
-        open()
+        if state == .idle { state = .connecting }
+        startRace(reason: "connect")
     }
 
     /// Connect again after Stop at the Mac; only on the person's request.
     func reconnectNow() {
         state = .connecting
-        attempt = 0
+        lostSince = nil
         wantConnected = true
-        open()
+        startRace(reason: "reconnect-now")
     }
 
     func disconnect(reason: String = "") {
+        ConnectionLog.write("disconnect gen=\(generation) reason=\(reason.isEmpty ? "-" : reason)")
         wantConnected = false
+        retryWork?.cancel()
+        race?.cancel()
+        race = nil
+        standby?.channel.close()
+        standby = nil
         teardown(sendGoodbye: true)
+        heldKeys = []
+        heldButtons = []
+        heldBack = []
+        if case .stopped = state { return }
+        state = .idle
     }
 
-    private func open() {
-        generation += 1
-        let gen = generation
-        state = .connecting
-        let endpoint: NWEndpoint
-        if let e = AppModel.shared.discovery.endpoint(for: mac) {
-            endpoint = e
-        } else if let addr = mac.addresses.isEmpty ? nil : mac.addresses[attempt % mac.addresses.count],
-                  let port = NWEndpoint.Port(rawValue: mac.port) {
-            endpoint = .hostPort(host: NWEndpoint.Host(addr), port: port)
-        } else {
-            state = .lost(String(localized: "No address for this Mac."))
-            scheduleReconnect()
+    /// Something suggests the Mac may be reachable now (Bonjour, the network, a touch, the app coming back): try at
+    /// once. A race already running takes the news as new candidates (PRD CONN-16).
+    func kick(reason: String) {
+        guard wantConnected, channel == nil, UIApplication.shared.applicationState != .background else { return }
+        if case .stopped = state { return }
+        if race == nil, uptime - lastKick < 0.3 { return }
+        lastKick = uptime
+        startRace(reason: reason)
+    }
+
+    /// Every route worth trying now: the saved ones in plan order, and the Bonjour service if the browser sees it.
+    private func candidates() -> [RouteRace.Candidate] {
+        RouteRace.candidates(for: currentMac, bonjour: AppModel.shared.discovery.endpoint(for: mac))
+    }
+
+    /// Connected and heard from within the suspect threshold: safe to use for a one-shot command (PRD CONN-19).
+    var isLive: Bool {
+        guard state == .connected, channel != nil, !awaitingWelcome, let link else { return false }
+        return uptime - link.lastReceived < (liveness?.suspectAfter ?? LinkLiveness.minimumSuspect)
+    }
+
+    private func startRace(reason: String) {
+        guard wantConnected, channel == nil else { return }
+        if case .stopped = state { return }
+        retryWork?.cancel()
+        if let race {
+            let added = race.add(candidates())
+            if added > 0 { ConnectionLog.write("join gen=\(generation) reason=\(reason) added=\(added)") }
             return
         }
-        self.endpoint = endpoint
-        let link = TCPLink(endpoint: endpoint)
-        guard let ch = try? SecureChannel(link: link, side: .initiator(role: .control, remoteStatic: mac.publicKey),
-                                          localStatic: AppModel.shared.identity, label: "ferry.phone.control") else { return }
-        channel = ch
-        ch.start(.init(ready: { [weak self] _ in
-            Self.onMain(self) { conn in
-                guard conn.generation == gen, conn.channel === ch else { return }
-                conn.sendHello()
+        generation += 1
+        let gen = generation
+        openedAt = uptime
+        let list = candidates()
+        guard !list.isEmpty else {
+            ConnectionLog.write("open gen=\(gen) reason=\(reason) no-address")
+            if state != .asleep, state != .locked { state = .lost(String(localized: "No address for this Mac.")) }
+            scheduleRetry()
+            return
+        }
+        ConnectionLog.write("open gen=\(gen) reason=\(reason) candidates=\(list.count)")
+        let r = RouteRace(remoteKey: mac.publicKey, identity: AppModel.shared.identity, label: "ferry.phone.control", tag: "gen=\(gen)",
+                          onWin: { [weak self] win in self?.won(win, gen: gen) },
+                          onExhausted: { [weak self] in self?.raceFailed(gen: gen) },
+                          onCandidateFailed: { [weak self] in
+                              // A quick route failed while a slow one is still out: try it again on the next tick.
+                              guard let self, self.generation == gen, self.retryWork == nil || self.retryWork!.isCancelled else { return }
+                              self.scheduleRetry()
+                          })
+        race = r
+        r.add(list)
+    }
+
+    private func won(_ win: RouteRace.Win, gen: Int) {
+        guard gen == generation, wantConnected else { win.channel.close(); return }
+        if case .stopped = state { win.channel.close(); return }
+        // A sleeping Mac's link is quiet on purpose: no warm replacement while it sleeps (Codex verification).
+        if channel != nil, state == .asleep { race = nil; win.channel.close(); return }
+        race = nil
+        if channel != nil {
+            // A warm replacement (PRD CONN-14): keep it ready; it takes over once the old link is declared dead or can
+            // no longer move data, or for a better path once nothing is held.
+            standby?.channel.close()
+            standby = win
+            let ch = win.channel
+            // Watch it while it waits: the Mac drops a channel that sends nothing for 3 s (Codex C3/C4 5).
+            ch.attach(frames: { _ in }, closed: { [weak self] _ in Self.onMain(self) { conn in conn.standbyGone(ch, reason: "closed") } })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                MainActor.assumeIsolated { self?.standbyGone(ch, reason: "expired") }
             }
-        }))
+            ConnectionLog.write(String(format: "standby gen=%d via=%@ after=%.0fms path=%@", gen, win.candidate.via, win.elapsed * 1000, win.path))
+            if liveStage >= .dead || !pathViableNow || (betterPath && heldKeys.isEmpty && heldButtons.isEmpty) { promote() }
+            return
+        }
+        adopt(win)
+    }
+
+    /// A standby closed or waited too long: let it go, and prepare another if it is still needed.
+    private func standbyGone(_ ch: SecureChannel, reason: String) {
+        guard let s = standby, s.channel === ch else { return }
+        standby = nil
+        ch.close()
+        ConnectionLog.write("standby gen=\(generation) \(reason)")
+        if channel != nil, liveStage >= .suspect || !pathViableNow || betterPath { startWarmRace(reason: "standby-\(reason)") }
+    }
+
+    /// Makes a won route the session's link: frames, close, hello, then its liveness checker and path signals.
+    private func adopt(_ win: RouteRace.Win) {
+        let gen = generation
+        let ch = win.channel
+        channel = ch
+        link = win.link
+        endpoint = win.route ?? win.candidate.endpoint
+        wonRoute = win.route
+        liveStage = .alive
+        betterPath = false
+        pathViableNow = true
+        ConnectionLog.write(String(format: "secure gen=%d via=%@ after=%.0fms path=%@", gen, win.candidate.via, win.elapsed * 1000, win.path))
         // attach() owns the close handler, so it is the one that reports drops.
         ch.attach(
             frames: { [weak self] frame in Self.onMain(self) { conn in if conn.generation == gen, conn.channel === ch { conn.handle(frame) } } },
@@ -119,6 +257,164 @@ final class MacConnection {
                 }
             }
         )
+        sendHello()
+        awaitingWelcome = true
+        // Pings start after hello: the Mac expects hello first. They run on the checker's own queue.
+        let link = win.link
+        let l = LinkLiveness(lastReceived: { link.lastReceived },
+                             sendPing: { [weak ch] ping in ch?.send(Frame(.ping, ping.encoded())) },
+                             report: { [weak self] stage, silent in Self.onMain(self) { conn in conn.livenessChanged(stage, silent: silent, channel: ch) } })
+        liveness = l
+        l.start()
+        link.watchPath(viable: { [weak self] v in Self.onMain(self) { conn in conn.pathViable(v, channel: ch) } },
+                       better: { [weak self] b in Self.onMain(self) { conn in conn.pathBetter(b, channel: ch) } })
+    }
+
+    /// Moves the session to the standby link (PRD CONN-14, CONN-27). Held keys and buttons stay as they are; the new
+    /// session's first heartbeat presses them again on the Mac.
+    private func promote() {
+        guard let win = standby else { return }
+        standby = nil
+        ConnectionLog.write("swap gen=\(generation) to=\(win.route.map { "\($0)" } ?? "\(win.candidate.endpoint)") via=\(win.candidate.via) stage=\(liveStage)")
+        teardown(sendGoodbye: false)
+        generation += 1
+        adopt(win)
+    }
+
+    // MARK: Liveness (PRD CONN-14)
+
+    private func livenessChanged(_ stage: LinkLiveness.Stage, silent: TimeInterval, channel ch: SecureChannel) {
+        guard channel === ch else { return }
+        let before = liveStage
+        liveStage = stage
+        ConnectionLog.write(String(format: "live gen=%d %@ silent=%.2fs", generation, "\(stage)", silent))
+        if state == .asleep {
+            // The Mac slept on this very link and is talking again: it woke (Codex C3/C4 3).
+            if stage == .alive, before >= .suspect { macWoke(reason: "frames resumed") }
+            // Silent for good: give the link up, so a touch or the app coming back can start fresh.
+            if stage == .hard { channel?.close() }
+            return
+        }
+        // A locked Mac goes quiet on purpose; there is nothing to repair (fresh review 19).
+        guard state == .connected || silenceLost else { return }
+        switch stage {
+        case .alive:
+            if before >= .suspect { recovered() }
+        case .suspect:
+            startWarmRace(reason: "suspect")
+        case .dead:
+            if state == .connected {
+                state = .lost(String(localized: "Reconnecting."))
+                silenceLost = true
+            }
+            if standby != nil { promote() } else { startWarmRace(reason: "dead") }
+        case .hard:
+            // Its close comes back through closed(), which still takes a standby that is ready.
+            ConnectionLog.write("give-up gen=\(generation)")
+            channel?.close()
+        }
+    }
+
+    private func macWoke(reason: String) {
+        ConnectionLog.write("awake gen=\(generation) \(reason)")
+        asleepSince = nil
+        state = .connected
+        flushHeld()
+    }
+
+    /// The old link spoke again before a replacement was needed: drop the replacement and send what was held back.
+    private func recovered() {
+        ConnectionLog.write("recovered gen=\(generation)")
+        if silenceLost {
+            silenceLost = false
+            state = .connected
+        }
+        standby?.channel.close()
+        standby = nil
+        race?.cancel()
+        race = nil
+        flushHeld()
+    }
+
+    private func startWarmRace(reason: String) {
+        guard channel != nil, wantConnected, standby == nil, state != .asleep else { return }
+        if let race {
+            race.add(candidates())
+            return
+        }
+        let gen = generation
+        ConnectionLog.write("warm gen=\(gen) reason=\(reason)")
+        let r = RouteRace(remoteKey: mac.publicKey, identity: AppModel.shared.identity, label: "ferry.phone.control", tag: "gen=\(gen) warm",
+                          onWin: { [weak self] win in self?.won(win, gen: gen) },
+                          onExhausted: { [weak self] in self?.warmExhausted(gen: gen) },
+                          onCandidateFailed: { [weak self] in self?.warmTick(gen: gen) })
+        race = r
+        r.add(candidates())
+    }
+
+    private func warmExhausted(gen: Int) {
+        guard gen == generation else { return }
+        race = nil
+        // The old link died meanwhile: this is an ordinary reconnect now.
+        if channel == nil { raceFailed(gen: gen); return }
+        warmTick(gen: gen)
+    }
+
+    /// While the link stays quiet, a fresh attempt every 0.75 s; a new connection avoids the old one's SYN backoff.
+    private func warmTick(gen: Int) {
+        guard gen == generation else { return }
+        if channel == nil {
+            if retryWork == nil || retryWork!.isCancelled { scheduleRetry() }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == gen, self.channel != nil, self.liveStage >= .suspect, self.standby == nil else { return }
+                self.startWarmRace(reason: "tick")
+            }
+        }
+    }
+
+    private func pathViable(_ viable: Bool, channel ch: SecureChannel) {
+        guard channel === ch else { return }
+        ConnectionLog.write("viable gen=\(generation) \(viable)")
+        pathViableNow = viable
+        guard !viable, state == .connected else { return }
+        if standby != nil { promote() } else { startWarmRace(reason: "not-viable") }
+    }
+
+    /// A better path (say, Wi-Fi back while the session runs on the peer-to-peer link): move to it once a
+    /// replacement is ready and nothing is held down, so a drag is never cut in half.
+    private func pathBetter(_ better: Bool, channel ch: SecureChannel) {
+        guard channel === ch else { return }
+        ConnectionLog.write("better-path gen=\(generation) \(better)")
+        betterPath = better
+        guard better, state == .connected else { return }
+        if standby != nil, heldKeys.isEmpty, heldButtons.isEmpty { promote() } else { startWarmRace(reason: "better-path") }
+    }
+
+    /// Sends what was held back during the quiet spell, after a full heartbeat that sets every key and button.
+    private func flushHeld() {
+        guard let channel, state == .connected else { return }
+        let events = InputHold.flush(heldBack, now: uptime)
+        heldBack = []
+        channel.send(Frame(.input, InputMessage(seq: nextSeq(), touchTime: monotonicNanos(),
+                                                event: .heartbeat(heldKeys: Array(heldKeys), heldButtons: Array(heldButtons))).encoded()))
+        for e in events {
+            channel.send(Frame(.input, InputMessage(seq: nextSeq(), touchTime: e.touchTime, event: e.event).encoded()))
+        }
+        if !events.isEmpty { ConnectionLog.write("flushed gen=\(generation) events=\(events.count)") }
+    }
+
+    private func raceFailed(gen: Int) {
+        guard gen == generation else { return }
+        race = nil
+        ConnectionLog.write("exhausted gen=\(gen) after=\(sinceOpen)")
+        if case .stopped = state { return }
+        if state != .asleep, state != .locked {
+            state = .lost(String(localized: "Cannot reach the Mac. Trying again."))
+        }
+        scheduleRetry()
     }
 
     /// Runs on the main thread in order, on the connection the callback came from (never a newer one).
@@ -137,6 +433,12 @@ final class MacConnection {
     }
 
     private func teardown(sendGoodbye: Bool) {
+        teardowns += 1
+        liveness?.stop()
+        liveness = nil
+        link = nil
+        liveStage = .alive
+        silenceLost = false
         timers.forEach { $0.invalidate() }
         timers = []
         if sendGoodbye, let ch = channel {
@@ -146,35 +448,68 @@ final class MacConnection {
             channel?.close()
         }
         channel = nil
-        heldKeys = []
-        heldButtons = []
-        for (_, c) in pending { c.resume(throwing: CommandFailure(.failed, "The connection closed.")) }
+        // Held keys and buttons follow the person's fingers, not the link: the next session presses them again.
+        for (_, p) in pending {
+            p.cont.resume(throwing: CommandFailure(.failed, p.changesState ? String(localized: "This may have run on the Mac.") : "The connection closed."))
+        }
         pending = [:]
     }
 
+    /// Milliseconds since the current attempt started, for connection logs.
+    private var sinceOpen: String { String(format: "%.0fms", (uptime - openedAt) * 1000) }
+
     private func closed(_ error: Error?) {
-        let wasConnected = state == .connected
+        let wasConnected = state == .connected || silenceLost
+        ConnectionLog.write("closed gen=\(generation) after=\(sinceOpen) was=\(state) error=\(error.map { "\($0)" } ?? "none")")
+        // A replacement is ready: the session moves to it instead of starting over (PRD CONN-14).
+        if standby != nil, wantConnected {
+            if case .stopped = state {} else { promote(); return }
+        }
         teardown(sendGoodbye: false)
         if case .stopped = state { return }
         if state != .asleep, state != .locked {
-            state = .lost(wasConnected ? "Lost the Mac. Trying again." : "Cannot reach the Mac. Trying again.")
+            state = .lost(wasConnected ? String(localized: "Lost the Mac. Trying again.") : String(localized: "Cannot reach the Mac. Trying again."))
         }
-        scheduleReconnect()
+        // A warm race already running carries the reconnect.
+        if race != nil { return }
+        // A drop of a working session tries again at once; a failed attempt waits its turn (PRD CONN-16).
+        scheduleRetry(immediately: wasConnected || quickReconnect)
+        quickReconnect = false
     }
 
-    private func scheduleReconnect() {
+    /// The blind retry, for when no event says the Mac is back: every 0.5 s for the first 10 s without the Mac, every
+    /// 1 s to the end of the first minute, then every 3 s. A tick while a race runs re-adds the routes that failed. After the Mac said it is going to sleep, automatic retries stop after 10 s and wait for a
+    /// touch, Bonjour or the app coming back, so the phone does not keep waking a sleeping Mac (fresh review 11).
+    private func scheduleRetry(immediately: Bool = false) {
         guard wantConnected, UIApplication.shared.applicationState != .background else { return }
-        let delays: [Double] = [0.2, 0.5, 1, 2, 3]
-        let d = delays[min(attempt, delays.count - 1)]
-        attempt += 1
-        let gen = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+        if case .stopped = state { return }
+        let now = uptime
+        if lostSince == nil { lostSince = now }
+        let delay: Double
+        if immediately {
+            delay = 0
+        } else if state == .asleep, let since = asleepSince {
+            guard now - since < 10 else {
+                ConnectionLog.write("retry gen=\(generation) paused: the Mac is asleep")
+                return
+            }
+            delay = 1
+        } else {
+            let lost = now - (lostSince ?? now)
+            delay = lost < 10 ? 0.5 : lost < 60 ? 1 : 3
+        }
+        ConnectionLog.write("retry gen=\(generation) in=\(delay)s")
+        retryWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let c = self, AppModel.shared.connection === c, c.generation == gen, c.channel == nil, c.wantConnected else { return }
-                if case .stopped = c.state { return }
-                c.open()
+                guard let c = self, AppModel.shared.connection === c else { return }
+                c.retryWork = nil
+                guard c.channel == nil, c.wantConnected else { return }
+                c.startRace(reason: "retry")
             }
         }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     // MARK: Frames
@@ -184,17 +519,26 @@ final class MacConnection {
         case .welcome:
             guard let w = try? WireJSON.decode(Welcome.self, from: frame.payload) else { return }
             welcome = w
+            displays = w.displays
             permissions = w.permissions
             paused = w.paused
             state = w.locked ? .locked : .connected
-            attempt = 0
+            ConnectionLog.write("welcome gen=\(generation) after=\(sinceOpen) state=\(state)")
+            lostSince = nil
+            asleepSince = nil
+            sessionEpoch += 1
+            awaitingWelcome = false
             startTimers()
+            flushHeld()
+            if keepAwakeWanted { perform(.keepAwake(true)) }
+            if w.addresses != nil || w.port != nil { AppModel.shared.noteHostAddresses(w.addresses ?? [], port: w.port, hostID: mac.hostID) }
+            if case let .hostPort(host, _)? = wonRoute, !isTestRoute { AppModel.shared.noteSuccess(address: "\(host)", hostID: mac.hostID) }
             AppModel.shared.macConnected(self, welcome: w)
         case .event:
             guard let e = try? WireJSON.decode(HostEvent.self, from: frame.payload) else { return }
             apply(e)
         case .reply:
-            guard let r = try? WireJSON.decode(Reply.self, from: frame.payload), let c = pending.removeValue(forKey: r.id) else { return }
+            guard let r = try? WireJSON.decode(Reply.self, from: frame.payload), let c = pending.removeValue(forKey: r.id)?.cont else { return }
             switch r.result {
             case .success(let v): c.resume(returning: v)
             case .failure(let f): c.resume(throwing: f)
@@ -203,7 +547,11 @@ final class MacConnection {
             guard let pong = try? Pong(decoding: frame.payload) else { return }
             clock.add(pong, phoneReceived: monotonicNanos())
             rttMs = clock.latestRTT.map { Double($0) / 1e6 }
-            quality = LinkQuality.from(rttP95: clock.rtt(percentile: 0.95))
+            let p95 = clock.rtt(percentile: 0.95)
+            quality = LinkQuality.from(rttP95: p95)
+            if let p95 { liveness?.suspectAfter = 4 * Double(p95) / 1e9 }
+            // The Mac said it would sleep but is still answering 5 s later: it did not sleep.
+            if state == .asleep, let since = asleepSince, uptime - since > 5, liveStage == .alive { macWoke(reason: "never slept") }
         case .goodbye:
             let g = try? WireJSON.decode(Goodbye.self, from: frame.payload)
             switch g?.reason {
@@ -212,8 +560,21 @@ final class MacConnection {
             case .blocked?, .notPaired?: state = .stopped(String(localized: "The Mac does not accept this phone. Pair again at the Mac."))
             case .versionMismatch?: state = .stopped(g?.message ?? "Update Ferry or Ferry Host.")
             case .takenOver?: state = .stopped(g?.message ?? "Another phone took over.")
-            case .locked?: state = .connecting
+            case .locked?:
+                state = .connecting
+                quickReconnect = true
             default: break
+            }
+            ConnectionLog.write("goodbye gen=\(generation) reason=\(g.map { "\($0.reason)" } ?? "?")")
+            // Stopped at the Mac, removed, blocked or taken over: nothing may bring this session back by itself, not
+            // even a race already running (Codex C3/C4 2).
+            if case .stopped = state {
+                wantConnected = false
+                retryWork?.cancel()
+                race?.cancel()
+                race = nil
+                standby?.channel.close()
+                standby = nil
             }
         default:
             break
@@ -231,9 +592,17 @@ final class MacConnection {
         case .nowPlaying(let n): nowPlaying = n
         case .locked(let l): state = l ? .locked : .connected
         case .paused(let p): paused = p
-        case .goingToSleep: state = .asleep
+        case .goingToSleep:
+            state = .asleep
+            asleepSince = uptime
+            race?.cancel()
+            race = nil
+            standby?.channel.close()
+            standby = nil
         case .permissions(let p): permissions = p
-        case .displays, .capabilities, .pairing: break
+        case .displays(let d): displays = d
+        case .addresses(let list): AppModel.shared.noteHostAddresses(list, hostID: mac.hostID)
+        case .capabilities, .pairing: break
         case .localInput:
             lastLocalInput = Date()
             epochResets += 1
@@ -260,23 +629,13 @@ final class MacConnection {
         let hb = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.heartbeat() }
         }
-        let pinger = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.ping() }
-        }
         RunLoop.main.add(hb, forMode: .common)
-        RunLoop.main.add(pinger, forMode: .common)
-        timers = [hb, pinger]
-        ping()
+        timers = [hb]
     }
 
     private func heartbeat() {
         guard state == .connected else { return }
         send(.heartbeat(heldKeys: Array(heldKeys), heldButtons: Array(heldButtons)))
-    }
-
-    private func ping() {
-        pingID &+= 1
-        channel?.send(Frame(.ping, Ping(id: pingID, phoneSent: monotonicNanos()).encoded()))
     }
 
     // MARK: Input (hot path)
@@ -295,7 +654,24 @@ final class MacConnection {
             if down { heldButtons.insert(b) } else { heldButtons.remove(b) }
         default: break
         }
-        guard state == .connected, let channel else { return }
+        // While the link is quiet, or a swap waits for its welcome, nothing goes into the link (PRD CONN-21).
+        if channel != nil, liveStage >= .suspect || awaitingWelcome, state == .connected || silenceLost {
+            if case .heartbeat = event { return }
+            heldBack.append(InputHold.Held(event, touchTime: touchTime, at: uptime))
+            if heldBack.count > InputHold.capacity { heldBack.removeFirst(heldBack.count - InputHold.capacity) }
+            return
+        }
+        if betterPath, standby != nil, heldKeys.isEmpty, heldButtons.isEmpty {
+            // Moves to the better path between inputs; this one waits for the new session like the rest.
+            promote()
+            heldBack.append(InputHold.Held(event, touchTime: touchTime, at: uptime))
+            return
+        }
+        guard state == .connected, let channel else {
+            // A touch while the Mac is away is the strongest sign the person wants it now (PRD CONN-16).
+            if case .heartbeat = event {} else { kick(reason: "touch") }
+            return
+        }
         channel.send(Frame(.input, InputMessage(seq: nextSeq(), touchTime: touchTime, event: event).encoded()))
     }
 
@@ -323,12 +699,13 @@ final class MacConnection {
         commandID &+= 1
         let id = commandID
         let gen = generation
+        if case .keepAwake(let on) = command { keepAwakeWanted = on }
         channel.send(.command, json: CommandEnvelope(id: id, command: command))
         return try await withCheckedThrowingContinuation { cont in
-            pending[id] = cont
+            pending[id] = (cont, command.changesState && !command.isChannelSetup)
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let c = self, c.generation == gen, let p = c.pending.removeValue(forKey: id) else { return }
+                    guard let c = self, c.generation == gen, let p = c.pending.removeValue(forKey: id)?.cont else { return }
                     p.resume(throwing: CommandFailure(.timedOut, "The Mac did not answer."))
                 }
             }
@@ -352,7 +729,7 @@ final class MacConnection {
         switch state {
         case .connected: quality == .good ? .good : quality == .fair ? .fair : .fair
         case .connecting: .fair
-        case .locked, .asleep, .stopped: .idle
+        case .idle, .locked, .asleep, .stopped: .idle
         case .lost: .lost
         }
     }
@@ -363,7 +740,7 @@ final class MacConnection {
             if paused { return "Paused" }
             if controlledBy != nil { return "Other phone" }
             return quality == .good ? nil : quality == .fair ? "Fair link" : "Poor link"
-        case .connecting: return "Connecting"
+        case .connecting, .idle: return "Connecting"
         case .locked: return "Locked"
         case .asleep: return "Asleep"
         case .lost: return "Reconnecting"

@@ -38,11 +38,22 @@ struct PairedMac: Codable, Identifiable, Equatable, Sendable {
     var hostID: String
     var name: String
     var publicKey: Data
+    /// Plain addresses, as pairing and older builds saved them; kept in step with `routes` so a downgrade still works.
     var addresses: [String]
     var port: UInt16
     var permissions: Permissions
     var pairedAt: Date
+    /// Saved routes with their kind and history (PRD CONN-17). Nil in files from older builds.
+    var routes: [SavedRoute]? = nil
     var id: String { hostID }
+
+    /// The saved routes, built from the plain addresses when an older build saved this Mac.
+    var routeBook: [SavedRoute] { routes ?? RouteBook.migrate(addresses: addresses, pairedAt: pairedAt) }
+
+    mutating func setRoutes(_ list: [SavedRoute]) {
+        routes = list
+        addresses = list.map(\.address)
+    }
 
     /// The first eight characters of the host ID, as the Bonjour TXT record carries it.
     var shortID: String { String(hostID.prefix(8)) }

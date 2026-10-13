@@ -39,13 +39,24 @@ final class Discovery {
             }
         }
         b.browseResultsChangedHandler = { results, _ in
+            ConnectionLog.write("bonjour " + (results.isEmpty ? "none" : results.map { r in
+                if case let .service(name, _, _, _) = r.endpoint { return "\(name)@\(ConnectionLog.interfaces(r.interfaces))" }
+                return "\(r.endpoint)"
+            }.sorted().joined(separator: " ")))
             let found: [DiscoveredMac] = results.compactMap { r in
                 guard case let .service(name, _, _, _) = r.endpoint else { return nil }
                 var short = ""
                 if case let .bonjour(txt) = r.metadata, let id = txt["id"] { short = id }
                 return DiscoveredMac(serviceName: name, shortID: short, endpoint: r.endpoint)
             }
-            DispatchQueue.main.async { MainActor.assumeIsolated { AppModel.shared.discovery.macs = found.sorted { $0.serviceName < $1.serviceName } } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let model = AppModel.shared
+                    model.discovery.macs = found.sorted { $0.serviceName < $1.serviceName }
+                    // The Mac appeared or moved: try it now instead of waiting for the next retry (PRD CONN-16).
+                    if let c = model.connection, found.contains(where: { $0.shortID == c.mac.shortID }) { c.kick(reason: "bonjour") }
+                }
+            }
         }
         b.start(queue: DispatchQueue(label: "ferry.discovery"))
         browser = b

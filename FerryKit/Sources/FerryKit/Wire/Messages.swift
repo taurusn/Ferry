@@ -97,6 +97,12 @@ public struct DisplayInfo: Codable, Sendable, Equatable, Identifiable {
         self.id = id; self.name = name; self.x = x; self.y = y
         self.width = width; self.height = height; self.scale = scale; self.isMain = isMain
     }
+
+    /// The display to show: the chosen one while the Mac still has it, else the main display, else the first.
+    public static func resolve(_ chosen: UInt32?, in displays: [DisplayInfo]) -> DisplayInfo? {
+        if let chosen, let d = displays.first(where: { $0.id == chosen }) { return d }
+        return displays.first(where: \.isMain) ?? displays.first
+    }
 }
 
 /// What works on this Mac right now, so the phone can disable what does not.
@@ -136,15 +142,39 @@ public struct Welcome: Codable, Sendable, Equatable {
     public var channelTokens: [String: Data]
     /// Host monotonic clock (ns) when this was sent, for the first clock estimate.
     public var hostTime: UInt64
+    /// The Mac's addresses right now, so the phone's saved routes stay fresh (CONN-17). Absent from older hosts.
+    public var addresses: [HostAddress]?
+    /// The port Ferry Host listens on now; it falls back to another port when 47800 is taken. Absent from older hosts.
+    public var port: UInt16?
 
     public init(hostID: String, hostName: String, hostModel: String, osVersion: String, sessionID: Data,
                 permissions: Permissions, capabilities: Capabilities, locked: Bool, paused: Bool,
-                displays: [DisplayInfo], channelTokens: [String: Data], hostTime: UInt64) {
+                displays: [DisplayInfo], channelTokens: [String: Data], hostTime: UInt64, addresses: [HostAddress]? = nil,
+                port: UInt16? = nil) {
         self.protocolVersion = ferryProtocolVersion
         self.hostID = hostID; self.hostName = hostName; self.hostModel = hostModel; self.osVersion = osVersion
         self.sessionID = sessionID; self.permissions = permissions; self.capabilities = capabilities
         self.locked = locked; self.paused = paused; self.displays = displays
-        self.channelTokens = channelTokens; self.hostTime = hostTime
+        self.channelTokens = channelTokens; self.hostTime = hostTime; self.addresses = addresses; self.port = port
+    }
+}
+
+/// One address the Mac listens on, with what kind of network it is on (CONN-17).
+public struct HostAddress: Codable, Sendable, Equatable, Hashable {
+    public enum Kind: String, Codable, Sendable {
+        /// Wi-Fi or Ethernet, including the iPhone's Personal Hotspot as seen from the Mac.
+        case lan
+        /// The Mac sharing its connection (Internet Sharing), `bridge` interfaces.
+        case bridge
+        /// A tunnel (`utun`): Tailscale, or a work VPN such as Zscaler that a phone usually cannot reach.
+        case tunnel
+    }
+    public var address: String
+    public var kind: Kind
+
+    public init(_ address: String, kind: Kind) {
+        self.address = address
+        self.kind = kind
     }
 }
 
@@ -152,6 +182,8 @@ public struct Welcome: Codable, Sendable, Equatable {
 public struct Goodbye: Codable, Sendable, Equatable {
     public enum Reason: String, Codable, Sendable {
         case versionMismatch, notPaired, blocked, declined, tokenInvalid, takenOver, revoked, locked, paused, hostQuitting, userStopped, protocolError
+        /// A newer connection from the same phone replaced this one; the phone carries on with the newer one (CONN-23).
+        case superseded
     }
     public var reason: Reason
     public var message: String

@@ -42,10 +42,12 @@ enum SystemInfo {
         return b.onPower
     }
 
-    static func displays() -> [DisplayInfo] {
+    /// One entry per picture the Mac shows: a display that mirrors another is left out. Main thread only.
+    @MainActor static func displays() -> [DisplayInfo] {
         NSScreen.screens.compactMap { screen in
             guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
             let id = CGDirectDisplayID(n.uint32Value)
+            guard CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else { return nil }
             let b = CGDisplayBounds(id)
             return DisplayInfo(id: id, name: screen.localizedName, x: b.minX, y: b.minY, width: b.width, height: b.height,
                                scale: screen.backingScaleFactor, isMain: CGDisplayIsMain(id) != 0)

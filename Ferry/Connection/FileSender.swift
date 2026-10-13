@@ -26,25 +26,41 @@ final class FileSender {
     private var confirmed: [UInt32: UInt64] = [:]
     private var waiter: CheckedContinuation<Void, Never>?
     private var finished: [UInt32: CheckedContinuation<BulkMessage, Never>] = [:]
-    private var busy = false
+    /// The one sending run; a new session while it runs asks for another run after it (single flight).
+    private var runTask: Task<Void, Never>?
     private var readyWaiter: CheckedContinuation<Bool, Never>?
     private var isReady = false
+    /// A new session started while a run was still finishing: run again when it ends (Codex C3/C4 6).
+    private var restartWanted = false
 
     func add(name: String, source: Source, size: UInt64) {
         let id = nextID
         nextID += 1
         items.append(Item(id: id, name: name, size: size))
         queue.append((id, name, source))
-        if !busy { Task { await run() } }
+        startRun()
+    }
+
+    private func startRun() {
+        guard runTask == nil else { restartWanted = true; return }
+        runTask = Task { @MainActor in
+            await run()
+            runTask = nil
+            if restartWanted {
+                restartWanted = false
+                if !queue.isEmpty { startRun() }
+            }
+        }
     }
 
     private func run() async {
-        busy = true
-        defer { busy = false }
         guard let c = AppModel.shared.connection, let welcome = c.welcome, let endpoint = c.endpoint else {
             failAll(String(localized: "Not connected to the Mac."))
             return
         }
+        // Set when the run starts; if the session's link goes before the files are out, they wait for the next one.
+        let generation = c.teardowns
+        let moved = { AppModel.shared.connection !== c || c.teardowns != generation }
         do {
             guard case .channelToken(let token) = try await c.run(.openBulk) else { return }
             let link = TCPLink(endpoint: endpoint, serviceClass: .background)
@@ -78,22 +94,23 @@ final class FileSender {
             guard ready else {
                 ch.close()
                 if channel === ch { channel = nil }
-                failAll(String(localized: "The Mac did not accept the files."))
+                if !moved() { failAll(String(localized: "The Mac did not accept the files.")) }
                 return
             }
             while !queue.isEmpty {
+                // Files not started yet wait for the next session instead of failing (PRD CONN-27).
+                guard channel === ch else { return }
                 let (id, name, source) = queue.removeFirst()
-                guard channel === ch else {
-                    update(id) { $0.state = .failed(String(localized: "The connection closed.")) }
-                    continue
-                }
                 await send(id: id, name: name, source: source, over: ch)
             }
             ch.close()
             if channel === ch { channel = nil }
         } catch let f as CommandFailure {
+            // The session moved on while the channel was being set up: the files wait for the new one.
+            guard !moved() else { return }
             failAll(f.message)
         } catch {
+            guard !moved() else { return }
             failAll(String(localized: "Could not send to the Mac."))
         }
     }
@@ -127,10 +144,10 @@ final class FileSender {
             if case .failed = items.first(where: { $0.id == id })?.state { return }
             while offset - (confirmed[id] ?? 0) > 4 * 1_048_576 {
                 // A closed channel never answers, so never wait on one.
-                guard channel === ch else { update(id) { $0.state = .failed(String(localized: "The connection closed.")) }; return }
+                guard channel === ch else { update(id) { $0.state = .failed(String(localized: "The connection closed before it finished. Send it again.")) }; return }
                 await withCheckedContinuation { waiter = $0 }
             }
-            guard channel === ch else { update(id) { $0.state = .failed(String(localized: "The connection closed.")) }; return }
+            guard channel === ch else { update(id) { $0.state = .failed(String(localized: "The connection closed before it finished. Send it again.")) }; return }
             hash.update(data: chunk)
             ch.send(Frame(.bulk, BulkMessage.chunk(id: id, offset: offset, data: chunk).encoded()))
             offset += UInt64(chunk.count)
@@ -138,7 +155,7 @@ final class FileSender {
         }
         ch.send(Frame(.bulk, BulkMessage.done(id: id, sha256: Data(hash.finalize())).encoded()))
         let result = await withCheckedContinuation { c in
-            if channel === ch { finished[id] = c } else { c.resume(returning: .failed(id: id, message: String(localized: "The connection closed."))) }
+            if channel === ch { finished[id] = c } else { c.resume(returning: .failed(id: id, message: String(localized: "It may have reached the Mac. Check Downloads, or send it again."))) }
         }
         switch result {
         case .saved(_, let n): update(id) { $0.state = .saved(n); $0.sent = $0.size }
@@ -175,8 +192,17 @@ final class FileSender {
         readyWaiter = nil
         waiter?.resume()
         waiter = nil
-        for (id, c) in finished { c.resume(returning: .failed(id: id, message: "The connection closed.")) }
+        // Every byte went, but the Mac's answer did not come back: it may have saved the file (Codex round 2).
+        for (id, c) in finished {
+            c.resume(returning: .failed(id: id, message: String(localized: "It may have reached the Mac. Check Downloads, or send it again.")))
+        }
         finished = [:]
+    }
+
+    /// A new session started (PRD CONN-27): files still waiting go out on it.
+    func sessionStarted() {
+        guard !queue.isEmpty else { return }
+        startRun()
     }
 
     private func failAll(_ message: String) {

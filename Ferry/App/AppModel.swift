@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 import FerryKit
 
 enum Mode: String, CaseIterable, Identifiable, Codable {
@@ -104,6 +105,9 @@ final class AppModel {
     }
     var onboarding: Onboarding = .welcome
     private var didSendSample = false
+    /// The phone's own network: a change is a hint to try the Mac again at once (PRD CONN-16).
+    private let pathMonitor = NWPathMonitor()
+    private var pathKick: DispatchWorkItem?
 
     enum Onboarding: Equatable { case welcome, find, scan, address }
 
@@ -114,7 +118,58 @@ final class AppModel {
         } else if let mac = macs.first {
             connection = MacConnection(mac: mac)
         }
+        pathMonitor.pathUpdateHandler = { path in
+            let summary = "\(path.status) \(ConnectionLog.interfaces(path.availableInterfaces))"
+            DispatchQueue.main.async { MainActor.assumeIsolated { AppModel.shared.networkChanged(summary) } }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "ferry.path"))
+        #if DEBUG
+        // Test runs only: one Siri-style command through the one-shot path, its outcome in the connection log.
+        if TestOverrides.oneShotOnly {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                let t0 = ProcessInfo.processInfo.systemUptime
+                do {
+                    _ = try await OneShot.run(.systemStatus)
+                    ConnectionLog.write(String(format: "oneshot result ok after=%.0fms", (ProcessInfo.processInfo.systemUptime - t0) * 1000))
+                } catch {
+                    ConnectionLog.write(String(format: "oneshot result failed after=%.0fms %@", (ProcessInfo.processInfo.systemUptime - t0) * 1000, "\(error)"))
+                }
+            }
+        }
+        #endif
     }
+
+    /// Debounced: one change often arrives as several updates.
+    private func networkChanged(_ summary: String) {
+        ConnectionLog.write("network \(summary)")
+        pathKick?.cancel()
+        let work = DispatchWorkItem { MainActor.assumeIsolated { AppModel.shared.connection?.kick(reason: "network") } }
+        pathKick = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+
+    /// The Mac reported its addresses (welcome or event): merge them into its saved routes (PRD CONN-17).
+    func noteHostAddresses(_ list: [HostAddress], port: UInt16? = nil, hostID: String) {
+        guard let i = macs.firstIndex(where: { $0.hostID == hostID }) else { return }
+        let merged = RouteBook.merge(macs[i].routeBook, host: list, now: Date())
+        let newPort = port ?? macs[i].port
+        guard merged != macs[i].routes || newPort != macs[i].port else { return }
+        macs[i].setRoutes(merged)
+        macs[i].port = newPort
+        store.save(macs)
+    }
+
+    /// A session reached the Mac at this address: try it first next time (PRD CONN-17).
+    func noteSuccess(address: String, hostID: String) {
+        guard let i = macs.firstIndex(where: { $0.hostID == hostID }) else { return }
+        let updated = RouteBook.recordSuccess(macs[i].routeBook, address: address, now: Date())
+        guard updated != macs[i].routes else { return }
+        macs[i].setRoutes(updated)
+        store.save(macs)
+    }
+
+    func mac(_ hostID: String) -> PairedMac? { macs.first { $0.hostID == hostID } }
 
     var hasMac: Bool { connection != nil }
 
@@ -170,6 +225,7 @@ final class AppModel {
 
     func macConnected(_ c: MacConnection, welcome: Welcome) {
         if !settings.pasteApps.isEmpty { c.perform(.setPasteApps(settings.pasteApps)) }
+        files.sessionStarted()
         #if DEBUG
         // Test runs only: send a small generated file once, to check the bulk channel end to end.
         if ProcessInfo.processInfo.arguments.contains("-FerryTestSendSample"), !didSendSample {
@@ -189,6 +245,7 @@ final class AppModel {
     // MARK: App lifecycle (PRD CONN-3, CONN-4)
 
     func scenePhase(_ phase: ScenePhase) {
+        ConnectionLog.write("phase \(phase)")
         switch phase {
         case .active:
             discovery.start()
@@ -196,7 +253,7 @@ final class AppModel {
         case .background:
             screen?.stop()
             connection?.releaseAll()
-            connection?.disconnect()
+            connection?.disconnect(reason: "background")
             keyboardOpen = false
         case .inactive:
             connection?.releaseAll()

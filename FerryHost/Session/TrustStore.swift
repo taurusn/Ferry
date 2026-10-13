@@ -90,6 +90,8 @@ final class History: Sendable {
         var start: Date
         var end: Date?
         var used: Permissions
+        /// Siri or the Action button: its own row, never folded with a session's (Codex verification).
+        var oneShot: Bool?
     }
 
     private let state: Mutex<[Entry]>
@@ -105,10 +107,21 @@ final class History: Sendable {
 
     var entries: [Entry] { state.withLock { $0 }.sorted { $0.start > $1.start } }
 
-    func begin(phoneID: String, phoneName: String) -> UUID {
-        let e = Entry(id: UUID(), phoneID: phoneID, phoneName: phoneName, start: Date(), end: nil, used: [])
-        mutate { $0.append(e) }
-        return e.id
+    /// A new row, or the phone's last row again when it ended under a minute ago, so a reconnect is not a new
+    /// connection in the history (CONN-23).
+    func begin(phoneID: String, phoneName: String, oneShot: Bool = false) -> UUID {
+        var id = UUID()
+        mutate { list in
+            let now = Date()
+            if !oneShot, let i = list.lastIndex(where: { $0.phoneID == phoneID && $0.oneShot != true }), let end = list[i].end,
+               now.timeIntervalSince(end) < 60 {
+                list[i].end = nil
+                id = list[i].id
+            } else {
+                list.append(Entry(id: id, phoneID: phoneID, phoneName: phoneName, start: now, end: nil, used: [], oneShot: oneShot ? true : nil))
+            }
+        }
+        return id
     }
 
     func used(_ p: Permissions, in id: UUID) {

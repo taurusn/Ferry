@@ -106,6 +106,22 @@
         }
       }
     },
+    "%@ was disconnected. Showing %@." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فُصلت الشاشة %1$@، فنعرض الآن %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ was disconnected. Showing %2$@."
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "localizations" : {
         "ar" : {
@@ -268,6 +284,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إضافة بالعنوان بدلًا من ذلك"
+          }
+        }
+      }
+    },
+    "Cannot reach the Mac. Trying again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الوصول إلى الـ Mac. نحاول مجددًا."
+          }
+        }
+      }
+    },
+    "It may have reached the Mac. Check Downloads, or send it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ربما وصل إلى الـ Mac. تحقق من التنزيلات، أو أرسله مجددًا."
+          }
+        }
+      }
+    },
+    "Lost the Mac. Trying again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقطع الاتصال بالـ Mac. نحاول مجددًا."
+          }
+        }
+      }
+    },
+    "Reconnecting." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إعادة الاتصال."
+          }
+        }
+      }
+    },
+    "The connection closed before it finished. Send it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقطع الاتصال قبل أن يكتمل. أرسله مجددًا."
+          }
+        }
+      }
+    },
+    "This may have run on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ربما نُفّذ هذا على الـ Mac."
           }
         }
       }
@@ -658,6 +734,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إطفاء الشاشة"
+          }
+        }
+      }
+    },
+    "Display: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الشاشة: %@"
           }
         }
       }
@@ -2314,6 +2400,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إظهار لوحة الخصائص"
+          }
+        }
+      }
+    },
+    "Shows another of the Mac's displays." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعرض شاشة أخرى من شاشات الـ Mac."
           }
         }
       }

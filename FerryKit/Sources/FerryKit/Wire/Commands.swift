@@ -307,6 +307,8 @@ public enum HostEvent: Codable, Sendable, Equatable {
     case inputTimings([InputTiming])
     /// The screen stream could not start or stopped, in words the phone can show.
     case screenError(String)
+    /// The Mac's addresses changed (CONN-17); older phones cannot decode this and ignore it.
+    case addresses([HostAddress])
 }
 
 /// When one input reached the Mac: the phone computes latency as injected minus offset minus touchTime.

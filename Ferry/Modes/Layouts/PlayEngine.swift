@@ -535,7 +535,7 @@ final class PlayEngine {
             rt.pendingMove = .zero
         }
         if let a = rt.pendingAbsolute {
-            if let display = connection?.welcome?.displays.first(where: \.isMain) ?? connection?.welcome?.displays.first {
+            if let display = DisplayInfo.resolve(nil, in: connection?.displays ?? []) {
                 connection?.send(.moveTo(display: display.id, x: Float(min(max(a.x, 0), 1)), y: Float(min(max(a.y, 0), 1))))
             }
             rt.pendingAbsolute = nil

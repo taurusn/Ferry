@@ -56,6 +56,7 @@ ferry/
 ## Test runs on this Mac
 
 - Launching Ferry Host's binary directly from the shell makes macOS attribute permission checks to the terminal, which already holds Accessibility and Screen Recording. Normal use (`open`, login item) needs Ferry Host's own grants once.
+- One Ferry Host runs at a time. A second copy (another build, or the binary started from the shell while the app runs) finds the lock on `~/Library/Application Support/Ferry Host/host.lock` held, writes `another Ferry Host is running, so this one quits` to the log and exits. `make host` and `make host-app` quit the running copy first. If some other program holds port 47800, Ferry Host listens on a fallback port instead and keeps it across launches (`defaults read com.hatim.ferry.host fallbackPort`); phones still find it by Bonjour. A lock that cannot be taken at all (say the folder is not writable) stops startup, with the reason in the menu and a `start failed` log line.
 - Input tests move the real pointer and keyboard. Run them only when the Mac is idle (`secondsSinceLastEventType` over 60 s) and keep them short.
 
 ## When something does not work
