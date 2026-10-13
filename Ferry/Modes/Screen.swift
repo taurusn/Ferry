@@ -40,7 +40,7 @@ struct ScreenView: View {
                 if !touchMode {
                     ZStack {
                         TrackpadRepresentable(onFirstUse: {}).environment(\.layoutDirection, .leftToRight)
-                        if session.zoom > 1.01 {
+                        if session.zoom > 1.01, session.state == .streaming {
                             Text("Glide to move the pointer. The zoomed picture follows it.")
                                 .font(Tok.sans(12.5)).foregroundStyle(palette.text.opacity(0.7)).allowsHitTesting(false)
                         }
@@ -135,15 +135,21 @@ struct ScreenView: View {
             default:
                 EmptyView()
             }
-            HStack(spacing: 0) {
-                if displays.count > 1 { displayMenu }
-                zoomButton("minus.magnifyingglass", "Zoom out") { session.setZoom(session.zoom / 1.5) }
-                if session.zoom > 1.01 {
-                    Text(String(format: "%.1f×", session.zoom)).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head).padding(.horizontal, 6)
+            // Zoom only with a picture to zoom; without one the buttons covered the message under them.
+            let streaming = session.state == .streaming
+            if streaming || displays.count > 1 {
+                HStack(spacing: 0) {
+                    if displays.count > 1 { displayMenu }
+                    if streaming {
+                        zoomButton("minus.magnifyingglass", "Zoom out") { session.setZoom(session.zoom / 1.5) }
+                        if session.zoom > 1.01 {
+                            Text(String(format: "%.1f×", session.zoom)).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head).padding(.horizontal, 6)
+                        }
+                        zoomButton("plus.magnifyingglass", "Zoom in") { session.setZoom(session.zoom * 1.5) }
+                    }
                 }
-                zoomButton("plus.magnifyingglass", "Zoom in") { session.setZoom(session.zoom * 1.5) }
+                .glass().padding(8)
             }
-            .glass().padding(8)
         }
         .aspectRatio(landscape ? nil : session.frameSize.width / max(session.frameSize.height, 1), contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: Tok.corner))
@@ -232,7 +238,8 @@ final class VideoTouchView: UIView {
     }
 
     @objc private func pinched(_ g: UIPinchGestureRecognizer) {
-        guard let s = session else { return }
+        // Nothing to zoom without a picture.
+        guard let s = session, s.state == .streaming else { return }
         if g.state == .began { pinchBase = s.zoom }
         if g.state == .changed || g.state == .ended { s.setZoom(pinchBase * Double(g.scale)) }
     }

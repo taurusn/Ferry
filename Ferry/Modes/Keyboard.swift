@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import FerryKit
 
-/// The keyboard (PRD 6.4): the iOS keyboard typing into the Mac through the typing shadow, with Mac keys and
-/// shortcuts riding above it.
+/// The keyboard (PRD 6.4): the iOS keyboard typing into the Mac through the typing shadow. The Mac keys and
+/// shortcuts above it (`KeyAccessory`) are part of the main layout, not an input accessory view.
 struct KeyboardBridge: UIViewRepresentable {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
@@ -72,7 +72,6 @@ final class FerryTextView: UITextView, UITextViewDelegate {
     var seenResets = -1
     var limitToWord = false { didSet { shadow.limitToCurrentWord = limitToWord } }
     private var inDelete = false
-    private var accessory: UIHostingController<AnyView>?
 
     func configure(settings: InputSettings, palette: Palette) {
         delegate = self
@@ -86,13 +85,8 @@ final class FerryTextView: UITextView, UITextViewDelegate {
         backgroundColor = .clear
         textColor = .clear
         tintColor = .clear
-        let host = UIHostingController(rootView: AnyView(KeyAccessory().environment(AppModel.shared).environment(\.palette, palette)))
-        host.view.backgroundColor = .clear
-        host.sizingOptions = .intrinsicContentSize
-        host.view.frame = CGRect(x: 0, y: 0, width: 400, height: 116)
-        host.view.autoresizingMask = [.flexibleWidth]
-        accessory = host
-        inputAccessoryView = host.view
+        // No input accessory view: a SwiftUI host inside the keyboard made the keyboard's space come out about one
+        // accessory too tall on the iPhone (not in the simulator), lifting the click buttons far above the keys.
     }
 
     private var connection: MacConnection? { AppModel.shared.connection }
@@ -128,7 +122,8 @@ final class FerryTextView: UITextView, UITextViewDelegate {
     }
 }
 
-/// Mac keys in pages, and the shortcut strip, above the iOS keyboard (PRD KEY-3, KEY-5).
+/// Mac keys in pages, and the shortcut strip, above the iOS keyboard (PRD KEY-3, KEY-5). Sits at the bottom of the
+/// main layout while the keyboard is open, so it rests on the keyboard's top edge.
 struct KeyAccessory: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
@@ -222,6 +217,8 @@ struct KeyAccessory: View {
         }
         .padding(.vertical, 6)
         .frame(height: 116)
+        // In the app's own window a scroll would otherwise dismiss the keyboard (scrollable content does, since iOS 16).
+        .scrollDismissesKeyboard(.never)
         // Mac keys stay in keyboard order in every language.
         .environment(\.layoutDirection, .leftToRight)
     }

@@ -13,20 +13,27 @@ struct MainShell: View {
         // One container for both orientations: turning the phone keeps the mode's view, so a running screen
         // stream, its display and its zoom carry on instead of stopping and starting again.
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-        layout {
-            if !landscape {
-                TopBand()
-                if let c = model.connection, case .lost(let why) = c.state { FailNotice(text: "\(why) \(String(localized: "Keys and clicks were released."))").padding(.horizontal, 12) }
-                if let n = model.notice { NoticeLine(text: n) }
+        VStack(spacing: 0) {
+            layout {
+                if !landscape {
+                    TopBand()
+                    if let c = model.connection, case .lost(let why) = c.state { FailNotice(text: "\(why) \(String(localized: "Keys and clicks were released."))").padding(.horizontal, 12) }
+                    if let n = model.notice { NoticeLine(text: n) }
+                }
+                content
+                // While the keyboard is open the key row's Done closes it, so the mode bar steps aside.
+                if !model.keyboardOpen {
+                    ModeBar(vertical: landscape)
+                }
             }
-            content
-            if landscape {
-                ModeBar(vertical: true)
-            } else if !model.keyboardOpen {
-                ModeBar(vertical: false)
-            }
+            .padding(.horizontal, landscape ? 8 : 12).padding(.vertical, landscape ? 6 : 4)
+            // Takes exactly the space above the key row: content taller than that (sideways, above the keyboard) is
+            // clipped here instead of pushing the key row down behind the keyboard.
+            .frame(minHeight: 0, maxHeight: .infinity)
+            .clipped()
+            // The Mac keys rest on the keyboard: the keyboard's safe area ends this stack at its top edge.
+            if model.keyboardOpen { KeyAccessory() }
         }
-        .padding(.horizontal, landscape ? 8 : 12).padding(.vertical, landscape ? 6 : 4)
         .sheet(isPresented: $model.showMore) { MoreSheet().environment(\.palette, palette).presentationDetents([.large]) }
         .sheet(isPresented: $model.showMacs) { MacSwitcher().environment(\.palette, palette).presentationDetents([.medium, .large]) }
         .overlay(alignment: .bottom) {
