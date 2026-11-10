@@ -14,6 +14,7 @@ struct MenuView: View {
                     .frame(width: 34, height: 15)
                 Text("Ferry Host").font(Tok.serif(21)).foregroundStyle(Tok.ink)
             }
+            .onAppear { host.refreshCode() }
             HStack(spacing: 8) {
                 StatusDot(state: host.activeSession != nil ? .good : (host.paused || host.locked) ? .idle : .idle)
                 Text(host.statusLine).font(Tok.sans(13.5, medium: true)).foregroundStyle(Tok.ink)
@@ -46,6 +47,9 @@ struct MenuView: View {
                 }
                 .frame(height: 30)
             }
+            Divider().overlay(Tok.rule).padding(.vertical, 6)
+            Eyebrow(text: "Claude Code").padding(.vertical, 4)
+            MenuRow(icon: "chevron.right", title: host.codeLine) { host.refreshCode(); host.windows.showSettings() }
             Divider().overlay(Tok.rule).padding(.vertical, 6)
             Eyebrow(text: "Permissions").padding(.vertical, 4)
             PermissionRow(title: "Accessibility", ok: host.permissions.accessibility && host.permissions.postEvents)
@@ -197,6 +201,7 @@ struct AllowView: View {
         [(.apps, "Apps"), (.files, "Files")],
         [(.lockAndDisplay, "Lock and display off"), (.shortcuts, "Shortcuts")],
         [(.sleep, "Sleep and keep awake"), (.restart, "Restart and shut down")],
+        [(.codeAnswer, "Claude Code: see and answer"), (.codeSteer, "Claude Code: steer")],
     ]
 
     var body: some View {
@@ -216,7 +221,11 @@ struct AllowView: View {
                         ForEach(0..<rows.count, id: \.self) { i in
                             GridRow {
                                 ForEach(rows[i], id: \.1) { p, label in
-                                    Toggle(isOn: Binding(get: { granted.contains(p) }, set: { on in if on { granted.insert(p) } else { granted.remove(p) } })) {
+                                    Toggle(isOn: Binding(get: { granted.contains(p) }, set: { on in
+                                        if on { granted.insert(p) } else { granted.remove(p) }
+                                        if on, p == .codeSteer { granted.insert(.codeAnswer) }
+                                        granted = granted.normalizedForCode
+                                    })) {
                                         Text(label).font(Tok.sans(13.5)).foregroundStyle(Tok.ink2)
                                     }
                                     .toggleStyle(.switch).tint(Tok.ink).controlSize(.small)
@@ -228,7 +237,7 @@ struct AllowView: View {
                     }
                     .padding(.top, 16)
                     .overlay(alignment: .top) { Rectangle().fill(Tok.rule).frame(height: 1).padding(.top, 16) }
-                    Text("Pointer and keyboard let this phone do anything a person at this keyboard can.")
+                    Text("Pointer and keyboard let this phone do anything a person at this keyboard can. With permissions skipped, steering Claude Code can too.")
                         .font(Tok.sans(13)).foregroundStyle(Tok.ink2).padding(.top, 12)
                     HStack(spacing: 10) {
                         Spacer()
@@ -241,7 +250,7 @@ struct AllowView: View {
                 .padding(40)
             }
         }
-        .frame(width: 640, height: 500)
+        .frame(width: 640, height: 540)
     }
 }
 
@@ -262,8 +271,13 @@ struct PillView: View {
                         HStack(spacing: 10) {
                             StatusDot(state: .good)
                             Text("\(s.phoneName) is controlling this Mac").font(Tok.sans(13, medium: true)).foregroundStyle(Tok.ink)
-                            Text((host.activity?.screen == true ? "Pointer, screen" : "Pointer") + " · ⌃⌥⌘P pauses")
-                                .font(Tok.sans(12)).foregroundStyle(Tok.sage)
+                            if let note = host.codeNote, Date().timeIntervalSince(note.at) < 3 {
+                                Text(note.text).font(Tok.sans(12)).foregroundStyle(Tok.ink2).lineLimit(1)
+                                    .task(id: note.at) { try? await Task.sleep(for: .seconds(3)); host.codeNote = nil }
+                            } else {
+                                Text((host.activity?.screen == true ? "Pointer, screen" : "Pointer") + " · ⌃⌥⌘P pauses")
+                                    .font(Tok.sans(12)).foregroundStyle(Tok.sage)
+                            }
                         }
                         .contentShape(Rectangle())
                         .onTapGesture(perform: fold)
@@ -314,7 +328,10 @@ struct SettingsView: View {
         (.input, "Pointer and keyboard"), (.media, "Media, sound and brightness"), (.apps, "Apps"),
         (.lockAndDisplay, "Lock and display off"), (.sleep, "Sleep and keep awake"), (.screen, "Screen"),
         (.clipboard, "Clipboard"), (.files, "Files"), (.shortcuts, "Shortcuts"), (.restart, "Restart and shut down"),
+        (.codeAnswer, "Claude Code: see and answer"), (.codeSteer, "Claude Code: steer"),
+        (.codeTerminal, "Claude Code: terminal"), (.codeWhileLocked, "Claude Code: also while the Mac is locked"),
     ]
+    @State private var previewFile: URL?
 
     var body: some View {
         ZStack {
@@ -355,6 +372,7 @@ struct SettingsView: View {
                         .padding(.vertical, 12)
                         .overlay(alignment: .bottom) { Rectangle().fill(Tok.rule).frame(height: 1) }
                     }
+                    CodeSettingsSection(previewFile: $previewFile)
                     Eyebrow(text: "History").padding(.top, 22)
                     ForEach((host.core?.history.entries ?? []).prefix(30)) { e in
                         HStack {
@@ -365,11 +383,175 @@ struct SettingsView: View {
                         }
                         .frame(height: 28)
                     }
+                    CodeHistorySection()
                 }
                 .padding(40)
             }
         }
         .frame(width: 680, height: 560)
+        .onAppear { host.refreshCode() }
+        .sheet(item: Binding(get: { previewFile.map(PreviewTarget.init) }, set: { previewFile = $0?.url })) { target in
+            CodeConnectPreview(file: target.url) { previewFile = nil }.environment(host)
+        }
+    }
+}
+
+private struct PreviewTarget: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+// MARK: Claude Code history in Settings (PRD-code CODE-HOST-4)
+
+/// What phones did with Claude Code, newest first: who, what, where, when, and why a refused one was refused.
+struct CodeHistorySection: View {
+    @Environment(HostController.self) private var host
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: "Claude Code history").padding(.top, 22)
+            // Read again every 2 s while Settings is open, so an answer from a phone shows without reopening it.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let rows = host.core?.codeHistory.entries ?? []
+                VStack(alignment: .leading, spacing: 0) {
+                    if rows.isEmpty {
+                        Text("Nothing yet. Every answer, reply, start, resume, stop, interrupt and terminal a phone opens shows here, kept for 30 days.")
+                            .font(Tok.sans(12.5)).foregroundStyle(Tok.sage).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                    }
+                    ForEach(rows.prefix(60)) { e in CodeHistoryRow(entry: e) }
+                }
+            }
+        }
+    }
+}
+
+struct CodeHistoryRow: View {
+    let entry: CodeHistory.Entry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(entry.phoneName) \(entry.decision)").font(Tok.sans(13.5)).foregroundStyle(Tok.ink2).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text(Self.when(entry.at)).font(Tok.sans(12.5)).foregroundStyle(Tok.sage)
+            }
+            Text(details).font(.system(size: 11, design: .monospaced)).foregroundStyle(Tok.sage).lineLimit(1).truncationMode(.middle)
+            if !entry.ok, let note = entry.note {
+                Text("Refused: \(note)").font(Tok.sans(12)).foregroundStyle(Tok.rust).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 7)
+        .overlay(alignment: .bottom) { Rectangle().fill(Tok.rule).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var details: String {
+        var parts = [entry.account]
+        if let t = entry.title, !t.isEmpty { parts.append(t) } else if let s = entry.sessionID { parts.append(String(s.prefix(8))) }
+        if let tool = entry.tool { parts.append(tool) }
+        if let d = entry.digest { parts.append("#" + d) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func when(_ d: Date) -> String {
+        Calendar.current.isDateInToday(d) ? d.formatted(date: .omitted, time: .standard) : d.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+// MARK: Claude Code in Settings (PRD-code CODE-HOST-2, CODE-SET-2)
+
+struct CodeSettingsSection: View {
+    @Environment(HostController.self) private var host
+    @Binding var previewFile: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: "Claude Code").padding(.top, 22)
+            if let m = host.codeMac {
+                Text(m.claudePath.map { "\($0) · \(m.version ?? "version unknown")" } ?? "Claude Code was not found in your login shell.")
+                    .font(Tok.sans(12.5)).foregroundStyle(m.versionSupported ? Tok.sage : Tok.rust).padding(.top, 6)
+                if m.claudePath != nil, !m.versionSupported {
+                    Text("Ferry needs Claude Code \(ClaudeEnvironment.minimumVersion.map(String.init).joined(separator: ".")) or newer.")
+                        .font(Tok.sans(12.5)).foregroundStyle(Tok.ink2)
+                }
+                ForEach(m.files, id: \.file.path) { f in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.accounts.count > 1 ? "\(Self.list(f.accounts)) share this settings file" : "\(f.accounts.first ?? "") settings")
+                                    .font(Tok.sans(14)).foregroundStyle(Tok.ink2)
+                                Text(ClaudeEnvironment.tilde(f.file)).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Tok.sage)
+                            }
+                            Spacer()
+                            Text(f.managedOnly ? "Blocked by policy" : f.connected ? (m.helperRuns ? "Connected" : "Helper missing") : f.partial ? "Partly connected" : "Not connected")
+                                .font(Tok.sans(12.5, medium: true)).foregroundStyle(Tok.ink)
+                            if f.connected {
+                                Button("Remove") { host.removeCode(f.file) }.buttonStyle(LoomButtonStyle(kind: .line, small: true))
+                            }
+                            if !f.connected || !m.helperRuns {
+                                Button("Connect…") { previewFile = f.file }.buttonStyle(LoomButtonStyle(kind: .ink, small: true))
+                                    .disabled(m.claudePath == nil || !m.versionSupported || f.managedOnly)
+                            }
+                        }
+                        if f.accounts.count > 1 {
+                            Text("Connecting one connects all \(f.accounts.count).").font(Tok.sans(12)).foregroundStyle(Tok.sage)
+                        }
+                        if let e = f.error { Text(e).font(Tok.sans(12)).foregroundStyle(Tok.rust) }
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Tok.rule).frame(height: 1) }
+                }
+                ForEach(m.accounts, id: \.id) { a in
+                    HStack {
+                        Text(a.name).font(Tok.sans(13.5, medium: true)).foregroundStyle(Tok.ink2)
+                        Text(a.id).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Tok.sage)
+                        if let plan = a.plan { Text(plan).font(Tok.sans(12)).foregroundStyle(Tok.sage) }
+                        Spacer()
+                        Text(m.lastEvent[a.id].map { "Last event " + $0.formatted(.relative(presentation: .named)) } ?? (a.canStart ? "No events yet" : "Read and answer only"))
+                            .font(Tok.sans(12)).foregroundStyle(Tok.sage)
+                    }
+                    .frame(height: 28)
+                }
+                Text("Answering from a phone also needs \"Claude Code\" turned on for that phone above.")
+                    .font(Tok.sans(12)).foregroundStyle(Tok.sage).padding(.top, 6)
+            } else {
+                Text("Reading Claude Code…").font(Tok.sans(12.5)).foregroundStyle(Tok.sage).padding(.top, 6)
+            }
+        }
+    }
+
+    static func list(_ names: [String]) -> String {
+        names.count <= 1 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+}
+
+/// The exact lines Connect adds, approved before anything is written (CODE-SET-2).
+struct CodeConnectPreview: View {
+    @Environment(HostController.self) private var host
+    let file: URL
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Connect Claude Code").font(Tok.serif(26)).foregroundStyle(Tok.ink)
+            Text("Ferry adds these entries to \(ClaudeEnvironment.tilde(file)), after a backup. Your own hooks stay. Only the permission hook waits for an answer; the rest run in the background and never slow a session. If Ferry Host is not running, the helper says nothing and sessions carry on as before.")
+                .font(Tok.sans(13)).foregroundStyle(Tok.ink2).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(HookInstaller.preview()).font(.system(size: 11, design: .monospaced)).foregroundStyle(Tok.ink2)
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .background(RoundedRectangle(cornerRadius: Tok.corner).fill(Tok.paper2))
+            .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(Tok.rule))
+            HStack {
+                Spacer()
+                Button("Cancel", action: close).buttonStyle(LoomButtonStyle(kind: .line, small: true))
+                Button("Connect") { host.connectCode(file); close() }.buttonStyle(LoomButtonStyle(kind: .ink, small: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+        .frame(width: 600, height: 520)
+        .background(Tok.paper)
     }
 }
 

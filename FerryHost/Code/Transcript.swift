@@ -1,0 +1,199 @@
+import Foundation
+import CryptoKit
+
+/// Reads Claude Code transcripts (`<account>/projects/<folder>/<session>.jsonl`), read-only (principle 2).
+enum Transcript {
+    /// Finds a session's transcript under an account. Folder names are the working folder with `/` and `.` turned
+    /// into `-`; a search by file name is used so a naming change in Claude Code cannot hide a session.
+    static func find(sessionID: String, in account: ClaudeAccount) -> URL? {
+        let fm = FileManager.default
+        let name = "\(sessionID).jsonl"
+        guard let dirs = try? fm.contentsOfDirectory(at: account.projects, includingPropertiesForKeys: nil) else { return nil }
+        for d in dirs {
+            let f = d.appendingPathComponent(name)
+            if fm.fileExists(atPath: f.path) { return f }
+        }
+        return nil
+    }
+
+    /// What the list row needs, from the end of the transcript.
+    struct Summary: Sendable, Equatable {
+        var title: String?
+        var lastPrompt: String?
+        var branch: String?
+        var permissionMode: String?
+        /// The last mode that was not plan, for "Then continue in" (CODE-ASK-5).
+        var modeBeforePlan: String?
+        var model: String?
+        var latestStep: String?
+        /// The newest assistant message ended its turn (no tool call pending).
+        var turnEnded: Bool
+        var modified: Date?
+        var size: UInt64
+    }
+
+    static func summary(_ url: URL, tail: Int = 512 * 1024) -> Summary {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attrs?[.size] as? UInt64) ?? 0
+        var s = Summary(turnEnded: false, modified: attrs?[.modificationDate] as? Date, size: size)
+        guard let h = try? FileHandle(forReadingFrom: url) else { return s }
+        defer { try? h.close() }
+        let start = size > UInt64(tail) ? size - UInt64(tail) : 0
+        try? h.seek(toOffset: start)
+        guard let data = try? h.readToEnd() else { return s }
+        var lines = data.split(separator: 0x0A)
+        if start > 0, !lines.isEmpty { lines.removeFirst() }
+        for line in lines {
+            guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            switch obj["type"] as? String {
+            case "ai-title": s.title = obj["aiTitle"] as? String ?? s.title
+            case "custom-title": s.title = obj["customTitle"] as? String ?? s.title
+            case "last-prompt": s.lastPrompt = obj["lastPrompt"] as? String ?? s.lastPrompt
+            case "permission-mode":
+                if let m = obj["permissionMode"] as? String {
+                    s.permissionMode = m
+                    if m != "plan" { s.modeBeforePlan = m }
+                }
+            case "user":
+                // "HEAD" is a detached checkout or no repository at all: no branch to show.
+                if let b = obj["gitBranch"] as? String, !b.isEmpty { s.branch = b == "HEAD" ? nil : b }
+                if let m = obj["permissionMode"] as? String {
+                    s.permissionMode = m
+                    if m != "plan" { s.modeBeforePlan = m }
+                }
+                // A real prompt (not a tool result) starts a new turn.
+                if let msg = obj["message"] as? [String: Any], msg["content"] is String { s.turnEnded = false }
+            case "assistant":
+                guard let msg = obj["message"] as? [String: Any] else { continue }
+                if let m = msg["model"] as? String, !m.hasPrefix("<") { s.model = m }
+                if let content = msg["content"] as? [[String: Any]] {
+                    for block in content where block["type"] as? String == "tool_use" {
+                        s.latestStep = step(tool: block["name"] as? String ?? "", input: block["input"] as? [String: Any] ?? [:])
+                    }
+                }
+                s.turnEnded = (msg["stop_reason"] as? String) == "end_turn"
+            default: break
+            }
+        }
+        return s
+    }
+
+    /// A tool call in plain words: "Editing PRD.md", "Running make test".
+    static func step(tool: String, input: [String: Any]) -> String {
+        let file = (input["file_path"] as? String).map { ($0 as NSString).lastPathComponent }
+        switch tool {
+        case "Bash":
+            let d = (input["description"] as? String) ?? ""
+            let c = (input["command"] as? String) ?? ""
+            return d.isEmpty ? "Running \(c.prefix(60))" : d
+        case "Edit", "MultiEdit": return "Editing \(file ?? "a file")"
+        case "Write": return "Writing \(file ?? "a file")"
+        case "Read": return "Reading \(file ?? "a file")"
+        case "Grep", "Glob": return "Searching"
+        case "WebFetch": return "Reading a web page"
+        case "WebSearch": return "Searching the web"
+        case "Agent", "Task": return "Running a subagent"
+        case "AskUserQuestion": return "Asking you a question"
+        case "ExitPlanMode": return "Presenting a plan"
+        default:
+            if tool.hasPrefix("mcp__") {
+                let parts = tool.split(separator: "_", omittingEmptySubsequences: true)
+                return "Using \(parts.dropFirst().first ?? "a tool")"
+            }
+            return "Using \(tool)"
+        }
+    }
+
+    /// SHA-256 of a tool input in a canonical form (sorted keys), hex, so the hook's copy and the transcript's copy
+    /// of the same call give the same digest (section 9).
+    static func digest(_ input: Any) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])) ?? Data()
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Follows one transcript from an offset, for a held ask: finds the held call's `tool_use` (by tool name and input
+/// digest) and then its `tool_result`, which says who answered and how (CODE-ASK-2, review r1 F7).
+final class TranscriptWatch: @unchecked Sendable {
+    enum Result: Sendable, Equatable {
+        /// `decision` is accept or reject; `source` is hook, user_temporary, user, config...
+        case answered(accepted: Bool, source: String, countdown: Bool, interrupted: Bool)
+    }
+
+    let url: URL
+    let tool: String
+    let digest: String
+    private var offset: UInt64
+    private var partial = Data()
+    private(set) var toolUseID: String?
+
+    /// Starts 256 KB before the end, because the assistant's tool call is written before the permission request.
+    init(url: URL, tool: String, digest: String) {
+        self.url = url
+        self.tool = tool
+        self.digest = digest
+        let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? UInt64) ?? 0
+        offset = size > 256 * 1024 ? size - 256 * 1024 : 0
+        if offset > 0 { partial = Data(); skipFirstLine = true }
+    }
+    private var skipFirstLine = false
+    /// Claude Code writes a tool result twice: first bare, then again with its `permissionDecision` (seen in the
+    /// C1 races, 2026-11-10). A bare one counts only if no decided copy follows within 1.5 s.
+    private var provisional: (result: Result, at: Date)?
+
+    /// Reads what is new; returns the outcome once the held call's result is written.
+    func poll() -> Result? {
+        if let h = try? FileHandle(forReadingFrom: url) {
+            defer { try? h.close() }
+            try? h.seek(toOffset: offset)
+            if let data = try? h.readToEnd(), !data.isEmpty {
+                offset += UInt64(data.count)
+                partial.append(data)
+                while let nl = partial.firstIndex(of: 0x0A) {
+                    let line = partial[partial.startIndex..<nl]
+                    partial = Data(partial[partial.index(after: nl)...])
+                    if skipFirstLine { skipFirstLine = false; continue }
+                    guard let (r, decided) = consider(line) else { continue }
+                    if decided { provisional = nil; return r }
+                    if provisional == nil { provisional = (r, Date()) }
+                }
+            }
+        }
+        if let p = provisional, Date().timeIntervalSince(p.at) > 1.5 {
+            provisional = nil
+            return p.result
+        }
+        return nil
+    }
+
+    /// The outcome in this line, and whether it carries Claude Code's own `permissionDecision`.
+    private func consider(_ line: Data) -> (Result, Bool)? {
+        guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              let msg = obj["message"] as? [String: Any], let content = msg["content"] as? [[String: Any]] else { return nil }
+        switch obj["type"] as? String {
+        case "assistant":
+            for b in content where b["type"] as? String == "tool_use" && b["name"] as? String == tool {
+                if Transcript.digest(b["input"] ?? [:]) == digest, let id = b["id"] as? String { toolUseID = id }
+            }
+        case "user":
+            guard let id = toolUseID else { return nil }
+            for b in content where b["type"] as? String == "tool_result" && b["tool_use_id"] as? String == id {
+                let decision = obj["permissionDecision"] as? [String: Any]
+                let accepted = (decision?["decision"] as? String).map { $0 == "accept" } ?? !(b["is_error"] as? Bool ?? false)
+                let text = Self.text(b["content"])
+                let countdown = text.contains("built-in Claude Code safety check")
+                let interrupted = (obj["toolUseResult"] as? [String: Any])?["interrupted"] as? Bool ?? false
+                return (.answered(accepted: accepted && !countdown, source: decision?["source"] as? String ?? "unknown",
+                                  countdown: countdown, interrupted: interrupted), decision != nil)
+            }
+        default: break
+        }
+        return nil
+    }
+
+    private static func text(_ v: Any?) -> String {
+        if let s = v as? String { return s }
+        if let a = v as? [[String: Any]] { return a.compactMap { $0["text"] as? String }.joined(separator: " ") }
+        return ""
+    }
+}

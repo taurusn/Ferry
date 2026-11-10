@@ -15,7 +15,8 @@ struct MoreSheet: View {
     @State private var running: String?
     @State private var output: String?
     @State private var showAllShortcuts = false
-    @State private var showSettings = false
+    @State private var showSettings = MoreSheet.fixtureOpens("settings") || MoreSheet.fixtureOpens("code")
+    @State private var showBar = MoreSheet.fixtureOpens("bar")
     @State private var photos: [PhotosPickerItem] = []
     @State private var importing = false
 
@@ -112,6 +113,13 @@ struct MoreSheet: View {
                             .font(Tok.sans(12.5)).foregroundStyle(palette.text).padding(.top, 8)
 
                         VStack(spacing: 0) {
+                            // Modes the bar has no room for live here (PRD-code figure 05); by default Layouts, once
+                            // Code took its place (section 14, call 2). Settings, Bottom bar pins one back.
+                            ForEach(model.moreModes) { m in
+                                Button { model.mode = m; dismiss() } label: {
+                                    RowLabel(icon: m.icon, title: LocalizedStringKey(m.label), subtitle: m == .layouts ? "Linked layouts still open with their app" : nil, chevron: false)
+                                }.buttonStyle(.plain)
+                            }
                             Button { showSettings = true } label: { RowLabel(icon: "gearshape", title: "Settings", chevron: false) }.buttonStyle(.plain)
                         }
                         .padding(.top, 20)
@@ -121,6 +129,7 @@ struct MoreSheet: View {
             }
             .navigationDestination(isPresented: $showAllShortcuts) { AllShortcuts(shortcuts: shortcuts, pinned: $pinned, run: run) }
             .navigationDestination(isPresented: $showSettings) { SettingsView() }
+            .navigationDestination(isPresented: $showBar) { BarSettingsView() }
             .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: photos) { _, items in
@@ -152,6 +161,15 @@ struct MoreSheet: View {
             if case .systemStatus(let s)? = try? await c?.run(.systemStatus) { status = s }
             if case .shortcuts(let list)? = try? await c?.run(.listShortcuts) { shortcuts = list }
         }
+    }
+
+    /// Test runs only: the fixture opens Settings or the bottom bar page at launch.
+    static func fixtureOpens(_ page: String) -> Bool {
+        #if DEBUG
+        return CodeFixture.env["FERRY_CODE_SETTINGS"] == page
+        #else
+        return false
+        #endif
     }
 
     private var statusLine: String {
@@ -263,6 +281,7 @@ struct SettingsView: View {
         @Bindable var model = model
         ZStack {
             WeaveBackground().ignoresSafeArea()
+            ScrollViewReader { proxy in
             Form {
                 Section("Pointer") {
                     LabeledSlider(title: "Pointer speed", value: $model.settings.pointerSpeed, range: 0.4...2.5)
@@ -274,6 +293,7 @@ struct SettingsView: View {
                     Toggle("Three-finger shortcuts", isOn: $model.settings.gestureShortcuts)
                     Toggle("Haptics", isOn: $model.settings.haptics)
                 }
+                .listRowBackground(palette.raised)
                 Section("Keyboard") {
                     Picker("Open the keyboard on Mac text fields", selection: $model.settings.followFocus) {
                         Text("Automatically").tag(InputSettings.FollowFocus.automatic)
@@ -282,33 +302,157 @@ struct SettingsView: View {
                     }
                     Toggle("Autocorrect and capitals", isOn: $model.settings.autocorrect)
                 }
+                .listRowBackground(palette.raised)
                 Section("This phone") {
                     TextField("Name the Mac sees", text: Binding(
                         get: { UserDefaults.standard.string(forKey: "deviceName") ?? "" },
                         set: { UserDefaults.standard.set($0, forKey: "deviceName") }), prompt: Text(DeviceInfo.name))
                     .textInputAutocapitalization(.words)
                 }
+                .listRowBackground(palette.raised)
+                CodeGrantSection().id("claude-code")
+                Section("Bottom bar") {
+                    NavigationLink {
+                        BarSettingsView()
+                    } label: {
+                        LabeledContent("Modes on the bar", value: model.barModes.map(\.label).joined(separator: ", "))
+                    }
+                }
+                .listRowBackground(palette.raised)
                 Section("Look") {
                     Picker("Appearance", selection: $model.settings.appearance) {
                         ForEach(Appearance.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                 }
+                .listRowBackground(palette.raised)
                 Section("Diagnostics") {
                     LabeledContent("Round trip", value: model.connection?.rttMs.map { String(format: "%.1f ms", $0) } ?? "–")
                     LabeledContent("Input latency", value: model.connection?.inputLatencyMs.map { String(format: "p50 %.1f ms · p95 %.1f ms", $0.p50, $0.p95) } ?? "Measuring")
                     LabeledContent("Link", value: model.connection?.quality.rawValue.capitalized ?? "–")
                     LabeledContent("This build expires", value: BuildExpiry.text)
                 }
+                .listRowBackground(palette.raised)
             }
             .font(Tok.sans(15))
             .scrollContentBackground(.hidden)
+            .onAppear {
+                // Test runs only: the fixture opens Settings at its Claude Code section.
+                if MoreSheet.fixtureOpens("code") { proxy.scrollTo("claude-code", anchor: .top) }
+            }
+            }
         }
         .navigationTitle("Settings")
     }
 }
 
+/// What this phone may do with Claude Code, read only: the Mac decides, so the phone only says where to change it
+/// (PRD-code CODE-SET-5, 6).
+struct CodeGrantSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+
+    private var grant: Permissions? { model.connection?.welcome != nil || model.hasMac && model.connection == nil ? model.codeGrant : nil }
+
+    var body: some View {
+        Section {
+            if let grant, model.codeAvailable {
+                row("See and answer", on: grant.contains(.codeAnswer))
+                row("Steer", on: grant.contains(.codeSteer))
+                row("Terminal", on: grant.contains(.codeTerminal))
+                row("Also while the Mac is locked", on: grant.contains(.codeWhileLocked))
+            } else if grant != nil {
+                Text("Ferry Host on this Mac has no Claude Code yet. Update Ferry Host on the Mac.")
+            } else {
+                Text("Connect to the Mac to see what this phone may do.")
+            }
+        } header: {
+            Text("Claude Code")
+        } footer: {
+            Text("The Mac decides. Change these on the Mac: Ferry Host, Settings, Phones, \(DeviceInfo.name).")
+        }
+        .listRowBackground(palette.raised)
+    }
+
+    private func row(_ title: LocalizedStringKey, on: Bool) -> some View {
+        // Their own keys: "Off" elsewhere is a button's verb in Arabic (إيقاف); here it is a state (مطفأ).
+        LabeledContent(title) {
+            Text(on ? String(localized: "code.grant.on", defaultValue: "On") : String(localized: "code.grant.off", defaultValue: "Off"))
+        }
+    }
+}
+
+/// The bottom bar (PRD-code figure 05): five modes beside Keys, in the owner's order; the rest wait in More, and
+/// pinning one asks which mode moves to More.
+struct BarSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+    @State private var pinning: Mode?
+
+    var body: some View {
+        ZStack {
+            WeaveBackground().ignoresSafeArea()
+            List {
+                Section {
+                    ForEach(model.barModes) { m in
+                        Label { Text(m.label) } icon: { Icon(name: m.icon, size: 20).foregroundStyle(palette.head) }
+                    }
+                    .onMove { from, to in model.moveBar(from: from, to: to) }
+                } header: {
+                    HStack { Text("On the bar"); Spacer(); Text(verbatim: model.barModes.count.formatted()) }
+                } footer: {
+                    Text("Five modes fit beside Keys. Hold and drag to reorder.")
+                }
+                .listRowBackground(palette.raised)
+                Section {
+                    if model.moreModes.isEmpty {
+                        Text("Every mode is on the bar.").foregroundStyle(palette.quiet)
+                    }
+                    ForEach(model.moreModes) { m in
+                        HStack(spacing: 12) {
+                            Icon(name: m.icon, size: 20).foregroundStyle(palette.head)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(m.label)
+                                if m == .layouts {
+                                    Text("Linked layouts still open with their app").font(Tok.sans(12.5)).foregroundStyle(palette.quiet)
+                                }
+                            }
+                            Spacer()
+                            Button { pinning = m } label: {
+                                Label("Pin to bar", systemImage: "pin").font(Tok.sans(13, medium: true)).foregroundStyle(palette.head)
+                                    .padding(.horizontal, 10).frame(height: 32)
+                                    .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.head, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } header: {
+                    HStack { Text("In More"); Spacer(); Text(verbatim: model.moreModes.count.formatted()) }
+                } footer: {
+                    Text("Pinning a mode asks which mode moves to More.")
+                }
+                .listRowBackground(palette.raised)
+            }
+            .environment(\.editMode, .constant(.active))
+            // Drawn afresh when the bar changes: a row swapped in by a pin otherwise came without its grip.
+            .id(model.barModes.map(\.rawValue).joined(separator: ","))
+            .scrollContentBackground(.hidden)
+            .font(Tok.sans(15))
+        }
+        .navigationTitle("Bottom bar")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(Text("Which mode moves to More?"), isPresented: Binding(get: { pinning != nil }, set: { if !$0 { pinning = nil } }),
+                            titleVisibility: .visible) {
+            ForEach(model.barModes) { out in
+                Button(out.label) { if let p = pinning { model.pin(p, replacing: out) }; pinning = nil }
+            }
+        } message: {
+            if let p = pinning { Text("\(p.label) takes its place on the bar.") }
+        }
+    }
+}
+
 struct LabeledSlider: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>
     var body: some View {

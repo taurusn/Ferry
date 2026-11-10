@@ -1,0 +1,244 @@
+T3 Code | The open-source control plane for coding agents
+Code
+English
+English
+Español
+简体中文
+Português (Brasil)
+Français
+Deutsch
+日本語
+한국어
+РусскийDownload
+54k+ GitHub stars
+The open-source
+control plane
+for coding agents.
+Orchestrate Claude Code, Codex, Antigravity, OpenCode, Cursor, and Grok from one surface. Bring your own subscription. Fork the whole thing.
+Download for macOS
+Steal our code (legally)
+Also on your phone:iOS
+·Android
+Tolerated by over 
+500,000 devs
+Some of them even tweeted about it.
+@QuinnyPig
+...I don’t have a horse in this race, so believe me when I say T3 code is freaking transformational.
+@MichaelArnaldi
+Since I've started using T3 Code I no longer care which harness is used
+@tannerlinsley
+I would just use T3 Code at that point and contribute back.
+@Rasmic
+I can't believe my favourite gui is built by a YouTuber and a Swedish guy named Julius
+@appfactory
+It is the most sane version of an agent orchestrator that I've used
+@ex0t1clol
+T3 Code is proof electron apps don't have to suck
+@ryanrhughes
+I think I've finally found the one AI harness to steal me away from the terminal
+@amritwt
+...I am in awe about how it connects to a remote VM seamlessly with no Tailscale
+@szdziedzic
+...it’s great especially if you have many subs and many machines to manage.
+@pcstyle53
+...got the terminal in t3 code so good that you can use advanced TUIs inside it is insane to me
+@QuinnyPig
+...I don’t have a horse in this race, so believe me when I say T3 code is freaking transformational.
+@MichaelArnaldi
+Since I've started using T3 Code I no longer care which harness is used
+@tannerlinsley
+I would just use T3 Code at that point and contribute back.
+@Rasmic
+I can't believe my favourite gui is built by a YouTuber and a Swedish guy named Julius
+@appfactory
+It is the most sane version of an agent orchestrator that I've used
+@ex0t1clol
+T3 Code is proof electron apps don't have to suck
+@ryanrhughes
+I think I've finally found the one AI harness to steal me away from the terminal
+@amritwt
+...I am in awe about how it connects to a remote VM seamlessly with no Tailscale
+@szdziedzic
+...it’s great especially if you have many subs and many machines to manage.
+@pcstyle53
+...got the terminal in t3 code so good that you can use advanced TUIs inside it is insane to me
+@dhh
+Omarchy is going to ship with an installer for T3 Code because it's a cool project...
+@DavidKPiano
+It's like Claude Code if they didn't vibe-code the entire thing
+@RhysSullivan
+It takes what I liked so much about codex’s remote setup and improves upon it
+@AtharvaIngle7
+T3 Code is miles ahead of anything else i've tried
+@linuz90
+...gym app misses some exercises. So I launch a T3 Code thread and ship updates as I train.
+@mweinbach
+T3 Code with connect in just a web browser is so killer I love it so much
+@PavolRusnak
+...with t3 everything just works as expected and on my first try!
+@_winter_wonders
+Heartbreaking: AI-hater has to admit T3 Code is really good.
+@JoshuaRileyDev
+I was 2,000 miles away on holiday and able to do iOS development from just my phone
+@serhiyhvala
+If you tried it once and bounced, give it a second chance.
+@dhh
+Omarchy is going to ship with an installer for T3 Code because it's a cool project...
+@DavidKPiano
+It's like Claude Code if they didn't vibe-code the entire thing
+@RhysSullivan
+It takes what I liked so much about codex’s remote setup and improves upon it
+@AtharvaIngle7
+T3 Code is miles ahead of anything else i've tried
+@linuz90
+...gym app misses some exercises. So I launch a T3 Code thread and ship updates as I train.
+@mweinbach
+T3 Code with connect in just a web browser is so killer I love it so much
+@PavolRusnak
+...with t3 everything just works as expected and on my first try!
+@_winter_wonders
+Heartbreaking: AI-hater has to admit T3 Code is really good.
+@JoshuaRileyDev
+I was 2,000 miles away on holiday and able to do iOS development from just my phone
+@serhiyhvala
+If you tried it once and bounced, give it a second chance.
+@QuinnyPig
+...I don’t have a horse in this race, so believe me when I say T3 code is freaking transformational.
+@DavidKPiano
+It's like Claude Code if they didn't vibe-code the entire thing
+@Rasmic
+I can't believe my favourite gui is built by a YouTuber and a Swedish guy named Julius
+@linuz90
+...gym app misses some exercises. So I launch a T3 Code thread and ship updates as I train.
+@ryanrhughes
+I think I've finally found the one AI harness to steal me away from the terminal
+@_winter_wonders
+Heartbreaking: AI-hater has to admit T3 Code is really good.
+@pcstyle53
+...got the terminal in t3 code so good that you can use advanced TUIs inside it is insane to me
+@QuinnyPig
+...I don’t have a horse in this race, so believe me when I say T3 code is freaking transformational.
+@DavidKPiano
+It's like Claude Code if they didn't vibe-code the entire thing
+@Rasmic
+I can't believe my favourite gui is built by a YouTuber and a Swedish guy named Julius
+@linuz90
+...gym app misses some exercises. So I launch a T3 Code thread and ship updates as I train.
+@ryanrhughes
+I think I've finally found the one AI harness to steal me away from the terminal
+@_winter_wonders
+Heartbreaking: AI-hater has to admit T3 Code is really good.
+@pcstyle53
+...got the terminal in t3 code so good that you can use advanced TUIs inside it is insane to me
+@dhh
+Omarchy is going to ship with an installer for T3 Code because it's a cool project...
+@tannerlinsley
+I would just use T3 Code at that point and contribute back.
+@AtharvaIngle7
+T3 Code is miles ahead of anything else i've tried
+@ex0t1clol
+T3 Code is proof electron apps don't have to suck
+@PavolRusnak
+...with t3 everything just works as expected and on my first try!
+@szdziedzic
+...it’s great especially if you have many subs and many machines to manage.
+@serhiyhvala
+If you tried it once and bounced, give it a second chance.
+@dhh
+Omarchy is going to ship with an installer for T3 Code because it's a cool project...
+@tannerlinsley
+I would just use T3 Code at that point and contribute back.
+@AtharvaIngle7
+T3 Code is miles ahead of anything else i've tried
+@ex0t1clol
+T3 Code is proof electron apps don't have to suck
+@PavolRusnak
+...with t3 everything just works as expected and on my first try!
+@szdziedzic
+...it’s great especially if you have many subs and many machines to manage.
+@serhiyhvala
+If you tried it once and bounced, give it a second chance.
+@MichaelArnaldi
+Since I've started using T3 Code I no longer care which harness is used
+@RhysSullivan
+It takes what I liked so much about codex’s remote setup and improves upon it
+@appfactory
+It is the most sane version of an agent orchestrator that I've used
+@mweinbach
+T3 Code with connect in just a web browser is so killer I love it so much
+@amritwt
+...I am in awe about how it connects to a remote VM seamlessly with no Tailscale
+@JoshuaRileyDev
+I was 2,000 miles away on holiday and able to do iOS development from just my phone
+@MichaelArnaldi
+Since I've started using T3 Code I no longer care which harness is used
+@RhysSullivan
+It takes what I liked so much about codex’s remote setup and improves upon it
+@appfactory
+It is the most sane version of an agent orchestrator that I've used
+@mweinbach
+T3 Code with connect in just a web browser is so killer I love it so much
+@amritwt
+...I am in awe about how it connects to a remote VM seamlessly with no Tailscale
+@JoshuaRileyDev
+I was 2,000 miles away on holiday and able to do iOS development from just my phone
+Bring your own sub
+T3 Code doesn't resell tokens. Plug in Claude Code, Codex, Antigravity, OpenCode, Cursor, or Grok with the credentials you already have. We orchestrate them, you keep your plan.
+Claude Code
+claude auth login
+Codex CLI
+codex login
+OpenCode
+opencode auth
+Cursor
+@cursor/sdk
+Grok CLI
+grok login
+Antigravity
+Google sign-in
+ No keys resold. No quota caps.
+ Switch models mid-thread.
+ More harnesses shipping weekly.
+Add marketing hero animation
+Ready
+ feat/marketing-hero → main
++142 −38
+3 commits
+apps/marketing/src/pages/index.astro 
++14 −2
+apps/marketing/src/layouts/Layout.astro 
++8 −0
+apps/marketing/public/hero.css 
++120 −36
+View diff
+Open pull request
+Commit & push
+⌘⏎
+One button to commit, push, and make a PR.
+Every agent thread writes to its own branch. When it's good, one button opens the PR on GitHub with a generated title, body and changelog. No terminal dance required.
+ Auto-generated PR titles & bodies
+ Inline diff review before you push
+ Draft PRs, stack PRs, amend PRs
+ Works with your existing GitHub auth
+If you don't like something, fork it.
+~/code
+$ gh repo fork pingdotgg/t3code --clone
+✓ Cloned t3code into ./t3code
+$ cd t3code && vp install
+✓ 1 284 packages installed in 4.2s
+$ vp run dev
+▲ T3 Code dev server → 
+http://localhost:4001
+$
+Change the UI. Restyle every surface to match your taste.
+Add an agent. Wire in your own tools, models, and flows.
+Ship your own build. Self-host it or distribute it as your own.
+MIT licensed
+·
+54k+ stars
+Fork on GitHubBrowse source
+Your agents deserve better than a terminal.
+T3 Code is free, open source and fast. Install it, plug in the harness you already pay for, and let your agents get to work.
+Download for macOSOther platforms
+© 2026 T3 Tools Inc · MIT licensed
+GitHubDiscordDownloadiOS appAndroid appTermsPrivacySecurity

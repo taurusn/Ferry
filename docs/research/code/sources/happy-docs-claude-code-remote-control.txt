@@ -1,0 +1,163 @@
+Claude Code Remote Control vs Happy — An Open Source Alternative
+Happy
+EngineeringDocs
+24k
+Comparisons
+/
+Happy vs Remote Control
+Start here
+Welcome
+Quick Start
+Chief of Staff
+How It Works
+Vision
+Team
+Features
+Models & Subscriptions
+Permissions & Sandbox
+Secrets
+Projects & Workspaces
+Agents That Never Die
+Mobile Access
+Multiplayer & Teams
+Skills & MCP
+Guides
+The Original Happy CLI
+Switch to Happy Agent
+Configuration
+Remote Server
+Blog
+Team Sign-In with WorkOS
+No Open Ports: Tailcat
+Voice with ElevenLabs
+Updates Mid-Turn
+Stem Cells
+Comparisons
+Desktop App for Claude Code & Codex
+Claude Code on Your Phone
+Happy vs Remote Control
+Happy vs T3 Code
+Happy vs Pi Durable
+Changelog
+Changelog
+Recipes (for agents)
+Operational recipes
+Start with one project
+Set up or repair Mobile Access
+Accounts, models, effort, and service tier
+Harnesses: Claude Code, Codex CLI, Antigravity, OpenCode, and ACP agents
+Set up WSL projects from Windows
+Export a bot to Telegram
+Export a bot to any chat service
+Restrict a bot with bot settings
+Build a live, shared HTML artifact
+Connect two Happy Agents over one WebSocket
+Drive Happy Agent over its REST API
+Deploy a standalone remote agent
+Create and deploy a Happy team
+Add a dedicated runner
+Harden a node with separate Linux users
+Set up enterprise JWT sign-in
+Upgrade Happy Agent
+Start here
+Welcome
+Quick Start
+Chief of Staff
+How It Works
+Vision
+Team
+Features
+Models & Subscriptions
+Permissions & Sandbox
+Secrets
+Projects & Workspaces
+Agents That Never Die
+Mobile Access
+Multiplayer & Teams
+Skills & MCP
+Guides
+The Original Happy CLI
+Switch to Happy Agent
+Configuration
+Remote Server
+Blog
+Team Sign-In with WorkOS
+No Open Ports: Tailcat
+Voice with ElevenLabs
+Updates Mid-Turn
+Stem Cells
+Comparisons
+Desktop App for Claude Code & Codex
+Claude Code on Your Phone
+Happy vs Remote Control
+Happy vs T3 Code
+Happy vs Pi Durable
+Changelog
+Changelog
+Recipes (for agents)
+Operational recipes
+Start with one project
+Set up or repair Mobile Access
+Accounts, models, effort, and service tier
+Harnesses: Claude Code, Codex CLI, Antigravity, OpenCode, and ACP agents
+Set up WSL projects from Windows
+Export a bot to Telegram
+Export a bot to any chat service
+Restrict a bot with bot settings
+Build a live, shared HTML artifact
+Connect two Happy Agents over one WebSocket
+Drive Happy Agent over its REST API
+Deploy a standalone remote agent
+Create and deploy a Happy team
+Add a dedicated runner
+Harden a node with separate Linux users
+Set up enterprise JWT sign-in
+Upgrade Happy Agent
+Happy vs Claude Code Remote Control
+#
+Claude Code Remote Control is a remote for one Claude Code session: Anthropic's built-in way to continue it from the Claude app or a browser. Happy is an open-source harness for orchestrating coding agents: Claude, Codex, Grok, Gemini, and more in one desktop app, reusing your subscriptions, with an end-to-end encrypted phone app that reaches every session. To continue one Claude session with nothing extra to install, Remote Control is simpler.
+Side by side
+#
+Facts about Remote Control come from Anthropic's Remote Control docs, checked on October 9, 2026. It changes often; check there for the current state.
+HappyClaude Code Remote Control
+Made byHappy Engineering, open source (MIT)Anthropic, part of Claude Code
+AgentsClaude, Codex, Grok, Gemini, and ACP agents in Happy DesktopClaude Code
+Where the agent runsYour computerYour computer
+Phone and webHappy for iOS and AndroidThe Claude app for iOS and Android, and claude.ai/code in any browser
+PlansYour existing Claude Code, Codex, or Grok sign-in. Happy Desktop also runs Claude and GPT through Amazon BedrockClaude Pro, Max, Team, or Enterprise. Not with API keys, Amazon Bedrock, Google Cloud, Microsoft Foundry, or a custom ANTHROPIC_BASE_URL
+What the server in between seesCiphertext. Your devices hold the keysThe transcript, stored on Anthropic's servers while connected, over TLS
+Start a new session from the phoneYes, in a directory you pickYes, with claude remote-control (server mode) running
+When the computer-side process stopsSessions belong to Happy Agent, a background runtime, so quitting the app does not stop them, and they resume from disk after a restartThe session goes offline until you bring it back. Server sessions can be resumed for about four hours
+Organization controlsNo admin setting for mobile accessOwners turn it on for Team and Enterprise. Trusted Devices (beta) adds device enrollment and biometric checks
+PriceFreeIncluded with the Claude plan
+Where Remote Control is better
+#
+Nothing to install. If you use Claude Code and the Claude app, run claude remote-control, or /remote-control in a session, and scan the QR code.
+First-party. It works from the Claude Code CLI, the Claude Desktop app, and the VS Code extension, and Anthropic supports it.
+A browser on any computer. Any session opens at claude.ai/code.
+Admin controls. Team and Enterprise owners decide whether it is on. Trusted Devices ties access to an enrolled device and a recent sign-in.
+Deep Claude Code integration. Connected devices see subagent progress, compaction, and a diff pane, and can run commands like /compact and /model.
+Where Happy is different
+#
+More than Claude. Happy Desktop runs Claude, Codex, Grok, Gemini, and more side by side, and a conversation can change models as it goes. Every session reaches the same phone app.
+End-to-end encryption. Content is encrypted on one device and decrypted on another. Happy's relay stores and forwards opaque blobs; it sees that sessions exist, not what is in them. See Security & Encryption.
+Bedrock. Happy Desktop runs Claude and GPT models through Amazon Bedrock, where Remote Control is not available.
+Sessions that outlive the window. In Happy Desktop a session lives in the runtime, not the app, and survives a restart.
+Open source. The phone app, Happy Desktop, and Happy Agent are MIT licensed. Read the code, fork it, ship your own build.
+Which one
+#
+You wantUse
+Claude Code from your phone, with the least setupRemote Control
+Claude Code and Codex from the same phone appHappy
+Session content that the server in between cannot readHappy
+Claude, Codex, Grok, Gemini, and more in one desktop app, plus the phoneHappy Desktop
+Company-managed access with device checksRemote Control
+To start with Happy, see the Claude Code mobile app or the Quick Start.
+PreviousClaude Code on Your Phone
+NextHappy vs T3 Code
+We build interfaces around agents: how you control them, how they run, and how teams share context with them.
+@Ex3NDR and @bra1n_dump
+DocsDesktop appPhone appPrivacyTermsOriginal Happy CLIHappy
+Engineering
+Orchestrate Claude, Codex, Grok, Gemini and more in one app
+© 2026 Happy Engineering

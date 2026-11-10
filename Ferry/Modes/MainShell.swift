@@ -20,9 +20,18 @@ struct MainShell: View {
                     if let c = model.connection, case .lost(let why) = c.state { FailNotice(text: "\(why) \(String(localized: "Keys and clicks were released."))").padding(.horizontal, 12) }
                     if let n = model.notice { NoticeLine(text: n) }
                 }
-                content
-                // While the keyboard is open the key row's Done closes it, so the mode bar steps aside.
-                if !model.keyboardOpen {
+                // A session that starts needing you shows once, over the top of any mode, which keeps working under
+                // it (CODE-NOTE-1, figure 16).
+                content.overlay(alignment: .top) {
+                    if let ask = model.code.banner, model.codeGrant.contains(.codeAnswer) {
+                        CodeBanner(ask: ask)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(Tok.brandCurve, value: model.code.banner?.id)
+                // While the keyboard is open the key row's Done closes it, so the mode bar steps aside; so does the
+                // Code composer while it has the phone's keyboard, so the reply field sits on the keyboard.
+                if !model.keyboardOpen, !model.code.composing {
                     ModeBar(vertical: landscape)
                 }
             }
@@ -52,6 +61,8 @@ struct MainShell: View {
             }
         }
         .onChange(of: model.connection?.focus) { _, field in KeyboardBridge.focusChanged(field) }
+        // A Mac without Ferry Code: never leave the phone on a mode the bar no longer has.
+        .onChange(of: model.codeAvailable) { _, available in if !available, model.mode == .code { model.mode = .pad } }
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
         .onAppear {
@@ -70,6 +81,7 @@ struct MainShell: View {
         case .media: MediaView()
         case .apps: AppsView()
         case .layouts: LayoutsView()
+        case .code: CodeView()
         }
     }
 }
@@ -97,11 +109,97 @@ struct TopBand: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Mac: \(model.connection?.mac.name ?? ""), \(model.connection?.statusWord ?? "connected")")
             Spacer()
+            CodeChip()
             Button { model.showMore = true } label: {
                 Icon(name: "ellipsis", size: 18).foregroundStyle(palette.head).frame(width: 40, height: 40).glass()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("More")
+        }
+    }
+}
+
+/// The count of sessions that need you, on every mode while any does (CODE-LIST-5); a tap opens the oldest waiting
+/// card. The count lives only here and in the list's Needs you header.
+struct CodeChip: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let n = model.code.needsYouCount
+        if n > 0, model.codeAvailable, model.codeGrant.contains(.codeAnswer), let oldest = model.code.asks.first {
+            Button {
+                model.code.dismissBanner()
+                withAnimation(Tok.feedback) { model.mode = .code }
+                model.code.openFromAsk(oldest)
+            } label: {
+                HStack(spacing: 6) {
+                    Icon(name: Mode.code.icon, size: 16)
+                    Text(verbatim: n.formatted()).font(Tok.sans(14, medium: true)).monospacedDigit()
+                }
+                .foregroundStyle(palette.onAccent)
+                .padding(.leading, 10).padding(.trailing, 12).frame(height: 40)
+                .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.accent))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(n == 1 ? Text("1 session needs you") : Text("\(n) sessions need you"))
+            .accessibilityHint(Text("Opens the oldest waiting item"))
+        }
+    }
+}
+
+/// "Intake form review needs you": under the top band for a few seconds, then only the chip stays (figure 16).
+struct CodeBanner: View {
+    let ask: CodeAsk
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            CodeMark(state: .needsYou)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(ask.sessionTitle) needs you").font(Tok.sans(13.5, medium: true)).foregroundStyle(palette.head).lineLimit(1)
+                Text(verbatim: detail).font(.system(size: 11.5, design: ask.input?.kind == .command ? .monospaced : .default))
+                    .foregroundStyle(palette.text).lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 6)
+            Button(action: review) { Text("Review") }
+                .buttonStyle(CodeSmallButtonStyle())
+        }
+        .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 9)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Tok.corner))
+        .background(palette.glass, in: RoundedRectangle(cornerRadius: Tok.corner))
+        .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
+        .overlay(alignment: .leading) { Rectangle().fill(palette.head).frame(width: 3) }
+        .clipShape(RoundedRectangle(cornerRadius: Tok.corner))
+        .shadow(color: Tok.ink2.opacity(palette.isNight ? 0.5 : 0.25), radius: 12, y: 8)
+        .padding(.top, 4)
+        // A tap anywhere on it reviews, as a notification does; a swipe up puts it away.
+        .contentShape(Rectangle())
+        .onTapGesture(perform: review)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height < 0 { model.code.dismissBanner() } })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { review() }
+        .onAppear {
+            AccessibilityNotification.Announcement(String(localized: "\(ask.sessionTitle) needs you")).post()
+        }
+    }
+
+    private func review() {
+        model.code.dismissBanner()
+        withAnimation(Tok.feedback) { model.mode = .code }
+        model.code.openFromAsk(ask)
+    }
+
+    /// The command for an approval, the question for a question, the plan's title for a plan.
+    private var detail: String {
+        switch ask.kind {
+        case .permission:
+            if let i = ask.input, i.kind == .command { return CodeWords.ltr(CodeWords.revealHidden(i.text.split(separator: "\n").first.map(String.init) ?? i.text)) }
+            return ask.summary ?? ask.what
+        case .question: return ask.questions.first?.question ?? ask.what
+        case .plan: return ask.summary ?? ask.what
         }
     }
 }
@@ -126,7 +224,7 @@ struct NoticeLine: View {
     }
 }
 
-/// Five modes and the Keys key (PRD section 7). A rail on the trailing edge in landscape.
+/// Five modes and the Keys key (PRD section 7; PRD-code section 14, call 2). A rail on the trailing edge in landscape.
 struct ModeBar: View {
     var vertical: Bool
     @Environment(AppModel.self) private var model
@@ -135,7 +233,7 @@ struct ModeBar: View {
     var body: some View {
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         layout {
-            ForEach(Mode.allCases) { m in
+            ForEach(model.barModes) { m in
                 item(icon: m.icon, label: m.label, on: model.mode == m) {
                     withAnimation(Tok.feedback) { model.mode = m }
                 }

@@ -78,9 +78,9 @@ enum Appearance: String, CaseIterable, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .paper: "Paper"
-        case .night: "Night"
-        case .system: "Follow the phone"
+        case .paper: String(localized: "Paper")
+        case .night: String(localized: "Night")
+        case .system: String(localized: "Follow the phone")
         }
     }
 

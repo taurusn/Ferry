@@ -1,0 +1,190 @@
+import Foundation
+
+/// Ferry Host composes part of what Code shows: its refusals, an ask's eyebrow and danger, the step and tool lines,
+/// state and place words. The Mac speaks English (parent PRD, M6: "messages composed on the Mac stay English"), so the
+/// phone carries its own translation of every Code sentence the Mac sends, through the same String Catalog as its own
+/// words (lane c4). A sentence it does not know shows as it came. Commands, paths and file names inside a sentence
+/// keep their own left-to-right order.
+@MainActor
+enum MacWords {
+    /// The phone's words for a sentence from Ferry Host.
+    static func local(_ s: String) -> String {
+        if s.isEmpty { return s }
+        if let hit = cache[s] { return hit }
+        var out = s
+        if let f = exact[s] {
+            out = f()
+        } else {
+            for p in patterns {
+                let range = NSRange(s.startIndex..., in: s)
+                guard let m = p.re.firstMatch(in: s, range: range) else { continue }
+                let caps = (1..<m.numberOfRanges).map { i in Range(m.range(at: i), in: s).map { String(s[$0]) } ?? "" }
+                out = p.make(caps)
+                break
+            }
+        }
+        if cache.count > 400 { cache = [:] }
+        cache[s] = out
+        return out
+    }
+
+    /// Account names: Personal and Default are words; HUMAIN and any other name stay as they are.
+    static func account(_ name: String) -> String {
+        switch name {
+        case "Personal": String(localized: "Personal")
+        case "Default": String(localized: "Default")
+        default: name
+        }
+    }
+
+    private static var cache: [String: String] = [:]
+    private static func ltr(_ s: String) -> String { CodeWords.ltr(s) }
+
+    private static let exact: [String: () -> String] = [
+        // Refusals and failures (CommandFailure messages).
+        "Already handled.": { String(localized: "Already handled.") },
+        "Another phone is in control.": { String(localized: "Another phone is in control.") },
+        "Claude Code was not found on this Mac.": { String(localized: "Claude Code was not found on this Mac.") },
+        "Claude did not stop. Try again, or stop the session.": { String(localized: "Claude did not stop. Try again, or stop the session.") },
+        "Claude was still asking something after 10 minutes, so the reply was not sent.": { String(localized: "Claude was still asking something after 10 minutes, so the reply was not sent.") },
+        "Could not open the session on the Mac.": { String(localized: "Could not open the session on the Mac.") },
+        "Could not open the session's terminal on the Mac.": { String(localized: "Could not open the session's terminal on the Mac.") },
+        "Could not read Claude Code's sessions on the Mac.": { String(localized: "Could not read Claude Code's sessions on the Mac.") },
+        "That account is not on this Mac.": { String(localized: "That account is not on this Mac.") },
+        "That answer puts your own words or settings into the session, which needs Steer. Turn on Steer for this phone at the Mac.": { String(localized: "That answer puts your own words or settings into the session, which needs Steer. Turn on Steer for this phone at the Mac.") },
+        "That conversation is no longer on the Mac.": { String(localized: "That conversation is no longer on the Mac.") },
+        "That conversation is not on the Mac.": { String(localized: "That conversation is not on the Mac.") },
+        "That folder is not on the Mac.": { String(localized: "That folder is not on the Mac.") },
+        "That is too large to send to the phone.": { String(localized: "That is too large to send to the phone.") },
+        "That part of the conversation is no longer there.": { String(localized: "That part of the conversation is no longer there.") },
+        "That session's folder is no longer on the Mac.": { String(localized: "That session's folder is no longer on the Mac.") },
+        "That terminal is closed.": { String(localized: "That terminal is closed.") },
+        "The Mac is locked.": { String(localized: "The Mac is locked.") },
+        "The Mac is locked. Unlock it at the Mac to do this.": { String(localized: "The Mac is locked. Unlock it at the Mac to do this.") },
+        "The Mac is locked. Answers in your own words wait until it is unlocked.": { String(localized: "The Mac is locked. Answers in your own words wait until it is unlocked.") },
+        "The Mac is locked. Turn on \"Also while the Mac is locked\" for this phone to answer now.": { String(localized: "The Mac is locked. Turn on \"Also while the Mac is locked\" for this phone to answer now.") },
+        "The Mac did not answer.": { String(localized: "The Mac did not answer.") },
+        "The connection closed.": { String(localized: "The connection closed.") },
+        "Not connected to the Mac.": { String(localized: "Not connected to the Mac.") },
+        "The reply did not show in the conversation. Check the session before sending it again.": { String(localized: "The reply did not show in the conversation. Check the session before sending it again.") },
+        "The terminal was closed before it opened.": { String(localized: "The terminal was closed before it opened.") },
+        "There is nothing to send.": { String(localized: "There is nothing to send.") },
+        "This is too long to show whole on the phone, so it can only be allowed at the Mac.": { String(localized: "This is too long to show whole on the phone, so it can only be allowed at the Mac.") },
+        "This phone is not allowed to do that. Change it in Ferry Host's settings.": { String(localized: "This phone is not allowed to do that. Change it in Ferry Host's settings.") },
+        "This session has stopped. Resume it to open its terminal.": { String(localized: "This session has stopped. Resume it to open its terminal.") },
+        "This session is not running on the Mac.": { String(localized: "This session is not running on the Mac.") },
+        "This session lives in a terminal app. Type at the Mac, or bring it here.": { String(localized: "This session lives in a terminal app. Type at the Mac, or bring it here.") },
+        "Try again in a moment.": { String(localized: "Try again in a moment.") },
+        "Write a first prompt.": { String(localized: "Write a first prompt.") },
+        "Answered on the Mac first. Nothing was sent.": { String(localized: "Answered on the Mac first. Nothing was sent.") },
+        "Claude Code blocked it when the countdown ran out. Nothing was sent.": { String(localized: "Claude Code blocked it when the countdown ran out. Nothing was sent.") },
+        "This is no longer waiting. Nothing was sent.": { String(localized: "This is no longer waiting. Nothing was sent.") },
+        "Claude Code could not start the session.": { String(localized: "Claude Code could not start the session.") },
+        "Claude Code could not stop this session.": { String(localized: "Claude Code could not stop this session.") },
+        // The state of Claude Code on the Mac (CodeStatus messages).
+        "Claude Code is off for this phone. Turn it on in Ferry Host's settings.": { String(localized: "Claude Code is off for this phone. Turn it on in Ferry Host's settings.") },
+        "Connect Claude Code in Ferry Host's settings on the Mac.": { String(localized: "Connect Claude Code in Ferry Host's settings on the Mac.") },
+        "Ferry's hook helper is missing. Connect again in Ferry Host's settings.": { String(localized: "Ferry's hook helper is missing. Connect again in Ferry Host's settings.") },
+        "A policy on this Mac lets only managed hooks run. Sessions can be seen but not answered from the phone.": { String(localized: "A policy on this Mac lets only managed hooks run. Sessions can be seen but not answered from the phone.") },
+        // The terminal's end.
+        "Terminal was turned off for this phone at the Mac. The session keeps running.": { String(localized: "Terminal was turned off for this phone at the Mac. The session keeps running.") },
+        "The Mac locked, so the terminal closed. The session keeps running.": { String(localized: "The Mac locked, so the terminal closed. The session keeps running.") },
+        "The terminal closed on the Mac. The session keeps running unless it was stopped.": { String(localized: "The terminal closed on the Mac. The session keeps running unless it was stopped.") },
+        // Notes in a conversation.
+        "Conversation compacted": { String(localized: "Conversation compacted") },
+        "Claude Code could not reach the API and is retrying": { String(localized: "Claude Code could not reach the API and is retrying") },
+        // What an ask is (the card's eyebrow) and why it still asks.
+        "Claude wants to remove files": { String(localized: "Claude wants to remove files") },
+        "Claude wants to run a command": { String(localized: "Claude wants to run a command") },
+        "Claude wants to edit a file": { String(localized: "Claude wants to edit a file") },
+        "Claude wants to write a file": { String(localized: "Claude wants to write a file") },
+        "Claude wants to open a web page": { String(localized: "Claude wants to open a web page") },
+        "Claude wants to search the web": { String(localized: "Claude wants to search the web") },
+        "Claude is asking": { String(localized: "Claude is asking") },
+        "Claude has a plan": { String(localized: "Claude has a plan") },
+        "Rewrites history on the remote": { String(localized: "Rewrites history on the remote") },
+        "Removes from the root of the disk": { String(localized: "Removes from the root of the disk") },
+        "Removes your home folder": { String(localized: "Removes your home folder") },
+        "Removes the working folder or the folder above it": { String(localized: "Removes the working folder or the folder above it") },
+        "A folder named by a shell variable: if it is empty, this removes from the root": { String(localized: "A folder named by a shell variable: if it is empty, this removes from the root") },
+        "Removes a folder at the top of your home folder": { String(localized: "Removes a folder at the top of your home folder") },
+        "Removes a folder that holds the working folder": { String(localized: "Removes a folder that holds the working folder") },
+        // Where a session runs, and what it is doing or waiting for.
+        "Background": { String(localized: "Background") },
+        "A terminal": { String(localized: "A terminal") },
+        "Finished": { String(localized: "Finished") },
+        "Stopped": { String(localized: "Stopped") },
+        "Stopped with an error": { String(localized: "Stopped with an error") },
+        "Turn finished · at its prompt": { String(localized: "Turn finished · at its prompt") },
+        "permission prompt": { String(localized: "At a permission prompt") },
+        "input needed": { String(localized: "Needs your input") },
+        "sandbox request": { String(localized: "At a sandbox request") },
+        "worker request": { String(localized: "At a worker request") },
+        "dialog open": { String(localized: "A dialog is open") },
+        "Editing a file": { String(localized: "Editing a file") },
+        "Writing a file": { String(localized: "Writing a file") },
+        "Reading a file": { String(localized: "Reading a file") },
+        "Searching": { String(localized: "Searching") },
+        "Reading a web page": { String(localized: "Reading a web page") },
+        "Searching the web": { String(localized: "Searching the web") },
+        "Running a subagent": { String(localized: "Running a subagent") },
+        "Asking you a question": { String(localized: "Asking you a question") },
+        "Presenting a plan": { String(localized: "Presenting a plan") },
+        "Using a tool": { String(localized: "Using a tool") },
+        "Ran a subagent": { String(localized: "Ran a subagent") },
+        "Asked you a question": { String(localized: "Asked you a question") },
+        "Presented a plan": { String(localized: "Presented a plan") },
+        "Entered plan mode": { String(localized: "Entered plan mode") },
+        "Updated the task list": { String(localized: "Updated the task list") },
+    ]
+
+    private struct Pattern {
+        let re: NSRegularExpression
+        let make: ([String]) -> String
+    }
+
+    /// `%@` stands for one part that varies; the first template that matches wins, so longer ones come first.
+    private static func p(_ template: String, _ make: @escaping ([String]) -> String) -> Pattern {
+        let body = NSRegularExpression.escapedPattern(for: template).replacingOccurrences(of: "%@", with: "(.+?)")
+        // Every template is a fixed literal, so the expression always compiles.
+        return Pattern(re: try! NSRegularExpression(pattern: "^" + body + "$", options: [.dotMatchesLineSeparators]), make: make)
+    }
+
+    private static let patterns: [Pattern] = [
+        p("Not sent: %@") { c in String(localized: "Not sent: \(local(c[0]))") },
+        p("Answered on %@ first. Nothing was sent.") { c in String(localized: "Answered on \(c[0]) first. Nothing was sent.") },
+        p("%@ is for reading and answering only. Start sessions in another account.") { c in String(localized: "\(account(c[0])) is for reading and answering only. Start sessions in another account.") },
+        p("This session lives in %@. Type at the Mac, or bring it here.") { c in String(localized: "This session lives in \(c[0]). Type at the Mac, or bring it here.") },
+        p("The session started (%@) but did not show in Claude Code's list.") { c in String(localized: "The session started (\(ltr(c[0]))) but did not show in Claude Code's list.") },
+        p("%@ has not trusted this folder: Claude Code trusts the home folder one session at a time, so a session started from the phone needs a project folder.") { c in
+            String(localized: "\(account(c[0])) has not trusted this folder: Claude Code trusts the home folder one session at a time, so a session started from the phone needs a project folder.")
+        },
+        p("%@ has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt.") { c in
+            String(localized: "\(account(c[0])) has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt.")
+        },
+        p("Claude Code %@ is older than Ferry supports. Update it on the Mac.") { c in String(localized: "Claude Code \(ltr(c[0])) is older than Ferry supports. Update it on the Mac.") },
+        p("Claude wants to use %@: %@") { c in String(localized: "Claude wants to use \(ltr(c[0])): \(ltr(c[1]))") },
+        p("Claude wants to use %@") { c in String(localized: "Claude wants to use \(ltr(c[0]))") },
+        p("Always allow access to %@ for the rest of this session") { c in String(localized: "Always allow access to \(ltr(c[0])) for the rest of this session") },
+        p("Always allow access to %@") { c in String(localized: "Always allow access to \(ltr(c[0]))") },
+        p("Always allow %@ in this project, on this Mac") { c in String(localized: "Always allow \(ltr(c[0])) in this project, on this Mac") },
+        p("Always allow %@ in this project") { c in String(localized: "Always allow \(ltr(c[0])) in this project") },
+        p("Always allow %@ for this session") { c in String(localized: "Always allow \(ltr(c[0])) for this session") },
+        p("Always allow %@ everywhere") { c in String(localized: "Always allow \(ltr(c[0])) everywhere") },
+        p("Running %@") { c in String(localized: "Running \(ltr(c[0]))") },
+        p("Editing %@") { c in String(localized: "Editing \(ltr(c[0]))") },
+        p("Writing %@") { c in String(localized: "Writing \(ltr(c[0]))") },
+        p("Reading %@") { c in String(localized: "Reading \(ltr(c[0]))") },
+        p("Using %@") { c in String(localized: "Using \(ltr(c[0]))") },
+        p("Ran a subagent: %@") { c in String(localized: "Ran a subagent: \(c[0])") },
+        p("Ran %@") { c in String(localized: "Ran \(ltr(c[0]))") },
+        p("Edited %@") { c in String(localized: "Edited \(ltr(c[0]))") },
+        p("Wrote %@") { c in String(localized: "Wrote \(ltr(c[0]))") },
+        p("Read %@") { c in String(localized: "Read \(ltr(c[0]))") },
+        p("Searched the web for %@") { c in String(localized: "Searched the web for \(ltr(c[0]))") },
+        p("Searched for %@") { c in String(localized: "Searched for \(ltr(c[0]))") },
+        p("Used the %@ skill") { c in String(localized: "Used the \(ltr(c[0])) skill") },
+        p("Used %@: %@") { c in String(localized: "Used \(ltr(c[0])): \(ltr(c[1]))") },
+        p("Used %@") { c in String(localized: "Used \(ltr(c[0]))") },
+    ]
+}

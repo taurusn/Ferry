@@ -1,0 +1,85 @@
+# Ferry Code: checkpoint
+
+Rewritten at every step. A fresh session resumes from here, then `docs/HANDOFF-code.md` for the wider context.
+
+## North star for this stretch: milestone C1 (started 2026-11-10 12:37)
+Hatim, 12:2x: "I won't do any action, so you need to work all by yourself. I want to see this new feature soon as possible", then "You have all permissions to control my laptop, do whatever you want, run the scripts". Read as the go for C1 and as away-mode: no questions, decide, record, continue. Commits and pushes still wait for his explicit go.
+
+| # | Clause (PRD-code section 12, C1, plus his kick-start) | Status | Evidence |
+|---|---|---|---|
+| 1 | FerryKit: `code` commands and events, Claude Code permission bits, tests pass | **Done** | `Wire/Code.swift`; 252 tests pass |
+| 2 | Ferry Host: finds `claude` and the accounts; Connect and Remove write through the settings symlink, backed up, key order kept | **Done on test files**; Connect on his shared file is **his click** (the safety check refused it from a script, 13:28) | `HookInstaller.swift`; Settings, Claude Code, Connect… shows the preview |
+| 3 | The signed helper, the owner-only socket, signature checks both ways, fail-open | **Done** | codesign ids and team; `fake_peer.py` refused; fail-open with the host stopped: terminal asked in 4.0 s, no hook error |
+| 4 | Watcher and withdraw | **Done** | withdraw 0.25 s and 0.50 s; the transcript's duplicate tool results handled |
+| 5 | Policy | **Done**; Claude Code for his iPhone is **his switch** (refused from a script, 13:31) | `CodeService.answer`; Steer and locked rules |
+| 6 | Phone list and cards, withdraw shown | **Done, live on the simulator** | `build/code-c1/live/` |
+| 7 | Exit-test cases on real Haiku sessions | **Done**: Default 7/7, HUMAIN 7/7, Personal 3/3 headless, plus approval and two-question form by tap | `spikes/code-c1/out/` |
+| 8 | 200 races, 0 double answers | **Done**: 200/200, 0 doubles, account matched 200/200 | `out/default-race/result.json` |
+| 9 | His real settings: skip mode and two PermissionRequest hooks | **Done** with his settings and hooks loaded and Ferry's added for the session | `out/real/result-skip.json`, `result-failopen.json`, `debug-permissionrequest.txt` |
+| 10 | Review, fixes, vault, checkpoint | **Done** (Claude alone): list reads only with a phone, decided-copy watch, second phone wording, HEAD and Home | PRD Appendix C |
+
+**C1 is closed.** Installed 13:32: Ferry Host in /Applications, Ferry on Eight. Two clicks are Hatim's (both by design the owner's at the Mac): Ferry Host, Settings, Claude Code, **Connect…**; and in Phones, his iPhone's **Claude Code: see and answer** (and steer if he wants). Until then his phone's Code tab says which one is missing.
+
+## Decisions taken while he is away (12:30)
+- The six section 14 calls stand.
+- C1 reviews: Claude alone (speed; his 06:01 rule).
+- Nothing committed (no explicit commit go).
+- Disk: cleared rebuildable caches (uv prune 3.6 GB, bun 2.9 GB, npx, Granola updater): 2.1 to 4.9 GB free and rising.
+
+## Lanes
+- Main (this session): FerryKit, the helper, Ferry Host.
+- One forked lane for the phone UI once the FerryKit messages are fixed. One xcodebuild at a time through `scripts/lanes/xb.sh` (mkdir lock).
+
+## Stretch 2: milestone C2 (started 2026-11-10 13:52)
+Hatim, 13:5x: "why did you stop?" after C1 closed: the stopping test is the feature in his hand, not the milestone. C2 started without waiting.
+- Lead (this session, 67% context at 13:52, hand-off at 80%): coordination only. FerryKit C2 contract written and tested: `Wire/CodeSession.swift`, C2 cases in `Commands.swift` (252 tests pass).
+- Lane **c2-mac** (fresh agent): brief `docs/lanes/c2-mac/BRIEF.md`, log `docs/lanes/c2-mac/LOG.md`; conversation, follow, reply through attach with the S3 guard, interrupt, stop, new, folders, history, resume, policy, test hooks, exit test `spikes/code-c2/c2.py`, then Ferry Host to /Applications.
+- Lane **c2-phone** (fresh agent): brief `docs/lanes/c2-phone/BRIEF.md`, log `docs/lanes/c2-phone/LOG.md`; session view, composer, Type at the Mac, New and Resume sheet, fixtures, shots in `build/code-c2/phone/`.
+- Then the lead: live phone check on the simulator against the test host, install on Eight, PRD Appendix C, vault.
+
+| # | C2 clause (PRD section 12) | Status |
+|---|---|---|
+| 1 | A session started from the phone in a fresh folder writes the expected files | **Done**: lane case (a) and by tap 15:00 |
+| 2 | A reply mid-task shows in the transcript once | **Done**: lane case (b), (c) the guard; by tap, one prompt entry |
+| 3 | Conversation view, interrupt, stop, resume on the phone | **Done**: view and stop by tap; interrupt and resume in the lane's cases |
+
+**C2 closed 15:01.** Ferry with C2 installed on Eight; Ferry Host C2 in /Applications. Next: C3 (the terminal) or Hatim's call.
+
+## Stretch 3: milestone C3, the terminal (lane c3, 15:02 to 15:42)
+One fresh lane, brief `docs/lanes/c3/BRIEF.md`, log `docs/lanes/c3/LOG.md`; Hatim away (decide, record, continue).
+
+| # | C3 clause (PRD section 12, CODE-TERM-1 to 3) | Status | Evidence |
+|---|---|---|---|
+| 1 | The phone shows the attached session | **Done**: Terminal tab on a real Haiku background session (HUMAIN), 53x34 portrait; its screen equals an independent `claude attach` drawn by pyte except Claude Code's "← for agents" hint, which it hides once something is typed | `spikes/code-c3/out/final/05-portrait.png`, `11-portrait-after.png`, `compare.json` (31/32, 17/18) |
+| 2 | Types into it | **Done**: a prompt typed with the iOS keyboard into the phone's terminal and Return from the key row: one prompt entry in the transcript, Claude answered | `out/final/07-typed.png`, `09-sent.png`, `transcript-5ba998b3.jsonl`, `result.json` |
+| 3 | Rotates | **Done**: landscape 97x20 with a slim header; keyboard up 53x40; back to 53x34; each a TIOCSWINSZ that attach redrew at | `out/final/12-landscape-upright.png`, `hostlog-term.txt` |
+| 4 | Leaves without stopping it | **Done**: leaving the tab detached (attach reaped); `claude agents` shows the session done/idle, same pid | `out/final/result.json`, `hostlog-term.txt` |
+| 5 | Emulator good enough for Claude Code, never stops | **Done**: FerryKit `Terminal/` (no packages); captured attach bytes replayed: 706 of 706 lines equal to pyte at 27 checkpoints; 15 new tests (267 pass) | `spikes/code-c3/out/replay-compare.txt`, `FerryKitTests/TerminalTests.swift` |
+| 6 | Mac channel: account environment, size from the phone, never stalls, Terminal needs Steer and Answer, never while locked, one per phone, closes on revoke | **Done**; lock and revoke closing are built, not exercised on a run | `FerryHost/Code/CodeTerminal.swift`, `ControlSession.swift`; `spikes/code-c3/out/mac/result.json` |
+| 7 | Wire gated for older peers | **Done**: frame 0x70 and three commands only after `codeTerm` in the welcome; the Mac sends terminal frames only to a phone that opened one | `Wire/CodeTerminal.swift`, `MacConnection.run`/`sendTerminal` |
+
+**C3 closed 15:42.** Ferry Host (Debug, no test hooks) in /Applications and open; Ferry installed on Eight (launch refused: the phone was locked). His click: Ferry Host, Settings, Phones, his iPhone's **Claude Code: terminal** (with Answer and Steer). The simulator phone's grant is back to Answer and Steer. Test sessions stopped and removed; `~/Desktop/.ferry-c3` removed. Nothing committed. Arabic for the new phone strings waits for C4 with the rest of Code's strings.
+- 15:45, the lead's extra: the New sheet no longer defaults to Home (Claude Code trusts Home one session at a time); each account opens on its newest other folder, and Home shows disabled with the reason. Checked with the fixture on the simulator (`spikes/code-c3/out/home/`); in the build on Eight.
+
+## Stretch 4: milestone C4 and the items before Hatim's own use (lane c4, 16:17 to 17:40)
+One fresh lane, brief `docs/lanes/c4/BRIEF.md`, log `docs/lanes/c4/LOG.md`; Hatim at the Mac but asking for autonomy (decide, record, continue).
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | CODE-NOTE-1 banner and CODE-LIST-5 chip | **Done, live**: a real HUMAIN ask while the phone was on Pad showed the banner once and the chip; the chip opened the oldest card; Allow once moved on to the next | `build/code-c4/live/01-banner-pad-en-light.png`, `sheet-a.png` |
+| 2 | CODE-HOST-4 History | **Done, live**: answers, reply, start, resume, stop, interrupt and terminal opens, refused ones too, with phone, account, session, tool, input digest, decision, time (`code-history.json`, 30 days); Settings lists them | `build/code-c4/live/21-mac-code-history.png` (drawn offscreen by a Debug hook) |
+| 3 | Phone Settings: Claude Code (read only) and Bottom bar (figure 05) | **Done** on the fixture: five slots in the owner's order, drag to reorder, Layouts in More with Pin to bar, the pin asks which mode moves to More | `build/code-c4/shots/22-settings-code-*`, `16-bottom-bar-*`, `sheets/pin.png` |
+| 4 | A send during a reconnect | **Done, live**: Ferry Host stopped and restarted around a Send; the phone waited 1.16 s and the reply went once (transcript); found and fixed the composer staying in "sending" after a reconnect | `build/code-c4/reconnect/result.json`, `2-after.png` |
+| 5 | Arabic | **Done**: 368 new phone strings and the Mac's Code sentences (MacWords, through the catalog); commands and paths left to right; Claude's prose in its own direction | `docs/lanes/c4/ar-code.json`, `docs/loc/ar-translations.json` (680), sheets `ar-*` |
+| 6 | Night | **Done**: every Code screen; Settings rows and the bar page title fixed | sheets `*-dark-*` |
+| 7 | Lock-screen alerts (CODE-NOTE-2) | **Waits on Hatim's APNs key (.p8)**; spike S13 not started, no push path built | |
+| 8 | Exit test | **Simulator part done**: 21 fixture screens x Paper, Night x English, Arabic (84 shots), live list, session and terminal in all four; measures on the simulator against the real Mac, 8 each: prompt to card 53 to 72 ms (target p95 500), tap to answer 3 to 14 ms (300), withdraw 96 to 242 ms (1,500). **iPhone measures: Hatim's checklist** `docs/lanes/c4/IPHONE-CHECKLIST.md` | `build/code-c4/shots/`, `sheets/`, `live/`, `measure/result-run5.json` |
+| 9 | Grant off, install | Simulator phone's Claude Code grant **off** (the test hook dropped an empty list until fixed); Ferry Host (Debug) in /Applications and open; **Ferry on Eight: built, install waiting for Eight to be reachable** (devicectl: unavailable at 17:35) | `build/code-c4/install-eight.txt` |
+
+**C4 closed on the simulator; its iPhone half is Hatim's.** Nothing committed. Test sessions stopped and removed; `~/Desktop/.ferry-c4` removed. The test phone keeps Follow focus off (so no test tap can type into his front app).
+
+## Next step
+Hatim, at the Mac, in this order: (1) Ferry Host, Settings, Phones, his iPhone: Claude Code see and answer, steer (terminal if wanted); (2) the 15-minute check `docs/lanes/c4/IPHONE-CHECKLIST.md`; (3) his APNs key (.p8) for lock-screen alerts (spike S13); (4) commit go for the Ferry Code work (C1 to C4, nothing committed). If Ferry is not yet on Eight: plug it in and run `xcrun devicectl device install app --device 00008130-000E719C2E3A001C build/DerivedData/Build/Products/Debug-iphoneos/Ferry.app`. Personal's sign-in ends 11-12 to 11-15 (`claude auth login` under Personal).
+
+## On Hatim's iPhone (2026-11-10 18:04)
+Ferry with C1 to C4 installed on Eight at 17:58; his four Claude Code switches on; a real HUMAIN question answered from his phone (Ferry Host log 18:04:54 `answered by iPhone`, transcript `accept, source: hook`, reply "ANSWER Yes"). Still open on the device: the rest of `docs/lanes/c4/IPHONE-CHECKLIST.md`.

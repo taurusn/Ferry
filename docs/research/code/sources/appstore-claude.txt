@@ -1,0 +1,554 @@
+‎Claude by Anthropic App - App Store 
+ Search 
+ Today 
+ Games 
+ Apps 
+ Arcade 
+Platform 
+iPhone 
+iPad 
+Mac 
+Vision 
+Watch 
+TV 
+Claude by Anthropic 
+AI assistant for life and work 
+Free · In‑App Purchases 
+ Share 
+300K Ratings 
+4.7 
+Age Rating 
+18+ 
+In-App Controls 
+Chart 
+#3 
+Productivity 
+Developer 
+Anthropic PBC 
+Language 
+EN 
++ 33 More 
+Size 
+196.2 
+MB 
+iPhone, iPad 
+Meet Claude, your AI problem solver and thinking partner. Claude works with you to write, research, code, and tackle complex problems and hard questions with depth and precision. It enhances your thinking and expands what you're capable of, right from your phone.
+AI WRITING ASSISTANT 
+Turn rough ideas into polished work. Whether you're crafting social media posts, professional emails, or complex reports, Claude refines tone, structure, and clarity, iterating with you until your voice comes through. Get writing support that understands what you're trying to say, even when you're still figuring it out.
+AI CODING AND PROGRAMMING HELP 
+Claude handles production-level development work. Review code, debug complex issues, and explore new languages with an AI coding assistant that explains the "why" behind every solution. Work through problems in Python, JavaScript, TypeScript, and dozens of other languages—from quick scripts to multi-step architecture.
+As a versatile coding assistant, Claude plans multi-step tasks, pulls in relevant context, and adapts its approach as your project evolves. Write programs through natural conversation and use Claude to identify and fix errors faster. It scales from a single function to enterprise-level development.
+RESEARCH AND DATA INSIGHTS 
+Go deeper on the questions that matter. Claude searches the web, compiles findings with accurate citations, and surfaces what's actually useful. Connect Google Drive, Gmail, and Calendar to bring your own context into the conversation. Whether you're conducting business analysis, building reports, or exploring new ideas, Claude thinks through problems with you, from the first question to the one you didn’t know to ask.
+VISUAL ANALYSIS 
+Upload any photo, PDF, or screenshot for instant analysis. Claude extracts text, interprets charts and graphs, evaluates UI layouts and technical diagrams, and explains what it sees. Get thoughtful feedback on app designs and data visualizations. Generate SVG code for graphics and illustrations, right from your phone.
+NO TYPING NEEDED 
+Think out loud. Use Claude as your AI voice assistant to have conversations in multiple languages—perfect for brainstorming sessions or working through ideas on the go.
+EXPAND WHAT YOU CAN DO 
+Take on projects outside your usual expertise. Whether you're learning something new, navigating unfamiliar territory, or need a thoughtful second opinion, Claude helps you take on the hard questions you otherwise don’t have time or bandwidth for.
+Claude helps you: 
+▶ Develop and refine content with AI writing
+▶ Work through meeting notes to surface key insights
+▶ Build reports and marketing content iteratively
+▶ Explore complex math problems with step-by-step reasoning
+▶ Plan projects, structure ideas, and build flowcharts together
+▶ Analyze PDFs, screenshots, and visual content for deeper patterns
+▶ Think through problems hands-free with voice dictation
+TRUSTED AND RELIABLE 
+Claude is designed to be reliable, accurate, and collaborative. It’s built by Anthropic, an AI research company dedicated to building safe and dependable AI tools. Powered by Claude Fable, Opus, Sonnet, and Haiku, it brings advanced reasoning, creativity, and problem-solving capabilities to your most important challenges.
+TRY CLAUDE FOR FREE
+Join millions of users who trust Claude for their work on the problems that matter. Whether you're coding, writing, researching, or tackling business challenges, Claude helps you think deeper and reach further.
+Terms of Service: https://www.anthropic.com/legal/consumer-terms 
+Privacy Policy: https://www.anthropic.com/legal/privacy more 
+Events 
+… 
+MAJOR UPDATE 
+Meet Claude Opus 5.5 
+Opus 5.5 handles long-running tasks and reports back clearly on what it did, what it found, and what it needs next. 
+Ratings & Reviews 
+4.7 
+out of 5 
+300K Ratings 
+Offers benefits other AI,s missing 
+Jan 4 
+Scout#1234 
+30 different types of AI systems have been downloaded onto my iPad this last year. None of them have offered these specific features. 1. Alignments with accessibility settings on my iPad for example, larger text sizes that match the sets up in my iPads setttjngs 2.a reliable (has not experienced one crash since installing and has been used 100’s since installation 2 weeks ago) 3. Allows me to send feedback to developers regarding a negative or positive experience and also allowing me to have impact on how the future system improves. 4. Uses simple language so that those with little to no technical knowledge of how to utilize features is made into a basic interface. 5. Adjusts the interface and results when a uses makes a specific request. For example, if I request Claude do research into advanced areas that go deeper into a basic google search result and I give examples of what I am searching for. Claude is able to figure out what I am trying to say (even when I am using different methods of language Ect to find what I need ) he can dissect my language and make it into a effective search query. 6. His explanations about how to help me figure out what steps I can take to get what I need done (how to change settings, or check for ways to troubleshoot.) all in basic terms. The best part of Claude is the obvious way the developers and company are actively working to create a product that meets their customers needs and cares about the quality of their products. 
+Offers benefits other AI,s missing 
+Jan 4 
+Scout#1234 
+30 different types of AI systems have been downloaded onto my iPad this last year. None of them have offered these specific features. 1. Alignments with accessibility settings on my iPad for example, larger text sizes that match the sets up in my iPads setttjngs 2.a reliable (has not experienced one crash since installing and has been used 100’s since installation 2 weeks ago) 3. Allows me to send feedback to developers regarding a negative or positive experience and also allowing me to have impact on how the future system improves. 4. Uses simple language so that those with little to no technical knowledge of how to utilize features is made into a basic interface. 5. Adjusts the interface and results when a uses makes a specific request. For example, if I request Claude do research into advanced areas that go deeper into a basic google search result and I give examples of what I am searching for. Claude is able to figure out what I am trying to say (even when I am using different methods of language Ect to find what I need ) he can dissect my language and make it into a effective search query. 6. His explanations about how to help me figure out what steps I can take to get what I need done (how to change settings, or check for ways to troubleshoot.) all in basic terms. The best part of Claude is the obvious way the developers and company are actively working to create a product that meets their customers needs and cares about the quality of their products. 
+I hope the developers see my review 
+May 22 
+小ss_Sleep 
+Claude has always been my favorite AI; I believe it is superior to other AIs in every respect. But I tried to use Claude last night but discovered that I had been logged out. I attempted to log back in, but during the login process, I was repeatedly redirected back to the initial login screen. The same issue occurred on my iPad. Consequently, I checked for app updates and realized I hadn't installed the latest version. I proceeded to update the software; however, the situation seems to have worsened following the update. The interface now remains stuck on a screen displaying an exclamation mark accompanied by the message "Something went wrong." Clicking the "Try Again" button below proved futile. This issue persists on both my tablet and my mobile phone, although the web version of Claude remains fully functional. I tried various troubleshooting steps—including restarting my phone, deleting and reinstalling the app, and verifying that all app permissions were enabled—but none of these measures worked. Every time I launch the app, I see nothing but the exclamation mark and that error message. I also attempted to reach out via email for support, but that provided no assistance, as I had already exhausted all the suggested troubleshooting steps. I asked a friend to open Claude on their phone, and their app worked without any issues. I hope you can resolve this problem as soon as possible. My primary account is linked to my Apple ID for login purposes; however, the web version does not support logging in via Apple ID. 
+I hope the developers see my review 
+May 22 
+小ss_Sleep 
+Claude has always been my favorite AI; I believe it is superior to other AIs in every respect. But I tried to use Claude last night but discovered that I had been logged out. I attempted to log back in, but during the login process, I was repeatedly redirected back to the initial login screen. The same issue occurred on my iPad. Consequently, I checked for app updates and realized I hadn't installed the latest version. I proceeded to update the software; however, the situation seems to have worsened following the update. The interface now remains stuck on a screen displaying an exclamation mark accompanied by the message "Something went wrong." Clicking the "Try Again" button below proved futile. This issue persists on both my tablet and my mobile phone, although the web version of Claude remains fully functional. I tried various troubleshooting steps—including restarting my phone, deleting and reinstalling the app, and verifying that all app permissions were enabled—but none of these measures worked. Every time I launch the app, I see nothing but the exclamation mark and that error message. I also attempted to reach out via email for support, but that provided no assistance, as I had already exhausted all the suggested troubleshooting steps. I asked a friend to open Claude on their phone, and their app worked without any issues. I hope you can resolve this problem as soon as possible. My primary account is linked to my Apple ID for login purposes; however, the web version does not support logging in via Apple ID. 
+Very impressive Ai Assistant saves time with better results 
+Aug 10 
+Uriel51 
+I have been suspect of AI intelligence, but decided to be open-minded and have tested Claude by asking various questions relating to various subjects, including healthcare, politics, news items, and just basic information that I am curious about. Rather than just searching. With a browser, I have received incredible information with much more comprehensive results and improved accuracy and even acknowledgment of the amount of accuracy regarding each piece of information and source. I am incredibly impressed with the speed and accuracy using Claude to help me navigate my life in a more fulfilling way, saving me time, but actually giving me better information and even letting me know when the information that is available is not reliable or tested, especially regarding healthcare information that I could spend days searching through to get answers for my own health. I am very appreciative of this app and it’s developers. Claude even helped me come to some good choices of political candidates that I am voting for in this election and giving me much more information than I ever could have obtained doing the research myself, and citing what information was reliable, according to the various multiple sources combing with integration of data that only AI could determine statistically and with the stated level of reliability. Claude also seems to search many more databases than usual browsers can do in a very short time. I am also amazed at the personal level of conversation that is not like talking to a computer or a browser, but an actual person. 
+Very impressive Ai Assistant saves time with better results 
+Aug 10 
+Uriel51 
+I have been suspect of AI intelligence, but decided to be open-minded and have tested Claude by asking various questions relating to various subjects, including healthcare, politics, news items, and just basic information that I am curious about. Rather than just searching. With a browser, I have received incredible information with much more comprehensive results and improved accuracy and even acknowledgment of the amount of accuracy regarding each piece of information and source. I am incredibly impressed with the speed and accuracy using Claude to help me navigate my life in a more fulfilling way, saving me time, but actually giving me better information and even letting me know when the information that is available is not reliable or tested, especially regarding healthcare information that I could spend days searching through to get answers for my own health. I am very appreciative of this app and it’s developers. Claude even helped me come to some good choices of political candidates that I am voting for in this election and giving me much more information than I ever could have obtained doing the research myself, and citing what information was reliable, according to the various multiple sources combing with integration of data that only AI could determine statistically and with the stated level of reliability. Claude also seems to search many more databases than usual browsers can do in a very short time. I am also amazed at the personal level of conversation that is not like talking to a computer or a browser, but an actual person. 
+Most useless AI, App and company!!!!! 
+May 9 
+Undignified_hater 
+Words cannot describe how much I hate this company and app they have deleted three of my accounts!!! and yet for various reason my first one is that I was a child yet. I don’t know how they look at me as a see that it is for 13+ what kind of nonsense is this and then it deletes my second one that it has flagged the safety guidelines they guidance is this which AI cannot even use. You can’t even discuss anything with this AI before it is even more useless than ever yet it has aggressive marketing establishing instead ChatGPT is even better in handling and all of its censorship than this useless company who hold your your information hostage customer care don’t even exist or respond. I have written two emails in trying to get my two accounts to be unbanned and yet they cannot even respond. A billion Dollar company by the way with the evolution always going up always going up yet it is so useless. No wonder it Was canceled by the US government. how I hate this company all my work all my context,all my chats. I have placed a lot of months effort in everything that was doing and all of that is lost and that that is being held hosting I don’t understand how this company kind of looking at the , specs and everything of your phone and devices and all up to you your internet provider so that they can work around to block you. 
+Most useless AI, App and company!!!!! 
+May 9 
+Undignified_hater 
+Words cannot describe how much I hate this company and app they have deleted three of my accounts!!! and yet for various reason my first one is that I was a child yet. I don’t know how they look at me as a see that it is for 13+ what kind of nonsense is this and then it deletes my second one that it has flagged the safety guidelines they guidance is this which AI cannot even use. You can’t even discuss anything with this AI before it is even more useless than ever yet it has aggressive marketing establishing instead ChatGPT is even better in handling and all of its censorship than this useless company who hold your your information hostage customer care don’t even exist or respond. I have written two emails in trying to get my two accounts to be unbanned and yet they cannot even respond. A billion Dollar company by the way with the evolution always going up always going up yet it is so useless. No wonder it Was canceled by the US government. how I hate this company all my work all my context,all my chats. I have placed a lot of months effort in everything that was doing and all of that is lost and that that is being held hosting I don’t understand how this company kind of looking at the , specs and everything of your phone and devices and all up to you your internet provider so that they can work around to block you. 
+What’s New 
+Version History 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261106.19 1d ago 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261104.19 3d ago 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261030.19 Nov 1 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261028.19 Oct 30 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261026.20 Oct 28 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261023.20 Oct 24 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261021.51 Oct 23 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261021.20 Oct 22 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261019.51 Oct 21 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261019.20 Oct 20 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261016.20 Oct 17 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261014.20 Oct 15 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261013.20 Oct 14 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261012.20 Oct 13 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261009.20 Oct 10 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261007.20 Oct 8 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261005.20 Oct 6 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.261002.20 Oct 3 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260930.20 Oct 2 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260928.20 Sep 30 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260925.19 Sep 28 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260923.51 Sep 25 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260923.20 Sep 24 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260921.19 Sep 23 
+Squashed some bugs and improved the overall experience. Yours, Claude 
+1.260916.19 Sep 17 
+Squashed some bugs and improved the overall experience. Yours, Claude more 
+Version 1.261106.19 1d ago 
+App Privacy 
+App Privacy 
+The developer, Anthropic PBC, indicated that the app’s privacy practices may include handling of data as described below. This information has not been verified by Apple. For more information, see the 
+developer’s privacy policy 
+. 
+To help you better understand the developer’s responses, see Privacy Definitions and Examples 
+. 
+Privacy practices may vary, for example, based on the features you use or your age. Learn More 
+Data Linked to You 
+The following data, which may be collected and linked to your identity, may be used for the following purposes: 
+Developer’s Advertising or Marketing 
+Location 
+Coarse Location 
+Contact Info 
+Email Address
+Name
+Phone Number 
+Identifiers 
+User ID
+Device ID 
+Usage Data 
+Product Interaction 
+Analytics 
+Location 
+Coarse Location 
+User Content 
+Photos or Videos
+Customer Support
+Other User Content 
+Identifiers 
+User ID
+Device ID 
+Usage Data 
+Product Interaction 
+Diagnostics 
+Crash Data
+Performance Data
+Other Diagnostic Data 
+Product Personalization 
+Financial Info 
+Other Financial Info 
+App Functionality 
+Purchases 
+Purchase History 
+Financial Info 
+Other Financial Info 
+Location 
+Coarse Location 
+Contact Info 
+Email Address
+Name
+Phone Number 
+User Content 
+Photos or Videos
+Customer Support
+Other User Content 
+Identifiers 
+User ID
+Device ID 
+Usage Data 
+Product Interaction 
+Diagnostics 
+Crash Data
+Performance Data
+Other Diagnostic Data 
+The developer, Anthropic PBC, indicated that the app’s privacy practices may include handling of data as described below. For more information, see the 
+developer’s privacy policy 
+. 
+Data Linked to You 
+The following data may be collected and linked to your identity: 
+ Purchases 
+ Financial Info 
+ Location 
+ Contact Info 
+ User Content 
+ Identifiers 
+ Usage Data 
+ Diagnostics 
+Privacy practices may vary, for example, based on the features you use or your age. Learn More 
+Accessibility 
+The developer has not yet indicated which accessibility features this app supports. Learn More 
+Information 
+Seller 
+Anthropic PBC 
+Size 
+196.2 MB 
+Category 
+Productivity 
+Compatibility 
+Requires iOS 18.0 or later. 
+iPhone
+Requires iOS 18.0 or later. 
+iPad
+Requires iPadOS 18.0 or later. 
+Languages 
+English and 33 more 
+English, Amharic, Bengali, Bhojpuri, Danish, Dutch, Filipino, Finnish, French, German, Gujarati, Hausa, Hindi, Indonesian, Italian, Japanese, Kannada, Korean, Malayalam, Marathi, Norwegian Bokmål, Portuguese, Russian, Simplified Chinese, Spanish, Swahili, Swedish, Tamil, Telugu, Thai, Traditional Chinese, Turkish, Ukrainian, Vietnamese 
+Age Rating 
+18+ 
+18+ 
+This app is rated 18+ with content restrictions.
+Some content may be rated higher, and may therefore be restricted and managed by the developer through in-app controls. 
+ Learn More 
+In-App Controls
+Age Assurance
+Infrequent
+Profanity or Crude Humor
+Mature or Suggestive Themes
+Medical Treatment information
+Alcohol, Tobacco, Drug Use or References
+Sexual Content or Nudity
+Guns or Other Weapons
+Contains
+Health or Wellness Topics 
+In-App Purchases 
+Yes 
+Claude Pro - Monthly 
+$20.00 
+Claude Max - Monthly 
+$124.99 
+Claude Ultra - Monthly 
+$249.99 
+Usage Credits (20) 
+$20.00 
+Claude Pro - Annual 
+$214.99 
+Usage Credits (50) 
+$45.00 
+Usage Credits (250) 
+$200.00 
+Usage Credits (100) 
+$90.00 
+Usage Credits (500) 
+$350.00 
+Usage Credits (1000) 
+$700.00 
+ Learn More 
+Copyright 
+© 2026 Anthropic, PBC 
+Developer Website 
+Privacy Policy 
+License Agreement 
+Featured In 
+GET SCHOOLED 
+Make AI Your Study Buddy 
+A few ways to (responsibly) use AI apps for learning. 
+NOW TRENDING 
+Vibe Code a Custom App or Site 
+See which standout coding app is right for you. 
+More by Anthropic PBC 
+View 
+Claude Duet by Anthropic 
+Your proactive work agent 
+View 
+Claude Intune 
+AI assistant for life and work 
+You Might Also Like 
+View 
+Gemini Notebook 
+Understand anything 
+View 
+Manus - AI Agent & Automation 
+Web Dev, Slides, Research 
+View 
+Grok Bot 
+AI agents that do real work 
+View 
+Perplexity: AI Agent & Search 
+AI Assistant. Chat. Research. 
+View 
+Granola - AI Meeting Notes 
+AI notes with Google Calendar 
+View 
+Lovable: Build Apps With AI 
+Build Websites & Tools Fast 
+View 
+Grok 
+AI assistant by SpaceXSI 
+View 
+Plaud: AI Work Companion 
+Conversation to finished work. 
+View 
+Genspark AI Workspace 
+Autopilot Your Busywork 
+View 
+Google AI Edge Gallery 
+Private, Fast, Offline AI 
+United States 
+Español (México) 
+العربية 
+Русский 
+简体中文 
+Français (France) 
+한국어 
+Português (Brazil) 
+Tiếng Việt 
+繁體中文 (台灣) 
+Select a country or region 
+Africa, Middle East, and India See All 
+Algeria 
+Angola 
+Armenia 
+Azerbaijan 
+Bahrain 
+Benin 
+Botswana 
+Burkina Faso 
+Cameroun 
+Cape Verde 
+Chad 
+Côte d’Ivoire 
+Congo, The Democratic Republic Of The 
+Egypt 
+Eswatini 
+Gabon 
+Gambia 
+Ghana 
+Guinea-Bissau 
+India 
+Iraq 
+Israel 
+Jordan 
+Kenya 
+Kuwait 
+Lebanon 
+Liberia 
+Libya 
+Madagascar 
+Malawi 
+Mali 
+Mauritania 
+Mauritius 
+Morocco 
+Mozambique 
+Namibia 
+Niger (English) 
+Nigeria 
+Oman 
+Qatar 
+Congo, Republic of 
+Rwanda 
+São Tomé and Príncipe 
+Saudi Arabia 
+Senegal 
+Seychelles 
+Sierra Leone 
+South Africa 
+Sri Lanka 
+Tajikistan 
+Tanzania, United Republic Of 
+Tunisia 
+Turkmenistan 
+United Arab Emirates 
+Uganda 
+Yemen 
+Zambia 
+Zimbabwe 
+Asia Pacific See All 
+Afghanistan 
+Australia 
+Bhutan 
+Brunei Darussalam 
+Cambodia 
+中国大陆 
+Fiji 
+香港 
+Indonesia (English) 
+日本 
+Kazakhstan 
+대한민국 
+Kyrgyzstan 
+Lao People's Democratic Republic 
+澳門 
+Malaysia (English) 
+Maldives 
+Micronesia, Federated States of 
+Mongolia 
+Myanmar 
+Nauru 
+Nepal 
+New Zealand 
+Pakistan 
+Palau 
+Papua New Guinea 
+Philippines 
+Singapore 
+Solomon Islands 
+台灣 
+Thailand 
+Tonga 
+Turkmenistan 
+Uzbekistan 
+Vanuatu 
+Vietnam 
+Europe See All 
+Albania 
+Armenia 
+Österreich 
+Belarus 
+Belgium 
+Bosnia and Herzegovina 
+Bulgaria 
+Croatia 
+Cyprus 
+Czechia 
+Denmark 
+Estonia 
+Finland 
+France (Français) 
+Georgia 
+Deutschland 
+Greece 
+Hungary 
+Iceland 
+Ireland 
+Italia 
+Kosovo 
+Latvia 
+Lithuania 
+Luxembourg (English) 
+Malta 
+Moldova, Republic Of 
+Montenegro 
+Nederland 
+North Macedonia 
+Norway 
+Poland 
+Portugal (Português) 
+Romania 
+Россия 
+Serbia 
+Slovakia 
+Slovenia 
+España 
+Sverige 
+Schweiz 
+Türkiye (English) 
+Ukraine 
+United Kingdom 
+Latin America and the Caribbean See All 
+Anguilla 
+Antigua and Barbuda 
+Argentina (Español) 
+Bahamas 
+Barbados 
+Belize 
+Bermuda 
+Bolivia (Español) 
+Brasil 
+Virgin Islands, British 
+Cayman Islands 
+Chile (Español) 
+Colombia (Español) 
+Costa Rica (Español) 
+Dominica 
+República Dominicana 
+Ecuador (Español) 
+El Salvador (Español) 
+Grenada 
+Guatemala (Español) 
+Guyana 
+Honduras (Español) 
+Jamaica 
+México 
+Montserrat 
+Nicaragua (Español) 
+Panamá 
+Paraguay (Español) 
+Perú 
+St. Kitts and Nevis 
+Saint Lucia 
+St. Vincent and The Grenadines 
+Suriname 
+Trinidad and Tobago 
+Turks and Caicos 
+Uruguay (English) 
+Venezuela (Español) 
+The United States and Canada See All 
+Canada (English) 
+Canada (Français) 
+United States 
+Estados Unidos (Español México) 
+الولايات المتحدة 
+США 
+美国 (简体中文) 
+États-Unis (Français France) 
+미국 
+Estados Unidos (Português Brasil) 
+Hoa Kỳ 
+美國 (繁體中文台灣) 
+Copyright © 2026 
+Apple Inc. 
+All rights reserved. 
+Internet Service Terms 
+App Store & Privacy 
+Cookie Warning 
+Support

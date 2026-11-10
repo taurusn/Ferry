@@ -534,6 +534,13 @@ final class MacConnection {
             if w.addresses != nil || w.port != nil { AppModel.shared.noteHostAddresses(w.addresses ?? [], port: w.port, hostID: mac.hostID) }
             if case let .hostPort(host, _)? = wonRoute, !isTestRoute { AppModel.shared.noteSuccess(address: "\(host)", hostID: mac.hostID) }
             AppModel.shared.macConnected(self, welcome: w)
+            // Ferry Code: a phone without the grant keeps nothing; one with it asks for the list again (CODE-LIST-1).
+            if !w.permissions.contains(.codeAnswer) || !supportsCode { AppModel.shared.code.reset() }
+            else {
+                AppModel.shared.code.sendWatch(self)
+                // The Mac's follow lived on the old session: an open conversation reads again and follows again.
+                AppModel.shared.code.reconnected()
+            }
         case .event:
             guard let e = try? WireJSON.decode(HostEvent.self, from: frame.payload) else { return }
             apply(e)
@@ -552,6 +559,10 @@ final class MacConnection {
             if let p95 { liveness?.suspectAfter = 4 * Double(p95) / 1e9 }
             // The Mac said it would sleep but is still answering 5 s later: it did not sleep.
             if state == .asleep, let since = asleepSince, uptime - since > 5, liveStage == .alive { macWoke(reason: "never slept") }
+        case .terminal:
+            // A Claude Code session's terminal (PRD-code CODE-TERM-1); only ever sent after this phone opened one.
+            guard let m = try? TerminalMessage(decoding: frame.payload) else { return }
+            if permissions.contains(.codeTerminal) { AppModel.shared.code.terminal.receive(m) }
         case .goodbye:
             let g = try? WireJSON.decode(Goodbye.self, from: frame.payload)
             switch g?.reason {
@@ -599,9 +610,14 @@ final class MacConnection {
             race = nil
             standby?.channel.close()
             standby = nil
-        case .permissions(let p): permissions = p
+        case .permissions(let p):
+            permissions = p
+            // Revoked at the Mac: open cards and the list go at once (CODE-SET-5).
+            if !p.contains(.codeAnswer) { AppModel.shared.code.reset() }
         case .displays(let d): displays = d
         case .addresses(let list): AppModel.shared.noteHostAddresses(list, hostID: mac.hostID)
+        case .code(let snap): if permissions.contains(.codeAnswer) { AppModel.shared.code.apply(snap) }
+        case .codeEntries(let delta): if permissions.contains(.codeAnswer) { AppModel.shared.code.applyEntries(delta) }
         case .capabilities, .pairing: break
         case .localInput:
             lastLocalInput = Date()
@@ -693,7 +709,33 @@ final class MacConnection {
     // MARK: Commands
 
     func run(_ command: Command, timeout: TimeInterval = 15) async throws -> ReplyValue {
-        guard state == .connected || (state == .locked && command.allowedWhileLocked), let channel else {
+        // An older Mac closes the channel on a command it cannot decode: never send it one (PRD-code, `codeFeature`).
+        if command.isCode, !supportsCode {
+            throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for Claude Code. Update it on the Mac."))
+        }
+        switch command {
+        case .codeTermOpen, .codeTermResize, .codeTermClose:
+            if !supportsTerminal {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for the terminal. Update it on the Mac."))
+            }
+        default: break
+        }
+        // A Claude Code send during a reconnect waits up to 5 s for the session to come back before it fails, so a
+        // reply typed through a short drop still goes (C2 build log, 14:59).
+        if command.isCode, state == .connecting || isLost {
+            ConnectionLog.write("code command waits for the link (\(state))")
+            let end = uptime + 5
+            var nextKick = uptime
+            while uptime < end, state == .connecting || isLost {
+                // Ask for an attempt now and again: the retry timer may be waiting longer than this send can.
+                if uptime >= nextKick { kick(reason: "code-command"); nextKick = uptime + 0.5 }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            ConnectionLog.write("code command link wait over (\(state))")
+        }
+        let lockedOK = command.allowedWhileLocked
+            || (command.isCode && command.codeLockable && permissions.contains(.codeWhileLocked))
+        guard state == .connected || (state == .locked && lockedOK), let channel else {
             throw CommandFailure(.failed, state == .locked ? "The Mac is locked." : "Not connected to the Mac.")
         }
         commandID &+= 1
@@ -710,6 +752,13 @@ final class MacConnection {
                 }
             }
         }
+    }
+
+    /// Keys for this phone's terminal (PRD-code CODE-TERM-2). Never sent to a Mac without `codeTerminalFeature`: an
+    /// older Mac would close the channel on a frame type it does not know.
+    func sendTerminal(_ m: TerminalMessage) {
+        guard supportsTerminal, state == .connected, let channel else { return }
+        channel.send(Frame(.terminal, m.encoded()))
     }
 
     /// Fire and forget, for buttons; failures surface as a notice.
@@ -747,6 +796,14 @@ final class MacConnection {
         case .stopped: return "Stopped"
         }
     }
+
+    private var isLost: Bool { if case .lost = state { true } else { false } }
+
+    /// The Mac serves Ferry Code (its welcome lists `codeFeature`).
+    var supportsCode: Bool { welcome?.features?.contains(codeFeature) == true }
+
+    /// The Mac serves the terminal (its welcome lists `codeTerminalFeature`).
+    var supportsTerminal: Bool { supportsCode && welcome?.features?.contains(codeTerminalFeature) == true }
 
     var canSendInput: Bool { state == .connected && !paused && controlledBy == nil && permissions.contains(.input) }
 }

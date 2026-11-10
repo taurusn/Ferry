@@ -23,6 +23,10 @@ enum HostUIEvent: Sendable {
     case locked(Bool)
     case activity(phoneName: String, screen: Bool)
     case phonesChanged
+    /// Ferry Code: how many asks wait and how many sessions are live, for the menu (CODE-HOST-1).
+    case code(waiting: Int, sessions: Int)
+    /// A phone answered a Claude Code prompt: the pill says so for 3 s (CODE-HOST-3).
+    case codeAnswered(phoneName: String, text: String)
 }
 
 struct SessionSummary: Sendable, Equatable, Identifiable {
@@ -47,8 +51,14 @@ final class HostCore: @unchecked Sendable {
     let identity: HostIdentity
     let trust: TrustStore
     let history: History
+    /// Every Claude Code action a phone takes (PRD-code CODE-HOST-4).
+    let codeHistory: CodeHistory
     let injector = Injector()
     let commands: CommandRouter
+    /// Claude Code sessions, held prompts and answers (PRD-code).
+    let code = CodeService()
+    /// Connected phones with the Claude Code grant, read by the code service without touching this queue.
+    let codePhones = Mutex<Int>(0)
     private(set) var server: HostServer!
     private(set) var localInput: LocalInputMonitor!
     private(set) var sessionState: SessionStateMonitor!
@@ -95,6 +105,7 @@ final class HostCore: @unchecked Sendable {
         self.identity = identity
         self.trust = TrustStore(directory: supportDirectory)
         self.history = History(directory: supportDirectory)
+        self.codeHistory = CodeHistory(directory: supportDirectory)
         self.ui = ui
         self.commands = CommandRouter()
         if let d = UserDefaults.standard.data(forKey: "pairingBackoff"), let b = try? JSONDecoder().decode(PairingBackoff.self, from: d) {
@@ -103,6 +114,7 @@ final class HostCore: @unchecked Sendable {
             backoff = PairingBackoff()
         }
         commands.core = self
+        code.core = self
         localInput = LocalInputMonitor(injector: injector) { [weak self] in self?.localInputStarted() }
         sessionState = SessionStateMonitor(
             onLockChange: { [weak self] locked in self?.lockChanged(locked) },
@@ -114,6 +126,7 @@ final class HostCore: @unchecked Sendable {
 
     func start() {
         server.start()
+        code.start()
         localInput.start()
         sessionState.start()
         ui(.locked(isLocked))
@@ -324,6 +337,9 @@ final class HostCore: @unchecked Sendable {
     private func publishSessions() {
         updateStayAwake()
         updateAppNap()
+        let phones = trust.all
+        let granted = controls.values.filter { s in !s.oneShot && (phones.first { $0.id == s.phone.id }?.permissions.contains(.codeAnswer) ?? false) }.count
+        codePhones.withLock { $0 = granted }
         let list = controls.map { id, s in
             SessionSummary(id: s.phone.id, phoneName: s.phone.name, model: s.phone.model, active: id == activeID, address: s.address)
         }
@@ -339,6 +355,22 @@ final class HostCore: @unchecked Sendable {
             ProcessInfo.processInfo.endActivity(a)
             napActivity = nil
         }
+    }
+
+    // MARK: Claude Code (PRD-code)
+
+    /// Sends the Claude Code snapshot to every phone allowed to see it; each session applies its own grant.
+    func broadcastCode(_ snap: CodeSnapshot) {
+        queue.async { [self] in controls.values.forEach { $0.sendCode(snap) } }
+    }
+
+    func codeConnectedCount() -> Int { codePhones.withLock { $0 } }
+
+    func codeChanged(waiting: Int, sessions: Int) { ui(.code(waiting: waiting, sessions: sessions)) }
+
+    func codeAnswered(phoneName: String, text: String) {
+        HostLog.write("code \(phoneName) \(text)")
+        ui(.codeAnswered(phoneName: phoneName, text: text))
     }
 
     func reportActivity(_ session: ControlSession, screen: Bool) {
@@ -508,6 +540,7 @@ final class HostCore: @unchecked Sendable {
         guard let phone = trust.all.first(where: { $0.id == phoneID }) else { return }
         queue.async { [self] in
             for s in controls.values where s.phone.id == phoneID { s.updatePermissions(phone.permissions) }
+            publishSessions()
         }
     }
 

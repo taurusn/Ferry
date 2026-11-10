@@ -1,0 +1,827 @@
+import SwiftUI
+import FerryKit
+
+/// Ferry Code on the phone: the Mac's latest snapshot, the card queue, and the answers this phone sent
+/// (PRD-code 6.2, 6.3). The Mac sends a whole snapshot on every change, so this only keeps what the phone itself
+/// adds: which card is open, and what happened to an ask that left while its card was open.
+@MainActor @Observable
+final class CodeModel {
+    /// Why an open card's ask is no longer waiting.
+    enum Ended: Equatable {
+        case withdrawn(CodeWithdrawal)
+        /// It left the Mac's list without a recorded reason.
+        case gone
+    }
+
+    private(set) var snapshot: CodeSnapshot?
+    /// The card sheet is open.
+    var cardOpen = false
+    /// The ask the card shows. It stays set after the ask leaves the Mac's list, so the card can say what happened.
+    private(set) var currentID: String?
+    private(set) var ended: [String: Ended] = [:]
+    /// Asks as last seen, so a card can still draw one that has left.
+    private var lastSeen: [String: CodeAsk] = [:]
+    /// Answers on their way, by ask ID.
+    private(set) var sending: Set<String> = []
+    /// The Mac took the answer; the card waits for Claude Code to move on.
+    private(set) var sent: Set<String> = []
+    /// Why an answer was refused or failed, by ask ID, shown in rust.
+    private(set) var failures: [String: String] = [:]
+    /// Code is on screen, so the Mac reads the session list more often (CODE-LIST-1).
+    private(set) var watching = false
+    private var advance: Task<Void, Never>?
+
+    // MARK: Attention on every mode (CODE-NOTE-1, CODE-LIST-5)
+
+    /// The banner under the top band: an ask that just started needing you, shown once, for a few seconds.
+    private(set) var banner: CodeAsk?
+    /// Every ask the banner has already considered, so none shows twice.
+    private var bannered: Set<String> = []
+    private var bannerClear: Task<Void, Never>?
+    /// Asks whose leaving the journal already noted.
+    private var loggedGone: Set<String> = []
+
+    /// How many sessions need you: the top band's chip, the same count as the list's Needs you header.
+    var needsYouCount: Int {
+        var keys = Set(sessions.filter { $0.state == .needsYou }.map { "\($0.account)/\($0.sessionID)" })
+        for a in asks { keys.insert("\(a.account)/\(a.sessionID)") }
+        return keys.count
+    }
+
+    func dismissBanner() {
+        bannerClear?.cancel()
+        banner = nil
+    }
+
+    /// New asks since the last snapshot: one banner for the newest, unless the list or a card is already on screen.
+    private func noteArrivals(_ snap: CodeSnapshot, quietly: Bool) {
+        let fresh = snap.asks.filter { !bannered.contains($0.id) }
+        for a in fresh {
+            bannered.insert(a.id)
+            ConnectionLog.write("code ask shown \(a.id.prefix(8)) \(a.kind) waited=\(Int(Date().timeIntervalSince(a.arrivedAt) * 1000))ms")
+        }
+        if bannered.count > 500 { bannered = Set(snap.asks.map(\.id)) }
+        // Only what started needing you just now; asks already waiting when the link came up wait in the chip.
+        guard !quietly, let newest = fresh.filter({ Date().timeIntervalSince($0.arrivedAt) < 120 }).max(by: { $0.arrivedAt < $1.arrivedAt }) else { return }
+        let listOnScreen = visible && openRef == nil
+        guard !listOnScreen, !cardOpen else { return }
+        banner = newest
+        bannerClear?.cancel()
+        bannerClear = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, self?.banner?.id == newest.id else { return }
+            self?.banner = nil
+        }
+    }
+
+    // MARK: State for the session view (CODE-READ-1 to 4, CODE-SAY-1, 2)
+
+    /// What the phone knew about a session when it opened it, for one not (yet, or no longer) in the list.
+    struct SessionHint: Equatable {
+        var title: String
+        var folder: String
+        var place: String
+        var background: Bool
+    }
+
+    enum ReadState: Equatable { case loading, loaded, failed(String) }
+
+    /// The session open in the session view; it follows `continuedIn` to the session's new id.
+    private(set) var openRef: CodeSessionRef?
+    private(set) var openHint: SessionHint?
+    /// The conversation, oldest first.
+    private(set) var entries: [CodeEntry] = []
+    /// Older entries exist on the Mac before the first one here.
+    private(set) var hasMore = false
+    private(set) var facts: CodeSessionFacts?
+    private(set) var readState: ReadState = .loading
+    private(set) var loadingOlder = false
+    /// A session started from the phone came up in another permission mode than the one asked for (CODE-SET-8).
+    private(set) var startedNote: String?
+    /// Code is on screen: the open session is followed only then.
+    private var visible = false
+    /// The Mac streams this session's new entries to this phone.
+    private var following = false
+    /// Bumped whenever the open session changes, so a late reply for another one is dropped.
+    private var readGen = 0
+    /// Bumped only when the open session itself changes (never by a re-read after a reconnect), so a reply, interrupt
+    /// or stop that waited through a reconnect still settles the composer (lane c4, found 16:58).
+    private var sessionGen = 0
+    /// When the first page arrived: older pages load on scroll only after it has been drawn.
+    private(set) var firstPageAt: Date?
+
+    /// The composer's text, kept while a reply is sent or fails.
+    var draft = ""
+    private(set) var saying = false
+    /// Why the last reply, interrupt or stop failed, shown in rust; the text stays in the field.
+    private(set) var sayFailure: String?
+    /// Replies Ferry Host holds until Claude's question is answered; each leaves once it shows in the transcript.
+    private(set) var queued: [String] = []
+    /// What an interrupt or stop did, for a moment.
+    private(set) var controlNote: String?
+    private var controlNoteClear: Task<Void, Never>?
+    /// The composer has the keyboard, so the mode bar steps aside.
+    var composing = false
+
+    /// The open session's terminal (CODE-TERM-1 to 3), for the Terminal tab.
+    let terminal = CodeTerminalModel()
+
+    /// The New session sheet (CODE-NEW-1 to 6).
+    var newOpen = false
+    var newTab: NewTab = .new
+    enum NewTab: Hashable { case new, resume }
+
+    /// The open session as the Mac's list has it now.
+    var openInfo: CodeSessionInfo? {
+        guard let r = openRef else { return nil }
+        return sessions.first { $0.account == r.account && $0.sessionID == r.sessionID }
+    }
+
+    /// The oldest ask of the open session: while it waits, the composer sends nothing.
+    var openAsk: CodeAsk? {
+        guard let r = openRef else { return nil }
+        return asks.first { $0.account == r.account && $0.sessionID == r.sessionID }
+    }
+
+    var asks: [CodeAsk] { snapshot?.asks ?? [] }
+    var sessions: [CodeSessionInfo] { snapshot?.sessions ?? [] }
+
+    func ask(_ id: String) -> CodeAsk? { asks.first { $0.id == id } ?? lastSeen[id] }
+
+    /// The oldest ask for a session, for its row.
+    func ask(forSession s: CodeSessionInfo) -> CodeAsk? {
+        asks.first { $0.sessionID == s.sessionID && $0.account == s.account }
+    }
+
+    func accountName(_ id: String) -> String {
+        MacWords.account(snapshot?.status.accounts.first { $0.id == id }?.name ?? String(id.split(separator: "-").last ?? Substring(id)))
+    }
+
+    /// More than one account has sessions or asks: rows and cards carry the account (CODE-LIST-2).
+    var showsAccounts: Bool {
+        Set(sessions.map(\.account)).union(asks.map(\.account)).count > 1
+    }
+
+    // MARK: Snapshots
+
+    func apply(_ snap: CodeSnapshot) {
+        // The first list after connecting brings what was already waiting: the chip and the list carry it, no banner.
+        noteArrivals(snap, quietly: snapshot == nil)
+        snapshot = snap
+        for a in snap.asks { lastSeen[a.id] = a }
+        let live = Set(snap.asks.map(\.id))
+        if let b = banner, !live.contains(b.id) { dismissBanner() }
+        sending.formIntersection(live)
+        sent.formIntersection(live)
+        if let id = currentID, !live.contains(id), ended[id] == nil {
+            var w = snap.withdrawn.first { $0.askID == id }
+            // "Answered here" names the phone that answered; on any other phone it was another phone's answer.
+            if var x = w, x.reason == .answeredHere, let by = x.by, by != DeviceInfo.name {
+                x.reason = .answeredByPhone
+                w = x
+            }
+            ended[id] = w.map(Ended.withdrawn) ?? .gone
+            failures[id] = nil
+            scheduleAdvance(from: id, after: w?.reason == .answeredHere ? 1.5 : 3)
+        }
+        // The journal notes when this phone learned an ask had left, for the withdraw measure (section 4).
+        for id in lastSeen.keys where !live.contains(id) && !loggedGone.contains(id) {
+            loggedGone.insert(id)
+            let w = snap.withdrawn.first { $0.askID == id }
+            ConnectionLog.write("code ask gone \(id.prefix(8)) reason=\(w.map { "\($0.reason)" } ?? "none")")
+        }
+        if loggedGone.count > 200 { loggedGone = [] }
+        lastSeen = lastSeen.filter { live.contains($0.key) || $0.key == currentID }
+        // A card opened with nothing waiting (or whose queue emptied) closes.
+        if cardOpen, currentID == nil { cardOpen = false }
+    }
+
+    /// The phone lost its grant or switched Macs: nothing from before may stay on screen.
+    func reset() {
+        snapshot = nil
+        cardOpen = false
+        currentID = nil
+        ended = [:]
+        lastSeen = [:]
+        sending = []
+        sent = []
+        failures = [:]
+        advance?.cancel()
+        clearSession()
+        newOpen = false
+        terminal.reset()
+        dismissBanner()
+        bannered = []
+    }
+
+    // MARK: The card queue (CODE-ASK-8)
+
+    func open(_ askID: String? = nil) {
+        guard let id = askID ?? asks.first?.id else { return }
+        advance?.cancel()
+        ended = ended.filter { $0.key == id }
+        currentID = id
+        cardOpen = true
+    }
+
+    func closed() {
+        advance?.cancel()
+        currentID = nil
+        ended = [:]
+        cardOpen = false
+    }
+
+    /// Position of the open card among the waiting asks, nil once it has left.
+    var index: Int? { currentID.flatMap { id in asks.firstIndex { $0.id == id } } }
+
+    func step(_ delta: Int) {
+        guard !asks.isEmpty else { return }
+        let i = index ?? -1
+        let next = min(max(i + delta, 0), asks.count - 1)
+        guard next != i else { return }
+        advance?.cancel()
+        if let id = currentID, ended[id] != nil { ended[id] = nil }
+        currentID = asks[next].id
+    }
+
+    private func scheduleAdvance(from id: String, after seconds: Double) {
+        advance?.cancel()
+        advance = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.currentID == id else { return }
+            self.ended[id] = nil
+            self.lastSeen[id] = nil
+            if let next = self.asks.first {
+                self.currentID = next.id
+            } else {
+                self.currentID = nil
+                self.cardOpen = false
+            }
+        }
+    }
+
+    // MARK: Answers
+
+    func answer(_ ask: CodeAsk, _ decision: CodeDecision, via connection: MacConnection?) {
+        guard !sending.contains(ask.id), !sent.contains(ask.id), ended[ask.id] == nil else { return }
+        failures[ask.id] = nil
+        sending.insert(ask.id)
+        let tapped = Date()
+        ConnectionLog.write("code answer tap \(ask.id.prefix(8)) \(decision)")
+        #if DEBUG
+        if CodeFixture.active {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(600))
+                self?.fixtureAnswered(ask, decision)
+            }
+            return
+        }
+        #endif
+        guard let connection else {
+            sending.remove(ask.id)
+            failures[ask.id] = String(localized: "Not connected to the Mac. Nothing was sent.")
+            return
+        }
+        Task { [weak self] in
+            do {
+                _ = try await connection.run(.codeAnswer(CodeAnswer(askID: ask.id, digest: ask.digest, decision: decision)))
+                ConnectionLog.write("code answer done \(ask.id.prefix(8)) after=\(Int(Date().timeIntervalSince(tapped) * 1000))ms")
+                guard let self else { return }
+                self.sending.remove(ask.id)
+                // The Mac withdraws it with "answered here" once Claude Code has it; until then the card says Sent.
+                if self.asks.contains(where: { $0.id == ask.id }) { self.sent.insert(ask.id) }
+            } catch let f as CommandFailure {
+                self?.sending.remove(ask.id)
+                self?.failures[ask.id] = MacWords.local(f.message)
+            } catch {
+                self?.sending.remove(ask.id)
+                self?.failures[ask.id] = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Watching (CODE-LIST-1)
+
+    func setWatching(_ on: Bool, connection: MacConnection?) {
+        watching = on
+        sendWatch(connection)
+    }
+
+    /// Also on every new session with the Mac, so a reconnect brings the list back at once.
+    func sendWatch(_ connection: MacConnection?) {
+        guard let connection, connection.supportsCode, connection.permissions.contains(.codeAnswer) else { return }
+        let on = watching
+        Task { [weak self] in
+            guard case .code(let snap)? = try? await connection.run(.codeWatch(on)) else { return }
+            self?.apply(snap)
+        }
+    }
+
+    // MARK: Requests
+
+    /// Every C2 request goes through here, so the Debug fixture can answer without a Mac.
+    func run(_ command: Command, timeout: TimeInterval = 15) async throws -> ReplyValue {
+        #if DEBUG
+        if CodeFixture.active { return try await CodeFixture.reply(to: command, model: self) }
+        #endif
+        guard let connection = AppModel.shared.connection else {
+            throw CommandFailure(.failed, String(localized: "Not connected to the Mac. Nothing was sent."))
+        }
+        return try await connection.run(command, timeout: timeout)
+    }
+
+    /// A failure in the phone's own words: the Mac's sentences go through MacWords (lane c4).
+    static func message(_ error: Error) -> String {
+        (error as? CommandFailure).map { MacWords.local($0.message) } ?? error.localizedDescription
+    }
+
+    // MARK: Following a session (CODE-READ-1 to 3)
+
+    /// Opens the session view: the newest 200 entries, then the Mac streams new ones (`codeFollow`).
+    func openSession(_ ref: CodeSessionRef, hint: SessionHint) {
+        guard openRef != ref else { return }
+        if openRef != nil { stopFollowing() }
+        clearSession()
+        openRef = ref
+        openHint = hint
+        readNewest()
+    }
+
+    /// Back to the list: the Mac stops streaming.
+    func closeSession() {
+        stopFollowing()
+        clearSession()
+    }
+
+    private func clearSession() {
+        readGen += 1
+        sessionGen += 1
+        openRef = nil
+        openHint = nil
+        entries = []
+        hasMore = false
+        facts = nil
+        readState = .loading
+        loadingOlder = false
+        startedNote = nil
+        firstPageAt = nil
+        following = false
+        draft = ""
+        saying = false
+        sayFailure = nil
+        queued = []
+        controlNote = nil
+        composing = false
+    }
+
+    /// Code came on screen or went away (another mode, the app in the background): follow only while it shows.
+    func setVisible(_ on: Bool) {
+        visible = on
+        if on {
+            if openRef != nil { readNewest() }
+        } else {
+            stopFollowing()
+        }
+    }
+
+    /// A new session with the Mac: its follow is gone, so read again and follow again (CODE-READ-2).
+    func reconnected() {
+        following = false
+        if visible, openRef != nil { readNewest() }
+        terminal.reconnected()
+    }
+
+    /// The newest page, merged into what is shown (older pages stay), then follow.
+    private func readNewest(after: Date? = nil) {
+        guard let ref = openRef else { return }
+        readGen += 1
+        let gen = readGen
+        Task { [weak self] in
+            do {
+                let v = try await self?.run(.codeRead(ref, before: nil, limit: 200), timeout: 20)
+                guard let self, self.readGen == gen, self.openRef == ref, case .codeConversation(let conv)? = v else { return }
+                let first = self.readState != .loaded
+                self.merge(conv.entries, after: after)
+                if first { self.hasMore = conv.hasMore }
+                self.facts = conv.facts
+                self.readState = .loaded
+                if self.firstPageAt == nil { self.firstPageAt = Date() }
+                if let next = conv.continuedIn, next != ref.sessionID {
+                    self.continueIn(next)
+                } else {
+                    self.startFollowing(ref, gen: gen)
+                }
+            } catch {
+                guard let self, self.readGen == gen else { return }
+                if self.entries.isEmpty { self.readState = .failed(CodeModel.message(error)) }
+            }
+        }
+    }
+
+    private func startFollowing(_ ref: CodeSessionRef, gen: Int) {
+        guard visible else { return }
+        Task { [weak self] in
+            guard (try? await self?.run(.codeFollow(ref))) != nil else { return }
+            guard let self, self.readGen == gen, self.openRef == ref else { return }
+            // The Mac's first `codeEntries` after a follow repeats the newest 20 entries, which closes any gap
+            // since the read; merging by id makes the repeat harmless.
+            self.following = true
+        }
+    }
+
+    private func stopFollowing() {
+        guard following || openRef != nil else { return }
+        following = false
+        Task { [weak self] in _ = try? await self?.run(.codeFollow(nil)) }
+    }
+
+    /// Older entries, when the reader scrolls to the top (CODE-READ-3).
+    func loadOlder() {
+        guard let ref = openRef, hasMore, !loadingOlder, readState == .loaded, let first = entries.first?.id else { return }
+        loadingOlder = true
+        let gen = readGen
+        Task { [weak self] in
+            let v = try? await self?.run(.codeRead(ref, before: first, limit: 200), timeout: 20)
+            guard let self, self.readGen == gen else { return }
+            self.loadingOlder = false
+            guard self.openRef == ref, case .codeConversation(let conv)? = v else { return }
+            self.merge(conv.entries)
+            self.hasMore = conv.hasMore
+        }
+    }
+
+    /// New entries for the followed session: same id replaces (a tool line whose result arrived), new ones append.
+    func applyEntries(_ d: CodeEntriesDelta) {
+        guard let ref = openRef, d.session == ref else { return }
+        merge(d.entries)
+        if let f = d.facts { facts = f }
+        if let next = d.continuedIn, next != ref.sessionID { continueIn(next) }
+    }
+
+    /// The conversation goes on under a new session id (`continued-in`, spike S4): the same view keeps its place and
+    /// its entries; only what the new transcript adds after them joins it.
+    private func continueIn(_ next: String) {
+        guard let ref = openRef else { return }
+        stopFollowing()
+        openRef = CodeSessionRef(account: ref.account, sessionID: next)
+        readNewest(after: entries.last?.time)
+    }
+
+    /// Replaces by id and inserts new entries in time order. `after` drops entries no newer than it whose id is not
+    /// already here (a continued transcript may repeat the history under new ids).
+    private func merge(_ incoming: [CodeEntry], after: Date? = nil) {
+        guard !incoming.isEmpty else { return }
+        var list = entries
+        var index: [String: Int] = [:]
+        for (i, e) in list.enumerated() { index[e.id] = i }
+        var added = false
+        for e in incoming {
+            if let i = index[e.id] {
+                list[i] = e
+            } else {
+                if let after, e.time <= after { continue }
+                index[e.id] = list.count
+                list.append(e)
+                added = true
+                settleQueued(by: e)
+            }
+        }
+        if added {
+            // Stable by time: entries keep their order when times tie.
+            list = list.enumerated().sorted { a, b in
+                a.element.time == b.element.time ? a.offset < b.offset : a.element.time < b.element.time
+            }.map(\.element)
+        }
+        entries = list
+    }
+
+    /// A queued reply leaves once it shows in the transcript. One Ferry Host gave up on (an error note whose id
+    /// starts with `ferry-`, within 10 minutes) leaves too, and its text comes back to an empty field.
+    private func settleQueued(by e: CodeEntry) {
+        if e.kind == .prompt, let q = queued.firstIndex(where: { CodeModel.same($0, e.text) }) {
+            queued.remove(at: q)
+        } else if e.kind == .note, e.isError, e.id.hasPrefix("ferry-"), !queued.isEmpty {
+            let text = queued.removeFirst()
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
+        }
+    }
+
+    private static func same(_ a: String, _ b: String) -> Bool {
+        a.trimmingCharacters(in: .whitespacesAndNewlines) == b.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: Replying, interrupting, stopping (CODE-SAY-1, 2)
+
+    func say() {
+        guard let ref = openRef, !saying else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        saying = true
+        sayFailure = nil
+        let gen = sessionGen
+        Task { [weak self] in
+            do {
+                // The Mac answers once the reply shows in the transcript (up to 15 s) or once it is queued.
+                let v = try await self?.run(.codeSay(CodeSay(session: ref, text: text)), timeout: 45)
+                guard let self, self.sessionGen == gen else { return }
+                self.saying = false
+                guard case .codeSaid(let outcome)? = v else { return }
+                if CodeModel.same(self.draft, text) { self.draft = "" }
+                if outcome == .queued, !self.entries.contains(where: { $0.kind == .prompt && CodeModel.same($0.text, text) && $0.time > Date().addingTimeInterval(-60) }) {
+                    self.queued.append(text)
+                }
+            } catch {
+                guard let self, self.sessionGen == gen else { return }
+                self.saying = false
+                self.sayFailure = CodeModel.message(error)
+            }
+        }
+    }
+
+    /// Esc: the turn stops, the session stays.
+    func interrupt() { control(.interrupt) }
+    /// A background session ends; its conversation is kept.
+    func stop() { control(.stop) }
+
+    private enum Control { case interrupt, stop }
+
+    private func control(_ what: Control) {
+        guard let ref = openRef else { return }
+        sayFailure = nil
+        let gen = sessionGen
+        Task { [weak self] in
+            do {
+                // Both go through `claude attach` or `claude stop` on the Mac: allow it time.
+                _ = try await self?.run(what == .interrupt ? .codeInterrupt(ref) : .codeStop(ref), timeout: 45)
+                guard let self, self.sessionGen == gen else { return }
+                self.showControlNote(what == .interrupt
+                    ? String(localized: "Esc sent. The turn stops; the session stays.")
+                    : String(localized: "Stop sent. The session ends; its conversation is kept."))
+            } catch {
+                guard let self, self.sessionGen == gen else { return }
+                self.sayFailure = CodeModel.message(error)
+            }
+        }
+    }
+
+    private func showControlNote(_ s: String) {
+        controlNote = s
+        controlNoteClear?.cancel()
+        controlNoteClear = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.controlNote = nil
+        }
+    }
+
+    // MARK: Starting and resuming (CODE-NEW-1 to 6)
+
+    func openNew(_ tab: NewTab = .new) {
+        newTab = tab
+        newOpen = true
+    }
+
+    /// A session started or resumed from the sheet opens at once in its view (CODE-NEW-3).
+    func started(_ s: CodeStarted, hint: SessionHint, asked: CodeCare?) {
+        newOpen = false
+        closeSession()
+        openSession(s.session, hint: hint)
+        if let asked, let mode = s.permissionMode, mode != asked.permissionMode {
+            startedNote = String(localized: "Started in \(CodeWords.mode(mode)), not \(asked.word): the account's settings on the Mac decided.")
+        }
+    }
+
+    /// Opens a session from the list, the card first when it waits on you.
+    func openFromList(_ s: CodeSessionInfo) {
+        openSession(CodeSessionRef(account: s.account, sessionID: s.sessionID),
+                    hint: SessionHint(title: s.title, folder: s.folder, place: s.place, background: s.kind == .background))
+        if s.state == .needsYou, let a = ask(forSession: s) { open(a.id) }
+    }
+
+    func openFromAsk(_ a: CodeAsk) {
+        openSession(CodeSessionRef(account: a.account, sessionID: a.sessionID),
+                    hint: SessionHint(title: a.sessionTitle, folder: a.folder, place: a.place, background: a.place == "Background"))
+        open(a.id)
+    }
+
+    #if DEBUG
+    /// Test runs only: seeds the composer's states for screenshots.
+    func fixtureSeed(draft: String? = nil, queued: [String] = [], failure: String? = nil) {
+        if let draft { self.draft = draft }
+        self.queued = queued
+        sayFailure = failure
+    }
+    #endif
+
+    #if DEBUG
+    private func fixtureAnswered(_ ask: CodeAsk, _ decision: CodeDecision) {
+        guard var snap = snapshot else { return }
+        snap.asks.removeAll { $0.id == ask.id }
+        let outcome: CodeWithdrawal.Outcome
+        switch decision {
+        case .deny, .keepPlanning: outcome = .denied
+        default: outcome = .allowed
+        }
+        snap.withdrawn.insert(CodeWithdrawal(askID: ask.id, reason: .answeredHere, outcome: outcome, at: Date()), at: 0)
+        snap.at = Date()
+        apply(snap)
+    }
+
+    /// Test runs only: the Mac answers the open card itself (`FERRY_CODE_WITHDRAW` seconds after launch).
+    func fixtureWithdrawCurrent(reason: CodeWithdrawal.Reason, outcome: CodeWithdrawal.Outcome) {
+        guard var snap = snapshot, let id = currentID else { return }
+        snap.asks.removeAll { $0.id == id }
+        snap.withdrawn.insert(CodeWithdrawal(askID: id, reason: reason, outcome: outcome, at: Date()), at: 0)
+        snap.at = Date()
+        apply(snap)
+    }
+    #endif
+}
+
+// MARK: - Words shared by the list and the cards
+
+enum CodeWords {
+    /// "4 m", "2 h", "3 d": how long a session has been in its state.
+    static func age(_ since: Date, now: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(since)))
+        if s < 60 { return String(localized: "now") }
+        if s < 3600 { return String(localized: "\(s / 60) m") }
+        if s < 86_400 { return String(localized: "\(s / 3600) h") }
+        return String(localized: "\(s / 86_400) d")
+    }
+
+    /// "1:42 left" for a terminal countdown.
+    static func left(_ until: Date, now: Date) -> String {
+        let s = max(0, Int(until.timeIntervalSince(now).rounded(.up)))
+        return String(localized: "\(s / 60):\((s % 60).formatted(.number.precision(.integerLength(2...2)))) left")
+    }
+
+    static func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+
+    /// The last part of a folder path: `client-portal`. The Mac's home folder (`/Users/<name>`) reads "Home",
+    /// where Hatim starts his Personal sessions (spike S8).
+    static func folderName(_ path: String) -> String {
+        let parts = (path as NSString).pathComponents
+        if parts.count == 3, parts[0] == "/", parts[1] == "Users" { return String(localized: "Home") }
+        let name = (path as NSString).lastPathComponent
+        return name.isEmpty ? path : name
+    }
+
+    static func kindWord(_ k: CodeAskKind) -> String {
+        switch k {
+        case .permission: String(localized: "Approval")
+        case .question: String(localized: "Question")
+        case .plan: String(localized: "Plan")
+        }
+    }
+
+    /// The line under a needs-you row's title: what it waits for, with the command when it is short.
+    static func waitingLine(_ ask: CodeAsk) -> String {
+        switch ask.kind {
+        case .permission:
+            if let input = ask.input, input.kind == .command {
+                return "\(kindWord(.permission)) · \(ltr(input.text.split(separator: "\n").first.map(String.init) ?? input.text))"
+            }
+            return "\(kindWord(.permission)) · \(own(ask.summary ?? ask.tool))"
+        case .question: return "\(kindWord(.question)) · \(own(ask.questions.first?.question ?? ""))"
+        case .plan: return "\(kindWord(.plan)) · \(ask.summary.map(own) ?? String(localized: "ready to approve"))"
+        }
+    }
+
+    /// Permission modes in words, for plan approvals.
+    static func mode(_ m: String) -> String {
+        switch m {
+        case "bypassPermissions": String(localized: "Skip")
+        case "auto": String(localized: "Auto")
+        case "acceptEdits": String(localized: "Accept edits")
+        case "default", "manual": String(localized: "Ask each time")
+        case "plan": String(localized: "Plan")
+        case "dontAsk": String(localized: "Don't ask")
+        default: m
+        }
+    }
+
+    /// Makes invisible and direction-changing characters visible, so a command reads exactly as it will run
+    /// (review r1 F16). Each becomes a bracketed code point.
+    static func revealHidden(_ s: String) -> String {
+        var out = ""
+        for scalar in s.unicodeScalars {
+            let v = scalar.value
+            let hidden = (0x200B...0x200F).contains(v) || (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v)
+                || v == 0xFEFF || v == 0x00AD || v == 0x061C || v == 0x180E
+                || (scalar.properties.generalCategory == .format && v != 0x200D)
+            if hidden {
+                out += "⟦U+\(String(format: "%04X", v))⟧"
+            } else {
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
+    static func hasHidden(_ s: String) -> Bool { revealHidden(s) != s }
+
+    /// Commands, paths and code keep their own left-to-right order inside an Arabic line (PRD-code section 10):
+    /// wrapped in a left-to-right isolate, so a trailing `/*` or `"` never jumps to the other end.
+    static func ltr(_ s: String) -> String { "\u{2066}\(s)\u{2069}" }
+
+    /// Claude's words inside one of Ferry's lines keep the direction they were written in (a first-strong isolate), so
+    /// an English question's "?" stays at its end inside an Arabic line.
+    static func own(_ s: String) -> String { "\u{2068}\(s)\u{2069}" }
+
+    /// The first strong character decides: Arabic, Hebrew and their kin read right to left; any other letter left to
+    /// right. Text with no letters follows the left-to-right default of code.
+    static func isRightToLeft(_ s: String) -> Bool {
+        for u in s.unicodeScalars {
+            let v = u.value
+            if (0x0590...0x08FF).contains(v) || (0xFB1D...0xFDFF).contains(v) || (0xFE70...0xFEFF).contains(v) { return true }
+            if u.properties.isAlphabetic { return false }
+        }
+        return false
+    }
+
+    /// "Opus 5.5" from `claude-opus-5-5[1m]`, "Haiku 4.5" from `claude-haiku-4-5-20251001`; anything else as it is.
+    static func modelName(_ id: String) -> String {
+        var s = id.lowercased()
+        let wide = s.hasSuffix("[1m]")
+        if wide { s = String(s.dropLast(4)) }
+        guard s.hasPrefix("claude-") else { return id }
+        let parts = s.dropFirst(7).split(separator: "-").map(String.init)
+        guard let family = parts.first, family.allSatisfy(\.isLetter) else { return id }
+        let version = parts.dropFirst().filter { $0.count <= 2 && $0.allSatisfy(\.isNumber) }.prefix(2).joined(separator: ".")
+        let name = family.prefix(1).uppercased() + family.dropFirst() + (version.isEmpty ? "" : " " + version)
+        return wide ? name + " · 1M" : name
+    }
+
+    /// "today", "yesterday", "Sun" within the week, else "3 Nov".
+    static func day(_ d: Date, now: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDate(d, inSameDayAs: now) { return String(localized: "today") }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(d, inSameDayAs: y) { return String(localized: "yesterday") }
+        if now.timeIntervalSince(d) < 6 * 86_400 { return d.formatted(.dateTime.weekday(.abbreviated)) }
+        return d.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// The time for a past item: the clock today, else the day.
+    static func when(_ d: Date, now: Date) -> String {
+        Calendar.current.isDate(d, inSameDayAs: now) ? clock(d) : day(d, now: now)
+    }
+
+    /// A path with the home folder as `~`: `~/Desktop/Humain/Projects`.
+    static func shortPath(_ path: String) -> String {
+        let parts = (path as NSString).pathComponents
+        if parts.count >= 3, parts[0] == "/", parts[1] == "Users" {
+            return (["~"] + parts.dropFirst(3)).joined(separator: "/")
+        }
+        return path
+    }
+
+    /// The folder that holds this one, short: `~/Desktop`.
+    static func parentPath(_ path: String) -> String {
+        shortPath((path as NSString).deletingLastPathComponent)
+    }
+
+    /// The Mac's home folder, `/Users/<name>`, when this path is inside it.
+    static func home(of path: String) -> String? {
+        let parts = (path as NSString).pathComponents
+        guard parts.count >= 3, parts[0] == "/", parts[1] == "Users" else { return nil }
+        return "/Users/" + parts[2]
+    }
+
+    static func isHome(_ path: String) -> Bool {
+        let parts = (path as NSString).pathComponents
+        return path == "~" || (parts.count == 3 && parts[0] == "/" && parts[1] == "Users")
+    }
+}
+
+/// How careful a new session is, in the sheet's words and in Claude Code's flags (CODE-NEW-1).
+extension CodeCare {
+    var word: String {
+        switch self {
+        case .skip: String(localized: "Skip")
+        case .auto: String(localized: "Auto")
+        case .askFirst: String(localized: "Ask first")
+        case .planFirst: String(localized: "Plan first")
+        }
+    }
+
+    /// The permission mode the transcript should report once it starts.
+    var permissionMode: String {
+        switch self {
+        case .skip: "bypassPermissions"
+        case .auto: "auto"
+        case .askFirst: "default"
+        case .planFirst: "plan"
+        }
+    }
+
+    /// The flag Ferry Host starts it with, for the launch line.
+    var flag: String {
+        switch self {
+        case .skip: "--dangerously-skip-permissions"
+        case .auto: "--permission-mode auto"
+        case .askFirst: "--permission-mode default"
+        case .planFirst: "--permission-mode plan"
+        }
+    }
+}

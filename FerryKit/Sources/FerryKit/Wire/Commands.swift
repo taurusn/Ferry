@@ -54,15 +54,67 @@ public enum Command: Codable, Sendable, Equatable {
     case requestKeyframe
     // Session
     case takeOver
+    // Claude Code (PRD-code). Sent only to a Mac whose welcome lists `codeFeature`.
+    /// The phone shows Code (true) or left it (false); the reply is the current snapshot. Sets how often the Mac
+    /// reads the session list (CODE-LIST-1).
+    case codeWatch(Bool)
+    case codeAnswer(CodeAnswer)
+    // C2: following, replying, starting (PRD-code 6.4 to 6.6).
+    /// A page of the conversation: the newest `limit` entries, or those before the entry `before`.
+    case codeRead(CodeSessionRef, before: String?, limit: Int)
+    /// Stream this session's new entries as `HostEvent.codeEntries` (nil stops following).
+    case codeFollow(CodeSessionRef?)
+    case codeSay(CodeSay)
+    /// Esc: the turn stops, the session stays (CODE-SAY-2).
+    case codeInterrupt(CodeSessionRef)
+    /// A background session ends; its conversation is kept (CODE-SAY-2).
+    case codeStop(CodeSessionRef)
+    case codeNew(CodeNewSession)
+    case codeFolders(account: String)
+    case codeHistory(account: String, query: String?)
+    case codeResume(CodeSessionRef)
+    // C3: the terminal (PRD-code 6.7). Sent only to a Mac whose welcome lists `codeTerminalFeature`.
+    /// Attach to a background session at this size; one terminal per phone (a second open ends the first).
+    case codeTermOpen(CodeTermOpen)
+    /// The phone's terminal changed size (rotation, keyboard up or down, CODE-TERM-3).
+    case codeTermResize(id: UInt32, size: CodeTermSize)
+    /// Leaving the terminal detaches; the session keeps running (CODE-TERM-3, spike S3).
+    case codeTermClose(id: UInt32)
 
     /// Commands that change something on the Mac; the phone never resends these after a reconnect.
     public var changesState: Bool {
         switch self {
         case .getVolume, .listOutputDevices, .nowPlaying, .listRunningApps, .listInstalledApps, .appIcon, .systemStatus,
-             .listShortcuts, .copyFromMac, .requestKeyframe:
+             .listShortcuts, .copyFromMac, .requestKeyframe, .codeWatch, .codeRead, .codeFollow, .codeFolders, .codeHistory,
+             .codeTermResize, .codeTermClose:
             false
         default:
             true
+        }
+    }
+
+    /// A Ferry Code command: needs a Mac that lists `codeFeature`, and does not need this phone to be in control.
+    public var isCode: Bool {
+        switch self {
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeFolders,
+             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose: true
+        default: false
+        }
+    }
+
+    /// Ferry Code commands the "Also while the Mac is locked" switch lets through: reading and answering with
+    /// Claude Code's own choices, never anything in the phone's own words (CODE-SET-6). The Mac checks Steer
+    /// against the ask's real questions; this is the phone's early check.
+    public var codeLockable: Bool {
+        switch self {
+        case .codeWatch, .codeRead, .codeFollow, .codeFolders, .codeHistory: true
+        case .codeAnswer(let a):
+            switch a.decision {
+            // Only the Mac knows the offered labels; it refuses Other while locked.
+            case .answers: true
+            default: !a.decision.needsSteer()
+            }
+        default: false
         }
     }
 
@@ -85,6 +137,12 @@ public enum Command: Codable, Sendable, Equatable {
         case .pasteToMac, .copyFromMac: .clipboard
         case .openBulk: .files
         case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
+        // Steer is checked by the Mac against the ask itself (CodeDecision.needsSteer with its questions).
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory: .codeAnswer
+        // The phone's own words or a session started or stopped: Steer, which also needs Answer (normalizedForCode).
+        case .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeResume: .codeSteer
+        // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
+        case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
         }
     }
 
@@ -240,6 +298,13 @@ public enum ReplyValue: Codable, Sendable, Equatable {
     case volume(VolumeState)
     case screenStarted(channelToken: Data)
     case channelToken(Data)
+    case code(CodeSnapshot)
+    case codeConversation(CodeConversation)
+    case codeSaid(CodeSayOutcome)
+    case codeStarted(CodeStarted)
+    case codeFolders([CodeFolder])
+    case codeHistory([CodePastSession])
+    case codeTermOpened(CodeTermOpened)
 }
 
 public struct Reply: Codable, Sendable, Equatable {
@@ -309,6 +374,10 @@ public enum HostEvent: Codable, Sendable, Equatable {
     case screenError(String)
     /// The Mac's addresses changed (CONN-17); older phones cannot decode this and ignore it.
     case addresses([HostAddress])
+    /// Ferry Code changed: sessions, asks or withdrawals (PRD-code). Sent only to phones with the Claude Code grant.
+    case code(CodeSnapshot)
+    /// New entries in the session this phone follows (CODE-READ-2).
+    case codeEntries(CodeEntriesDelta)
 }
 
 /// When one input reached the Mac: the phone computes latency as injected minus offset minus touchTime.

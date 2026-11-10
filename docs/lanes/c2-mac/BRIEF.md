@@ -1,0 +1,47 @@
+# Lane c2-mac: Ferry Code milestone C2, the Mac side
+
+Started 2026-11-10 by the lead (session 47e42d38). Hatim is away and asked for no questions: decide, record in your log, continue. **Do not create agents. No commits, no pushes.** Plain commands only: absolute paths, no `cd` chains, no `$(...)`; multi-step work in a script under `docs/lanes/c2-mac/` or `spikes/code-c2/`.
+
+## Read first
+1. `/Users/hatim/Desktop/ferry/CLAUDE.md`, then `docs/PRD-code.md` sections 6.4, 6.5, 6.6, 9, 12 (C2 row) and Appendix C (what C1 found).
+2. Spikes: `docs/spikes/code-s3-reply-race.md` (the reply guard, the only P0 ever raised), `code-s4-bring-here.md`, `code-s8-accounts.md` (accounts, trust, `--bg` with no terminal).
+3. The contract, final: `FerryKit/Sources/FerryKit/Wire/CodeSession.swift` and the C2 cases in `Wire/Commands.swift` (`codeRead`, `codeFollow`, `codeSay`, `codeInterrupt`, `codeStop`, `codeNew`, `codeFolders`, `codeHistory`, `codeResume`; replies `codeConversation`, `codeSaid`, `codeStarted`, `codeFolders`, `codeHistory`; event `codeEntries`). If it truly cannot work, say so in your report; do not change it silently (the phone lane builds against it now).
+4. C1's Mac code you extend: `FerryHost/Code/*.swift` (CodeService, Transcript, CodeAsks, ClaudeEnvironment, HookServer), `FerryHost/Session/ControlSession.swift`, `CommandRouter.swift`, `HostCore.swift`, `FerryHost/App/TestHooks.swift`. C1 harness to copy from: `spikes/code-c1/c1.py`, `host.sh`.
+
+## You own
+New files in `FerryHost/Code/` (for example `CodeConversation.swift`, `CodeRunner.swift`), edits to `CodeService.swift`, `ControlSession.swift`, `CommandRouter.swift`, `HostCore.swift`, `TestHooks.swift`, and `spikes/code-c2/`. Nothing in `Ferry/` (the phone lane owns it) and nothing in FerryKit.
+
+## Build
+- Through the lock only: `/Users/hatim/Desktop/ferry/scripts/lanes/xb.sh gen` after adding files, then `/Users/hatim/Desktop/ferry/scripts/lanes/xb.sh -scheme FerryHost -configuration Debug -destination 'platform=macOS' build`.
+- Check `df -h /System/Volumes/Data` before builds; under 3 GB stop and report.
+- The host build fails until `CommandRouter.run` covers the new cases: add them as "Handled by the session" like `.codeWatch`.
+
+## What to build
+1. **Conversation** (CODE-READ-1 to 4): transcript to `[CodeEntry]`. Prompts are `user` entries whose content is a string (skip `isMeta`, tool results, `<command-name>`/system-reminder noise; a local slash command may be a `note`). Replies are assistant text blocks (Markdown). Thinking is never sent. A tool is one entry per `tool_use` id, its `result` from the matching `tool_result` (first 2 KB), `isError`, the text from `Transcript.step`-style words ("Edited PRD.md", "Ran make test"); Claude Code writes each tool result twice (bare, then with `permissionDecision`, C1 finding): dedupe by tool_use id. Paging: the newest `limit` (cap 200) entries, or those before the entry id `before`; `hasMore`. Facts from the transcript and `claude agents --json` (background `id`). `continuedIn` from a `continued-in` entry (spike S4).
+2. **Follow** (CODE-READ-2): one followed session per phone control session; tail the transcript every 250 ms while followed; send `HostEvent.codeEntries` with new or changed entries (a tool line whose result arrived is sent again with the same id) only to that control session; stop on `codeFollow(nil)`, on session end and on revoke.
+3. **Reply** (CODE-SAY-1), background sessions: `claude attach <backgroundID>` in a pseudo-terminal Ferry Host owns (forkpty or openpty plus `Process`), the account's environment (`ClaudeEnvironment.environment(for:)`), a reader that **never stops draining** (S3: a stalled reader makes attach stop reading keys). The guard, exactly as S3 proved it: send only while CodeService holds no ask for that session and a fresh `claude agents --json` read says the session is not `waiting`; send the text whole as one bracketed paste (`ESC[200~`text`ESC[201~`); check the guard again; then `\r`. If an ask arrived between paste and Enter, do not send Enter; once the dialog has closed, Ctrl+U and send again whole. Reply `.queued` when it had to wait, and send it when clear (give up after 10 minutes with a failure). `.delivered` only when a `user` entry with that text shows in the transcript (15 s), then detach by closing the pty (S3: the session keeps running; attach posts no turn). Interactive sessions in a terminal app: fail with "This session lives in <place>. Type at the Mac, or bring it here." (Bring here, CODE-SAY-4, is not in this lane.)
+4. **Interrupt** (Esc through the same attach path) and **Stop** (`claude stop <backgroundID>`), background sessions only; interactive ones fail with the sentence above.
+5. **New** (CODE-NEW-1, 2, 5): `claude --bg` with an argument array, cwd the folder, stdin and stdout pipes, **no terminal**, the account's environment. Flags: `skip` = `--dangerously-skip-permissions`; `auto` = `--permission-mode auto`; `askFirst` = `--permission-mode default`; `planFirst` = `--permission-mode plan`; always `--chrome` (Hatim's launches have it); `--model` when given; the name flag from `claude --help` when given; the prompt last. Parse the background id from its output ("backgrounded · <id>"), then the full sessionId from `claude agents --json` (match `id`). `Workspace not trusted` on stderr is a clean failure: "<account name> has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt." Never answer a trust dialog and never edit a trust record (principle 2; the safety check refuses it too). Only accounts with `canStart`.
+6. **Folders** (CODE-NEW-5): per account, the newest transcript of each `projects/*` folder gives the cwd (from its first `user` or `attachment` lines) and the last use; newest 40; `trusted` read from the account's `.claude.json` `projects[<path>].hasTrustDialogAccepted` (read only), nil if unknown. Hatim's Personal trusts no folder on disk (S8).
+7. **History and Resume** (CODE-NEW-6): the account's newest 60 main transcripts (not `subagents/`), title (`ai-title` or `custom-title`), last prompt, cwd, mtime, `running` from the live list. Resume: if running, return it; else `claude --bg --resume <sessionID>` with the same flags as `skip` (his launch).
+8. **Policy** in `ControlSession`: reads (`codeRead`, `codeFollow`, `codeFolders`, `codeHistory`) need `codeAnswer`; `codeSay`, `codeInterrupt`, `codeStop`, `codeNew`, `codeResume` need `codeSteer` and `codeAnswer`; while the Mac is locked only the reads pass, and only with `codeWhileLocked` (the generic check already uses `codeLockable`). Like C1, code commands do not need the phone to be in control.
+9. **Test hooks** (Debug, `FERRY_TEST_HOOKS=1`): `code-new:<CodeNewSession JSON>`, `code-say:<CodeSay JSON>`, `code-interrupt:<CodeSessionRef JSON>`, `code-stop:<ref>`, `code-read:<ref>`; each logs its result to the host log (and writes JSON results to `~/Library/Application Support/Ferry Host/test-code-c2.json` so a script can read them).
+
+## Exit test (PRD-code section 12, C2), on real Haiku sessions (`model: "haiku"`)
+Write `spikes/code-c2/c2.py` in the style of `spikes/code-c1/c1.py`. Start the test host with `/Users/hatim/Desktop/ferry/spikes/code-c1/host.sh` (it stops the /Applications Ferry Host). Test folder `~/Desktop/.ferry-c2` (not a git repository; HUMAIN trusts folders under `~/Desktop`, S8).
+- (a) New: HUMAIN, care `auto`, prompt "Create a file hello.txt containing the word hi, then reply done." The file appears with "hi"; `codeStarted` names the session; its transcript reports the permission mode.
+- (b) Reply mid-task: a background HUMAIN session given a long task (for example "Count slowly: run `sleep 4` five times, one Bash call each, then reply done"), and while it works `code-say` "Also create reply.txt containing the word yes". The reply shows **once** in the transcript as a user entry; reply.txt appears.
+- (c) The guard: a background session in Manual (`askFirst`) that asks (a Bash call); `code-say` while Ferry holds the ask must come back `.queued`, send nothing into the dialog, and go once the ask is answered (answer it with `code-answer` from C1's hooks).
+- (d) Interrupt and stop on a background session; the transcript or `claude agents --json` shows each.
+- (e) Untrusted: Personal, `~/Desktop/.ferry-c2` → the clean "not trusted" failure, nothing drawn, no session started.
+- (f) Read and follow: `code-read` returns the conversation of (a) with the prompt, a tool line and the reply.
+Save evidence in `spikes/code-c2/out/<case>/`. Every check from an independent witness (files, transcripts), never the host's own log alone.
+
+## Rules
+- Haiku only for test sessions. Never load Hatim's hooks in tests unless the case needs them; never touch `~/.claude/settings.json` (Connect on his real file is his click).
+- Stop and `claude rm` every session you start, remove `~/Desktop/.ferry-c2` at the end.
+- At the end: copy the new Debug Ferry Host to /Applications and open it as a normal app, as in `spikes/code-c1/install_daily.sh` (stop the test host by exact PID first; no phones.json changes).
+- Keep `docs/lanes/c2-mac/LOG.md` with a `## CHECKPOINT` block at the top, rewritten at each milestone and at least every 20 minutes; times from `date`.
+
+## Report (under 400 words)
+What works with its evidence path, what fails or was not done, the exact contract behaviours the phone must know (when `.queued` turns into delivered, error sentences), and anything you changed outside your files.

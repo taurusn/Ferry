@@ -6,7 +6,7 @@
       "localizations" : {
         "ar" : {
           "stringSet" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "values" : [
               "اقفل الـ Mac بـ ${applicationName}"
             ]
@@ -16,7 +16,8 @@
           "stringSet" : {
             "state" : "new",
             "values" : [
-              "Lock my Mac with ${applicationName}"
+              "Lock my Mac with ${applicationName}",
+              "Close my Mac with ${applicationName}"
             ]
           }
         }

@@ -35,6 +35,19 @@ struct WireCommandsTests {
         .startScreen(screen), .startScreen(ScreenRequest(display: 1, maxWidth: 100, maxHeight: 100)),
         .updateScreen(screen), .stopScreen, .requestKeyframe,
         .takeOver,
+        .codeWatch(true), .codeWatch(false),
+        .codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .allowOnce)),
+        .codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .answers(["Which?": "Blue, Red"]))),
+        .codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .approvePlan(mode: "acceptEdits"))),
+        .codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: nil, limit: 200), .codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: "u1", limit: 50),
+        .codeFollow(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeFollow(nil),
+        .codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "and make the tests pass")),
+        .codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
+        .codeNew(CodeNewSession(account: "~/.claude-humain", folder: "/Users/x/p", prompt: "fix it", name: "fix", model: "haiku", care: .skip)),
+        .codeFolders(account: "~/.claude-personal"), .codeHistory(account: "~/.claude-personal", query: "linen"), .codeHistory(account: "~/.claude-humain", query: nil),
+        .codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
+        .codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), size: CodeTermSize(cols: 58, rows: 30))),
+        .codeTermResize(id: 3, size: CodeTermSize(cols: 120, rows: 24)), .codeTermClose(id: 3),
     ]
 
     static func caseName(_ c: Command) -> String {
@@ -73,10 +86,24 @@ struct WireCommandsTests {
         case .stopScreen: "stopScreen"
         case .requestKeyframe: "requestKeyframe"
         case .takeOver: "takeOver"
+        case .codeWatch: "codeWatch"
+        case .codeAnswer: "codeAnswer"
+        case .codeRead: "codeRead"
+        case .codeFollow: "codeFollow"
+        case .codeSay: "codeSay"
+        case .codeInterrupt: "codeInterrupt"
+        case .codeStop: "codeStop"
+        case .codeNew: "codeNew"
+        case .codeFolders: "codeFolders"
+        case .codeHistory: "codeHistory"
+        case .codeResume: "codeResume"
+        case .codeTermOpen: "codeTermOpen"
+        case .codeTermResize: "codeTermResize"
+        case .codeTermClose: "codeTermClose"
         }
     }
 
-    static let commandCaseCount = 34
+    static let commandCaseCount = 48
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -120,6 +147,13 @@ struct WireCommandsTests {
             (.pasteToMac(.text("t")), .clipboard), (.copyFromMac, .clipboard), (.openBulk, .files),
             (.startScreen(Self.screen), .screen), (.updateScreen(Self.screen), .screen), (.stopScreen, .screen), (.requestKeyframe, .screen),
             (.systemStatus, []), (.cancel(requestID: 1), []), (.takeOver, []), (.keyboardClosed(fieldID: "f"), []), (.setPasteApps(["a"]), []),
+            (.codeWatch(true), .codeAnswer), (.codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .allowAlways)), .codeAnswer),
+            (.codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: nil, limit: 1), .codeAnswer), (.codeFollow(nil), .codeAnswer),
+            (.codeFolders(account: "a"), .codeAnswer), (.codeHistory(account: "a", query: nil), .codeAnswer),
+            (.codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "t")), .codeSteer), (.codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
+            (.codeNew(CodeNewSession(account: "a", folder: "f", prompt: "p", care: .auto)), .codeSteer), (.codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
+            (.codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "a", sessionID: "s"), size: CodeTermSize(cols: 80, rows: 24))), .codeTerminal),
+            (.codeTermResize(id: 1, size: CodeTermSize(cols: 80, rows: 24)), .codeTerminal), (.codeTermClose(id: 1), .codeTerminal),
         ]
         #expect(Set(expected.map { Self.caseName($0.0) }).count == Self.commandCaseCount)
         for (c, p) in expected { #expect(c.requiredPermission == p, "\(c)") }
@@ -179,6 +213,13 @@ struct WireCommandsTests {
         .volume(VolumeState(level: nil, muted: nil, deviceName: "HDMI")),
         .screenStarted(channelToken: Data(repeating: 6, count: 32)),
         .channelToken(Data(repeating: 7, count: 32)),
+        .code(CodeSnapshot(status: CodeStatus(hooks: .notConnected), at: Date(timeIntervalSince1970: 1_794_000_000))),
+        .codeConversation(CodeConversation(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), entries: [CodeEntry(id: "u1", kind: .prompt, text: "fix it", time: Date(timeIntervalSince1970: 1_794_000_000)), CodeEntry(id: "t1", kind: .tool, text: "Ran make test", tool: "Bash", detail: "make test", result: "ok", isError: false, parent: "a1", truncated: true, time: Date(timeIntervalSince1970: 1_794_000_001))], hasMore: true, facts: CodeSessionFacts(model: "claude-haiku-5-5", effort: "high", permissionMode: "bypassPermissions", folder: "/Users/x/p", branch: "main", started: Date(timeIntervalSince1970: 1_794_000_000), backgroundID: "6cb90cb2"), continuedIn: "s2")),
+        .codeSaid(.delivered), .codeSaid(.queued),
+        .codeStarted(CodeStarted(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), backgroundID: "6cb90cb2", permissionMode: "bypassPermissions")),
+        .codeFolders([CodeFolder(path: "/Users/x/p", account: "~/.claude-humain", lastUsed: Date(timeIntervalSince1970: 1_794_000_000), trusted: true)]),
+        .codeHistory([CodePastSession(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), title: "Fix", folder: "/Users/x/p", lastPrompt: nil, lastActive: Date(timeIntervalSince1970: 1_794_000_000), running: false)]),
+        .codeTermOpened(CodeTermOpened(id: 7, backgroundID: "6cb90cb2", size: CodeTermSize(cols: 58, rows: 30))),
     ]
 
     static func valueName(_ v: ReplyValue) -> String {
@@ -196,12 +237,19 @@ struct WireCommandsTests {
         case .volume: "volume"
         case .screenStarted: "screenStarted"
         case .channelToken: "channelToken"
+        case .code: "code"
+        case .codeConversation: "codeConversation"
+        case .codeSaid: "codeSaid"
+        case .codeStarted: "codeStarted"
+        case .codeFolders: "codeFolders"
+        case .codeHistory: "codeHistory"
+        case .codeTermOpened: "codeTermOpened"
         }
     }
 
     @Test("every reply value and every failure kind round trips")
     func replies() throws {
-        #expect(Set(Self.values.map(Self.valueName)).count == 13)
+        #expect(Set(Self.values.map(Self.valueName)).count == 20)
         for (i, v) in Self.values.enumerated() {
             let r = Reply(id: UInt32(i), result: .success(v))
             #expect(try WireJSON.decode(Reply.self, from: WireJSON.encode(r)) == r, "\(v)")
@@ -244,6 +292,8 @@ struct WireCommandsTests {
         .inputTimings([InputTiming(seq: 1, touchTime: 9_007_199_254_740_993, injected: UInt64.max - 1)]),
         .screenError("Screen Recording is off for Ferry Host."),
         .addresses([HostAddress("10.2.30.15", kind: .lan), HostAddress("100.64.0.1", kind: .tunnel)]),
+        .code(CodeSnapshot(status: CodeStatus(hooks: .connected, claudeVersion: "2.1.322"), at: Date(timeIntervalSince1970: 1_794_000_000))),
+        .codeEntries(CodeEntriesDelta(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), entries: [CodeEntry(id: "r1", kind: .reply, text: "**done**", time: Date(timeIntervalSince1970: 1_794_000_002))], continuedIn: nil)),
     ]
 
     static func eventName(_ e: HostEvent) -> String {
@@ -265,12 +315,14 @@ struct WireCommandsTests {
         case .inputTimings: "inputTimings"
         case .screenError: "screenError"
         case .addresses: "addresses"
+        case .code: "code"
+        case .codeEntries: "codeEntries"
         }
     }
 
     @Test("every host event round trips, including nil payloads and 64-bit times above 2^53")
     func hostEvents() throws {
-        #expect(Set(Self.events.map(Self.eventName)).count == 17)
+        #expect(Set(Self.events.map(Self.eventName)).count == 19)
         for e in Self.events {
             #expect(try WireJSON.decode(HostEvent.self, from: WireJSON.encode(e)) == e, "\(e)")
         }

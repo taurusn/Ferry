@@ -109,6 +109,9 @@ final class CommandRouter: @unchecked Sendable {
             done(.failure(CommandFailure(.unsupported, "Screen arrives in a later build.")))
         case .takeOver:
             done(.success(.done))
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeFolders,
+             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose:
+            done(.failure(CommandFailure(.failed, "Handled by the session.")))
         }
     }
 

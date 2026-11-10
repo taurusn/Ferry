@@ -1,0 +1,154 @@
+Moshi Docs — Install, SSH/Mosh, Hooks, tmux & Herdr
+Search
+⌘KDocsLearnCompareThemesPricingGet Moshi
+SearchDocsLearnCompareThemesPricing
+Get Moshi
+Docs
+Moshi documentation
+Everything to run coding agents from your phone: install the app, connect to your own machine over SSH or Mosh, wire up agent hooks, and pair a multiplexer like tmux, Zellij, or Herdr.
+Browse guidesPricing
+Start here
+Step 1
+What Moshi does
+Moshi is a mobile terminal for long-running coding agents, shells, and tmux sessions on a machine you already control.
+read
+Step 2
+Install and prepare a host
+Install the app, prepare SSH or mosh on your Mac, Linux box, VPS, WSL on Windows, or homelab machine, then Easy Pair your first connection.
+read
+Step 3
+Install moshi-hook
+Every way to install the moshi-hook daemon on a host — the one-line script, Homebrew, WSL, the experimental Windows preview, and manual binaries — plus running it as a service, updating, and uninstalling.
+read
+Step 4
+Run your first session
+Connect to an Easy Pair or manually saved host, start your agent, switch away, and come back without losing the terminal.
+read
+Step 5
+Hooks
+Install moshi-hook so supported coding agents can talk to Moshi — and see which integrations include inbox events, approvals, and the native Chat View.
+read
+Start
+What Moshi does
+Moshi is a mobile terminal for long-running coding agents, shells, and tmux sessions on a machine you already control.
+Install and prepare a host
+Install the app, prepare SSH or mosh on your Mac, Linux box, VPS, WSL on Windows, or homelab machine, then Easy Pair your first connection.
+Run your first session
+Connect to an Easy Pair or manually saved host, start your agent, switch away, and come back without losing the terminal.
+Connections
+Connections and authentication
+Connection types, password and key auth, host key verification, agent forwarding, jump hosts, mosh port ranges, ET over TCP, custom paths, and credential storage.
+Terminal sessions
+How Moshi keeps sessions usable on mobile: mosh, SSH fallback, active sessions, reconnect behavior, and the MOSHI_CLIENT flag.
+Tailscale
+Reach Macs, Linux hosts, and WSL on Windows with no public IP through your tailnet — addresses, mosh over Tailscale, sleep behavior, and common connection failures.
+Osewa
+Osewa keeps your session on the host and reaches it over QUIC, or TLS over TCP when UDP is blocked. Set it up once per host, then pick it as the connection type.
+Multiplexer
+Multiplexers
+Which terminal multiplexers Moshi supports and how deeply — detection, session picker, remote approvals, shortcut panels, hooks, and the moshi launcher.
+tmux
+Use tmux as the durable workspace behind Moshi, including attach patterns, window switching, and agent workflows.
+Zellij
+Use Zellij as the durable workspace behind Moshi — detection, session picker, tab and pane shortcuts, and mobile-friendly layout tips.
+Herdr
+Use Herdr as an agent-aware workspace behind Moshi — detection, session picker, the Herdr shortcut panel, and hook integration.
+Rex
+Reach the agents running in your Rex sessions from your phone or browser — session picker, terminal view, live agent status, and Chat View, through moshi-hook.
+Migrate, Dump and Restore
+Move your workspaces and agent conversations to another multiplexer, or save them to a file and bring them back after a reboot.
+Sidebar
+Every workspace, tab and agent on the host in one list, with live agent status. Tap one to jump straight to it.
+Input
+Scrolling and scrollback
+Scroll the visible view, understand what the in-app scrollback holds and where mosh’s gap comes from, and use tmux copy mode for full host-side history.
+Voice and dictation
+Choose a speech engine, download local models or bring your own API key, set languages, use chat mode, and review transcription history.
+Gestures
+Bind taps, swipes, pinches, drags, and long-presses on the terminal, header, toolbar, and D-pad, and drive mouse-aware programs like tmux, herdr, and vim by touch.
+Clipboard and copy/paste
+Paste into the terminal, select and copy from it, write to the iOS clipboard from the host with OSC 52, and work around wrapped-code copy issues.
+Keyboard and shortcuts
+Toolbar controls, hardware keyboard shortcuts, Option-as-Meta, custom shortcuts, advanced multi-step bindings, and the D-pad.
+CJK and IME input
+Korean, Japanese, and Chinese IMEs work through iOS in the terminal, in coding-agent prompts, and in chat mode — plus the locale your host needs for UTF-8 output.
+Settings
+Licensing and sharing
+How an App Store, Google Play, or web purchase becomes a Moshi license, how devices join that license for shared features, and how unified push works.
+Personalization
+One theme drives the whole app, not just the terminal. Pick a font with proper CJK fallback, a cursor, an app icon, and a UI language.
+Free vs Pro
+What ships in the free tier, what Pro unlocks, why mosh and automatic tmux or Herdr reattach are reasons people upgrade, and how billing, restores, and license sharing work.
+Security and sync
+Biometric checks, iCloud settings sync, optional credential sync, Keychain storage, SSH host key checks, paired phones, and practical safety boundaries.
+Integrations
+Agents & Usages
+Scan, search, and answer agent approvals, questions, and turn completions in one feed; track Claude Code, Codex, OpenCode, and coding-plan rate limits per account.
+Apple Watch
+Native watchOS companion: answer approvals, browse the inbox, glance at rate-limit usage, and pin a usage complication to your face.
+Image and file paste
+One-tap paste from the phone to a coding agent — screenshots, photos, PDFs, logs, anything iOS can hand off.
+Install moshi-hook
+Every way to install the moshi-hook daemon on a host — the one-line script, Homebrew, WSL, the experimental Windows preview, and manual binaries — plus running it as a service, updating, and uninstalling.
+Install Moshi Desktop
+Moshi Desktop from zero — what the server and client actually are, how to run both on your machine, why the agent hooks are required, and how to reach remote hosts over your own SSH.
+Hooks
+Install moshi-hook so supported coding agents can talk to Moshi — and see which integrations include inbox events, approvals, and the native Chat View.
+Hook settings
+Every persistent moshi-hook setting: its default, what it changes, whether it needs a daemon restart, and which ones you can flip from the app.
+End-to-end encryption
+Turn on end-to-end encryption for a host so approvals, prompts, and usage leave it sealed. Only your phones can read them, and Moshi's servers can't approve anything for you.
+Chat View
+Turn a live coding-agent terminal into a phone-native conversation without replacing the terminal or sending its transcript through Moshi's servers.
+Inline visuals
+When a picture explains it better, Claude Code and Codex can answer with a chart, diagram, table, or mockup that appears right inside the reply.
+Moshi CLI
+The short moshi command — a project tmux launcher and one-shot diff viewer that ships with moshi-hook.
+Moshi Skill
+A skills-format package your agent reads so you don't have to — Easy Pair host setup, Herdr-first multiplexers, tmux fallbacks, and moshi-hook.
+Live Activity
+Surface agent events on the iOS lock screen and Dynamic Island while a session is running.
+Diff viewer
+Review what your agent just changed, right from the iOS app. Served by moshi-hook, diff contents stay on the host.
+Browser preview
+Open any HTTP server running on your host in the in-app browser, forwarded over SSH. No public tunnel, no port-juggling.
+Simulator preview
+Open the iOS Simulators and Android emulators on your Mac inside Moshi, streamed by Mata through the same SSH session as your terminal. Touch them live, no public tunnel.
+Push notifications and webhooks
+Enable push, copy your API token, test notifications, send custom webhook alerts, and fan out agent pushes across devices on the same license.
+Files and image sharing
+Upload images to get a short, expiring URL you can paste anywhere, attach files to an agent prompt in chat mode, and browse the files on your host.
+Help
+Troubleshooting
+Connection failures, UDP firewalls, locked keychains, missing pushes, CJK locale fixes, dictation problems, and hook diagnostics.
+Debugging the gateway
+Chat View, diff, and browser preview ride on a local gateway at 127.0.0.1:24543. When they go quiet, this is the page to walk through.
+Debugging the session picker
+The session picker is built from one command Moshi runs over SSH at connect time. When your sessions are missing, run that same command by hand — it fails in a handful of specific, fixable ways.
+Debugging Chat View
+Chat View becomes available only after three things line up on the host. Each has its own symptom and its own one-line check.
+Reporting a bug
+A report with the setup, the versions, a side-by-side of expected and actual, and the transcript or logs usually gets fixed without a single follow-up question.
+Every coding agent, in your pocket. Real SSH & Mosh to your own machine.
+App StoreGoogle Play
+Product
+Moshi
+Moshi Desktop
+Mata
+Pricing
+Resources
+Docs
+Learn
+Themes
+GitHub
+Compare
+T3 Code
+Orca
+Paseo
+Termius
+Blink Shell
+Secure ShellFish
+Happy
+Kittylitter
+Claude Code Remote Control
+© 2026 Moshi. Made with love and cat hair.SupportReport a bugTwitter / XBrandPrivacyTerms

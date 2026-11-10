@@ -62,6 +62,9 @@ final class ControlSession: @unchecked Sendable {
     /// Behind a mutex so lock and revoke stop file saving the moment they are called, not when the queue
     /// gets to them.
     private let receiver = Mutex<FileReceiver?>(nil)
+    /// This phone's one terminal on a Claude Code session (PRD-code CODE-TERM-1), and the id of the latest open.
+    private var terminal: PhoneTerminal?
+    private var terminalSerial: UInt32 = 0
 
     init(core: HostCore, channel: SecureChannel, phone: PairedPhone, address: String) {
         self.core = core
@@ -155,6 +158,11 @@ final class ControlSession: @unchecked Sendable {
         case .goodbye:
             endReason = "phone-goodbye"
             end(.silent)
+        case .terminal:
+            // Keys for this phone's terminal; anything else (a closed terminal's late keys) is dropped quietly.
+            guard let msg = try? TerminalMessage(decoding: frame.payload) else { return }
+            lastFrame = now
+            if case let .input(id, data) = msg, let t = terminal, t.id == id, mayUseTerminal { t.write(data) }
         default:
             end(.goodbye(Goodbye(.protocolError, "Unexpected frame.")))
         }
@@ -168,8 +176,10 @@ final class ControlSession: @unchecked Sendable {
             osVersion: SystemInfo.osVersion, sessionID: sessionID, permissions: permissions,
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
-            addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort)
+            addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
+            features: oneShot ? nil : [codeFeature, codeTerminalFeature])
         channel.send(.welcome, json: welcome)
+        if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
         send(event: .typingEpoch(core.currentEpoch))
         send(event: .controlledBy(controlledBy))
         if let (id, name) = core.lastFrontApp.withLock({ $0 }) {
@@ -297,8 +307,10 @@ final class ControlSession: @unchecked Sendable {
             reply(env.id, .success(.done))
             return
         }
-        if isLockedState, !env.command.allowedWhileLocked {
-            reply(env.id, .failure(CommandFailure(.locked, "The Mac is locked. Unlock it at the Mac to do this.")))
+        if isLockedState, !env.command.allowedWhileLocked, !codePassesLock(env.command) {
+            let f = CommandFailure(.locked, "The Mac is locked. Unlock it at the Mac to do this.")
+            reply(env.id, .failure(f))
+            logRefusedCode(env.command, f)
             return
         }
         if case .takeOver = env.command {
@@ -306,12 +318,19 @@ final class ControlSession: @unchecked Sendable {
             reply(env.id, .success(.done))
             return
         }
-        let perm = env.command.requiredPermission
+        var perm = env.command.requiredPermission
+        // Steer needs Answer too (PRD-code CODE-SET-5): a reply, interrupt, stop, start or resume needs both.
+        if perm.contains(.codeSteer) { perm.insert(.codeAnswer) }
+        // Terminal needs Steer, which needs Answer (CODE-SET-5).
+        if perm.contains(.codeTerminal) { perm.formUnion([.codeSteer, .codeAnswer]) }
         if !perm.isEmpty, !permissions.isSuperset(of: perm) {
-            reply(env.id, .failure(CommandFailure(.notPermitted, "This phone is not allowed to do that. Change it in Ferry Host's settings.")))
+            let f = CommandFailure(.notPermitted, "This phone is not allowed to do that. Change it in Ferry Host's settings.")
+            reply(env.id, .failure(f))
+            logRefusedCode(env.command, f)
             return
         }
-        if env.command.changesState, !active {
+        // Answering Claude Code is not input: a phone that is not in control may still answer (PRD-code).
+        if env.command.changesState, !active, !env.command.isCode {
             reply(env.id, .failure(CommandFailure(.busy, "Another phone is in control.")))
             return
         }
@@ -346,6 +365,81 @@ final class ControlSession: @unchecked Sendable {
                 return
             }
             reply(env.id, .success(.channelToken(token)))
+        case .codeWatch(let on):
+            core.code.setWatching(ObjectIdentifier(self), on)
+            reply(env.id, .success(.code(core.code.snapshot())))
+        case .codeAnswer(let answer):
+            let asker = CodeService.Asker(phoneName: phone.name, permissions: permissions, macLocked: isLockedState)
+            let service = core.code
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let ask = service.heldAsk(answer.askID)
+                let result = service.answer(answer, from: asker)
+                self?.reply(env.id, result)
+                self?.logCode(.answer, account: ask?.account ?? "", session: ask?.sessionID, tool: ask?.tool,
+                              digest: String((ask?.digest ?? answer.digest).prefix(12)),
+                              what: ask.map { CodeAsks.phrase(answer.decision, ask: $0) } ?? "answered", result)
+            }
+        // C2 (PRD-code 6.4 to 6.6). Each runs off this queue; a reply waits for the transcript (up to about 30 s).
+        case .codeRead(let ref, let before, let limit):
+            let service = core.code
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.read(ref, before: before, limit: limit)) }
+        case .codeFollow(let ref):
+            let ok = core.code.follow(ref, for: ObjectIdentifier(self)) { [weak self] delta in self?.sendCodeEntries(delta) }
+            reply(env.id, ok ? .success(.done) : .failure(CommandFailure(.notFound, "That account is not on this Mac.")))
+        case .codeSay(let say):
+            core.code.say(say) { [weak self] r in
+                self?.reply(env.id, r)
+                let what: String
+                if case .success(.codeSaid(.queued)) = r { what = "sent a reply, held until Claude's question is answered" } else { what = "sent a reply" }
+                self?.logCode(.reply, account: say.session.account, session: say.session.sessionID,
+                              digest: CodeHistory.digest(say.text), what: what, r)
+            }
+        case .codeInterrupt(let ref):
+            core.code.interrupt(ref) { [weak self] r in
+                self?.reply(env.id, r)
+                self?.logCode(.interrupt, account: ref.account, session: ref.sessionID, what: "interrupted the turn", r)
+            }
+        case .codeStop(let ref):
+            core.code.stop(ref) { [weak self] r in
+                self?.reply(env.id, r)
+                self?.logCode(.stop, account: ref.account, session: ref.sessionID, what: "stopped the session", r)
+            }
+        case .codeNew(let n):
+            core.code.start(n) { [weak self] r in
+                self?.reply(env.id, r)
+                var session: String?
+                var mode = ""
+                if case .success(.codeStarted(let st)) = r {
+                    session = st.session.sessionID
+                    mode = st.permissionMode.map { " (\($0))" } ?? ""
+                }
+                self?.logCode(.start, account: n.account, session: session, digest: CodeHistory.digest(n.prompt),
+                              what: "started a session in \((n.folder as NSString).lastPathComponent)\(mode)", r)
+            }
+        case .codeResume(let ref):
+            core.code.resume(ref) { [weak self] r in
+                self?.reply(env.id, r)
+                self?.logCode(.resume, account: ref.account, session: ref.sessionID, what: "resumed the session", r)
+            }
+        case .codeFolders(let account):
+            let service = core.code
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.folders(account)) }
+        case .codeHistory(let account, let query):
+            let service = core.code
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.history(account, query: query)) }
+        // C3: the terminal (PRD-code 6.7). One per phone; a new open ends the old one.
+        case .codeTermOpen(let o):
+            openTerminal(o, requestID: env.id)
+        case .codeTermResize(let id, let size):
+            guard let t = terminal, t.id == id else {
+                reply(env.id, .failure(CommandFailure(.notFound, "That terminal is closed.")))
+                return
+            }
+            t.resize(size)
+            reply(env.id, .success(.done))
+        case .codeTermClose(let id):
+            if let t = terminal, t.id == id { closeTerminal(nil) }
+            reply(env.id, .success(.done))
         default:
             let closeAfter = oneShot
             core.commands.run(env, for: self) { [weak self] result in
@@ -381,6 +475,160 @@ final class ControlSession: @unchecked Sendable {
             guard helloReceived, !ended, !welcomeDeferred else { return }
             channel.send(.event, json: event)
         }
+    }
+
+    // MARK: Claude Code (PRD-code)
+
+    /// Granted, and the Mac unlocked or the locked-Mac switch on (CODE-SET-5, 6). Call on `queue`.
+    private var mayReceiveCode: Bool {
+        !oneShot && permissions.contains(.codeAnswer) && (!isLockedState || permissions.contains(.codeWhileLocked))
+    }
+
+    /// While the Mac is locked only reading and answering pass, and only with "Also while the Mac is locked"
+    /// (CODE-SET-6). An answer goes on to the service, which checks Steer against the ask itself (C1).
+    private func codePassesLock(_ c: Command) -> Bool {
+        guard c.isCode, permissions.contains(.codeWhileLocked) else { return false }
+        if case .codeAnswer = c { return true }
+        return c.codeLockable
+    }
+
+    /// Every Claude Code action this phone takes lands in the Mac's history, refused ones too (CODE-HOST-4).
+    private func logCode(_ kind: CodeHistory.Kind, account: String, session: String?, tool: String? = nil, digest: String? = nil,
+                         what: String, _ result: Result<ReplyValue, CommandFailure>) {
+        let d = core.code.describe(account: account, session: session)
+        var note: String?
+        if case .failure(let f) = result { note = f.message }
+        core.codeHistory.add(CodeHistory.Entry(id: UUID(), at: Date(), phoneID: phone.id, phoneName: phone.name, kind: kind,
+                                               account: d.account, sessionID: session, title: d.title, tool: tool, digest: digest,
+                                               decision: what, ok: note == nil, note: note))
+    }
+
+    /// A Claude Code action refused before it reached the service (policy or lock) still lands in History.
+    private func logRefusedCode(_ c: Command, _ f: CommandFailure) {
+        switch c {
+        case .codeAnswer(let a):
+            let ask = core.code.heldAsk(a.askID)
+            logCode(.answer, account: ask?.account ?? "", session: ask?.sessionID, tool: ask?.tool, digest: String(a.digest.prefix(12)),
+                    what: ask.map { CodeAsks.phrase(a.decision, ask: $0) } ?? "answered", .failure(f))
+        case .codeSay(let x): logCode(.reply, account: x.session.account, session: x.session.sessionID, digest: CodeHistory.digest(x.text), what: "sent a reply", .failure(f))
+        case .codeInterrupt(let r): logCode(.interrupt, account: r.account, session: r.sessionID, what: "interrupted the turn", .failure(f))
+        case .codeStop(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "stopped the session", .failure(f))
+        case .codeNew(let n): logCode(.start, account: n.account, session: nil, digest: CodeHistory.digest(n.prompt),
+                                      what: "started a session in \((n.folder as NSString).lastPathComponent)", .failure(f))
+        case .codeResume(let r): logCode(.resume, account: r.account, session: r.sessionID, what: "resumed the session", .failure(f))
+        case .codeTermOpen(let o): logCode(.terminal, account: o.session.account, session: o.session.sessionID, what: "opened the terminal", .failure(f))
+        default: break
+        }
+    }
+
+    // MARK: The terminal (PRD-code CODE-TERM-1 to 3)
+
+    /// Terminal is on for this phone (with Steer and Answer) and the Mac is unlocked. Call on `queue`.
+    private var mayUseTerminal: Bool {
+        !oneShot && !isLockedState && permissions.normalizedForCode.contains(.codeTerminal)
+    }
+
+    /// Call on `queue`.
+    private func openTerminal(_ o: CodeTermOpen, requestID: UInt32) {
+        closeTerminal(nil)
+        terminalSerial &+= 1
+        let id = terminalSerial
+        HostLog.write("session term open phone=\(phone.name) id=\(id) size=\(o.size.cols)x\(o.size.rows)")
+        core.code.openTerminal(o, id: id, output: { [weak self] data in
+            self?.sendTerminal(.output(id: id, data: data))
+        }, ended: { [weak self] reason in
+            guard let self else { return }
+            self.queue.async {
+                guard self.terminal?.id == id else { return }
+                self.terminal = nil
+                self.sendTerminalNow(.ended(id: id, reason: reason))
+            }
+        }, done: { [weak self] result in
+            guard let self else {
+                if case .success(let t) = result { t.close() }
+                return
+            }
+            self.queue.async {
+                switch result {
+                case .success(let t):
+                    // Superseded by a newer open, ended, locked or revoked while attach started: let it go at once.
+                    guard !self.ended, self.terminalSerial == id, self.mayUseTerminal else {
+                        t.close()
+                        self.reply(requestID, .failure(CommandFailure(.cancelled, "The terminal was closed before it opened.")))
+                        return
+                    }
+                    self.terminal = t
+                    // The person at the Mac sees what the phone did (CODE-HOST-3).
+                    self.core.codeAnswered(phoneName: self.phone.name, text: "opened a session's terminal")
+                    self.logCode(.terminal, account: o.session.account, session: o.session.sessionID, what: "opened the terminal", .success(.done))
+                    self.reply(requestID, .success(.codeTermOpened(CodeTermOpened(id: id, backgroundID: t.backgroundID, size: t.size))))
+                case .failure(let f):
+                    self.reply(requestID, .failure(f))
+                    self.logCode(.terminal, account: o.session.account, session: o.session.sessionID, what: "opened the terminal", .failure(f))
+                }
+            }
+        })
+    }
+
+    /// Lets go of this phone's terminal: attach hangs up, the session keeps running. With a reason, the phone is told.
+    /// Call on `queue`.
+    private func closeTerminal(_ reason: String?) {
+        guard let t = terminal else { return }
+        terminal = nil
+        t.close()
+        if let reason, helloReceived, !ended { sendTerminalNow(.ended(id: t.id, reason: reason)) }
+    }
+
+    /// Output goes out in order, only to the terminal that is open or opening (attach can write before the reply that
+    /// names its id; the phone holds such output until then); it never waits on the phone.
+    private func sendTerminal(_ m: TerminalMessage) {
+        queue.async { [self] in
+            guard terminal?.id == m.id || (terminal == nil && terminalSerial == m.id) else { return }
+            sendTerminalNow(m)
+        }
+    }
+
+    private func sendTerminalNow(_ m: TerminalMessage) {
+        guard helloReceived, !ended, !welcomeDeferred else { return }
+        channel.send(Frame(.terminal, m.encoded()))
+    }
+
+    /// New entries of the session this phone follows (CODE-READ-2), only while it may see Claude Code.
+    func sendCodeEntries(_ delta: CodeEntriesDelta) {
+        queue.async { [self] in
+            guard helloReceived, !ended, !welcomeDeferred, mayReceiveCode else { return }
+            channel.send(.event, json: HostEvent.codeEntries(delta))
+        }
+    }
+
+    func sendCode(_ snap: CodeSnapshot) {
+        queue.async { [self] in
+            guard helloReceived, !ended, !welcomeDeferred, mayReceiveCode else { return }
+            sendCodeNow(snap)
+        }
+    }
+
+    /// Call on `queue`. A snapshot over the frame limit is cut to what fits, and says so.
+    private func sendCodeNow(_ snap: CodeSnapshot) {
+        let encoded = (try? WireJSON.encode(HostEvent.code(snap))) ?? Data()
+        if encoded.count <= FrameType.event.maxPayload {
+            channel.send(Frame(.event, encoded))
+            return
+        }
+        var small = snap
+        small.asks = small.asks.map { ask in
+            var a = ask
+            if var input = a.input {
+                input.lines = nil
+                input.text = String(input.text.prefix(4000))
+                input.truncated = true
+                a.input = input
+            }
+            a.plan = a.plan.map { String($0.prefix(20_000)) }
+            return a
+        }
+        small.sessions = Array(small.sessions.prefix(60))
+        channel.send(.event, json: HostEvent.code(small))
     }
 
     func setActive(_ value: Bool, controlledBy: String?) {
@@ -469,6 +717,7 @@ final class ControlSession: @unchecked Sendable {
         receiver.withLock { $0?.abandon() }
         queue.async { [self] in
             isLockedState = true
+            closeTerminal("The Mac locked, so the terminal closed. The session keeps running.")
             stopScreen()
             closeBulk()
             releaseAll()
@@ -480,11 +729,21 @@ final class ControlSession: @unchecked Sendable {
     func updatePermissions(_ p: Permissions) {
         queue.async { [self] in
             permissions = p
+            if !mayUseTerminal { closeTerminal("Terminal was turned off for this phone at the Mac. The session keeps running.") }
             if !p.contains(.input) { releaseAll() }
             if !p.contains(.screen) { stopScreen() }
             if !p.contains(.files) { closeBulk() }
             if !p.contains(.sleep) { core.commands.keepAwake.set(false, reason: "phone:\(phone.id)") }
             if !welcomeDeferred { channel.send(.event, json: HostEvent.permissions(p)) }
+            // Claude Code turned off: the phone's list and cards go at once (CODE-SET-5); turned on: they arrive.
+            if helloReceived, !welcomeDeferred, !oneShot {
+                if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
+                else {
+                    core.code.sessionEnded(ObjectIdentifier(self))
+                    channel.send(.event, json: HostEvent.code(CodeSnapshot(
+                        status: CodeStatus(hooks: .notConnected, message: "Claude Code is off for this phone. Turn it on in Ferry Host's settings."), at: Date())))
+                }
+            }
         }
     }
 
@@ -539,6 +798,7 @@ final class ControlSession: @unchecked Sendable {
             HostLog.write(String(format: "candidate closed phone=%@ after=%.1fs", phone.name, after))
         }
         timer?.cancel()
+        closeTerminal(nil)
         stopScreen()
         closeBulk()
         // A candidate that never sent hello changes nothing (CONN-22); a superseded session hands its keep-awake
@@ -549,6 +809,7 @@ final class ControlSession: @unchecked Sendable {
             core.injector.queue.async(execute: afterRelease)
             self.afterRelease = nil
         }
+        core.code.sessionEnded(ObjectIdentifier(self))
         // The core ends the history row, unless a successor took it on (CONN-23).
         core.unregister(self)
     }

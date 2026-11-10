@@ -49,6 +49,12 @@ targets:
         buildPhase: resources
     dependencies:
       - package: FerryKit
+      # The Claude Code hook helper, in Contents/MacOS, signed with the same identity (PRD-code CODE-SET-7).
+      - target: FerryHook
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
     entitlements:
       path: FerryHost/FerryHost.entitlements
       properties:
@@ -63,3 +69,22 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
+  FerryHook:
+    type: tool
+    platform: macOS
+    sources:
+      - path: FerryHook
+    dependencies:
+      - sdk: Security.framework
+      - sdk: CoreFoundation.framework
+    settings:
+      base:
+        PRODUCT_NAME: ferry-hook
+        PRODUCT_BUNDLE_IDENTIFIER: com.hatim.ferry.hook
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "Apple Development"
+        OTHER_CODE_SIGN_FLAGS: "--identifier com.hatim.ferry.hook"
+        SKIP_INSTALL: YES
+        GCC_C_LANGUAGE_STANDARD: c11
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        WARNING_CFLAGS: "-Wall -Wextra"

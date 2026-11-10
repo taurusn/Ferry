@@ -37,7 +37,7 @@ final class WindowManager {
     func closePair() { pair?.close() }
 
     func showAllow() {
-        if allow == nil { allow = window("Allow", AllowView(), size: NSSize(width: 640, height: 500), hiddenFromCapture: true) }
+        if allow == nil { allow = window("Allow", AllowView(), size: NSSize(width: 640, height: 540), hiddenFromCapture: true) }
         allow?.level = .floating
         present(allow!)
     }

@@ -23,6 +23,11 @@ final class HostController {
     var activity: (name: String, screen: Bool, at: Date)?
     var startupError: String?
     var permissions = PermissionStatus.read()
+    /// Ferry Code (PRD-code): asks waiting, live sessions, the last answer from a phone, and Settings' view.
+    var codeWaiting = 0
+    var codeSessions = 0
+    var codeNote: (text: String, at: Date)?
+    var codeMac: CodeService.MacView?
     /// Whether Ferry Host may send Apple Events to System Events (restart, shut down). Read off the main thread.
     var automation: AutomationState = .unknown
     private let automationQueue = DispatchQueue(label: "ferry.host.automation")
@@ -150,6 +155,12 @@ final class HostController {
             windows.pillActivity()
         case .phonesChanged:
             phones = core?.trust.all ?? []
+        case .code(let waiting, let sessions):
+            codeWaiting = waiting
+            codeSessions = sessions
+        case .codeAnswered(let name, let text):
+            codeNote = ("\(name) \(text)", Date())
+            windows.pillActivity()
         }
     }
 
@@ -187,7 +198,13 @@ final class HostController {
     }
 
     func setPermission(_ phone: PairedPhone, _ p: Permissions, on: Bool) {
-        core?.trust.update(id: phone.id) { if on { $0.permissions.insert(p) } else { $0.permissions.remove(p) } }
+        core?.trust.update(id: phone.id) { phone in
+            if on { phone.permissions.insert(p) } else { phone.permissions.remove(p) }
+            // Terminal needs Steer and Steer needs Answer (CODE-SET-5); turning one on turns on what it needs.
+            if on, p == .codeSteer || p == .codeTerminal || p == .codeWhileLocked { phone.permissions.insert(.codeAnswer) }
+            if on, p == .codeTerminal { phone.permissions.insert(.codeSteer) }
+            phone.permissions = phone.permissions.normalizedForCode
+        }
         core?.permissionsChanged(phoneID: phone.id)
         phones = core?.trust.all ?? []
     }
@@ -201,6 +218,46 @@ final class HostController {
     }
 
     var activeSession: SessionSummary? { sessions.first(where: \.active) }
+
+    // MARK: Claude Code (PRD-code CODE-HOST-1, 2)
+
+    func refreshCode() {
+        guard let core else { return }
+        codeMac = core.code.macView()
+        core.code.refreshEnvironment {
+            DispatchQueue.main.async { MainActor.assumeIsolated { HostController.shared.codeMac = core.code.macView() } }
+        }
+    }
+
+    func connectCode(_ file: URL) {
+        do {
+            try core?.code.connect(file: file) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { HostController.shared.refreshCode() } }
+            }
+            notice = "Claude Code is connected. Sessions already running pick it up when they next act."
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func removeCode(_ file: URL) {
+        do {
+            try core?.code.remove(file: file) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { HostController.shared.refreshCode() } }
+            }
+            notice = "Ferry's hooks were removed. Everything else in the file is as it was."
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    var codeLine: String {
+        guard let m = codeMac else { return codeWaiting > 0 ? "\(codeWaiting) need you" : "Claude Code" }
+        if m.claudePath == nil { return "Claude Code not found" }
+        if !m.files.allSatisfy(\.connected) { return "Not connected" }
+        if codeWaiting > 0 { return codeWaiting == 1 ? "1 needs you" : "\(codeWaiting) need you" }
+        return codeSessions == 1 ? "1 session" : "\(codeSessions) sessions"
+    }
 
     var statusLine: String {
         if startupError != nil { return "Ferry Host could not start" }

@@ -23,6 +23,9 @@ public enum FrameType: UInt8, Sendable, CaseIterable {
     case videoAck = 0x52
     /// Bulk transfers: file offers, chunks, completion (binary header + data).
     case bulk = 0x60
+    /// A Claude Code session's terminal (PRD-code CODE-TERM-1): output, keys and its end (`TerminalMessage`, binary).
+    /// Sent only between peers whose welcome lists `codeTerminalFeature`.
+    case terminal = 0x70
     /// Orderly close with a reason (JSON).
     case goodbye = 0x7F
 
@@ -37,6 +40,7 @@ public enum FrameType: UInt8, Sendable, CaseIterable {
         case .videoConfig: 4 * 1024
         case .videoFrame: 8 * 1024 * 1024
         case .bulk: 1024 * 1024
+        case .terminal: 1 + 4 + TerminalMessage.maxData
         }
     }
 }

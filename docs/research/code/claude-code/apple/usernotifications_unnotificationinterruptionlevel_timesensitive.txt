@@ -1,0 +1,1 @@
+The system presents the notification immediately, lights up the screen, can play a sound, and breaks through system notification controls. Time Sensitive notifications are similar to active notifications, but can break through system controls such as Notification Summary and Focus. The user can turn off the ability for time sensitive notification interruptions.

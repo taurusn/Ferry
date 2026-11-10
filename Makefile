@@ -44,7 +44,7 @@ sim: gen
 	xcrun simctl install $(SIM) "$(DD)/Build/Products/Debug-iphonesimulator/Ferry.app"
 	xcrun simctl launch --terminate-running-process $(SIM) com.hatim.ferry
 
-# The iPhone over the cable (free account: the install lasts 7 days).
+# The iPhone over the cable (paid team: the install lasts a year).
 device: gen
 	$(XB) -scheme Ferry -configuration Debug -destination 'platform=iOS,id=$(DEVICE)' build
 	xcrun devicectl device install app --device $(DEVICE) "$(DD)/Build/Products/Debug-iphoneos/Ferry.app"

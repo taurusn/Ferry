@@ -46,7 +46,7 @@ struct WireMessagesTests {
     func permissionNames() {
         let names = Permissions.names.map(\.1)
         #expect(Set(names).count == names.count)
-        #expect(Permissions.names.reduce(Permissions()) { $0.union($1.0) } == Permissions.all)
+        #expect(Permissions.names.reduce(Permissions()) { $0.union($1.0) } == Permissions.all.union(.code))
         #expect(Set(Permissions.names.map(\.0.rawValue)).count == names.count)
         for (flag, _) in Permissions.names { #expect(flag.rawValue.nonzeroBitCount == 1) }
     }

@@ -11,5 +11,5 @@ Rules for this repo:
 - No commits and no pushes without Hatim's explicit go; one go covers one commit. Remote: `git@github.com:taurusn/Ferry.git` (private), branch `main`. Commits as Hatim Alshehri <2220002490@iau.edu.sa>, Conventional Commits, no co-author line.
 - Use the Makefile (`make gen test build host host-app probe sim device`); build output goes to `build/DerivedData`.
 - Tests that send keys or clicks reach whatever app is in front on the Mac. Before each one, check `build/idle` (local input idle time) and that Ferry Probe is frontmost. Hatim uses this Mac.
-- The iPhone is targeted by hardware ID (`DEVICE` in the Makefile); the free account allows three of his apps on the phone and installs last 7 days.
+- The iPhone is targeted by hardware ID (`DEVICE` in the Makefile); since 2026-10-17 the team is a paid membership, so iPhone installs last a year (the free account's 3-app, 7-day limits are gone).
 - Design tokens live only in each app's `Design/Tokens.swift`, mirroring PRD section 8. Phone strings ship in English and Arabic (`docs/loc/ar-translations.json`).

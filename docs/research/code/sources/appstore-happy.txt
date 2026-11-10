@@ -1,0 +1,460 @@
+‎Happy: Codex & Claude Code App App - App Store 
+ Search 
+ Today 
+ Games 
+ Apps 
+ Arcade 
+Platform 
+iPhone 
+iPad 
+Mac 
+Vision 
+Watch 
+TV 
+Happy: Codex & Claude Code App 
+Codex & Claude Code on the go 
+Free · In‑App Purchases · Designed for iPad. Not verified for macOS. 
+ Share 
+1.1K Ratings 
+4.9 
+Age Rating 
+4+ 
+Years 
+Chart 
+#98 
+Developer Tools 
+Developer 
+Bulka, LLC 
+Language 
+EN 
+English 
+Size 
+102.7 
+MB 
+iPhone, iPad 
+Start, steer and approve Claude and Codex sessions from your phone. They keep running on your computer. Get notified when an agent needs you. End-to-end encrypted.
+Your coding agent shouldn't wait for you to get back to your desk.
+A task can run for an hour and then stop five minutes in to ask for permission or a decision. Happy lets you answer from your phone, and the same agent carries on in the same repository with the same tools and context.
+Happy is the mobile app for Claude Code and Codex. The agents keep running on your own computer, and your phone is how you start them, steer them and review their work.
+WHAT YOU CAN DO FROM YOUR PHONE
+• Start a new session or pick up one you began at your desk
+• Get notified when an agent needs input or finishes
+• Approve or deny permission requests, or let a session run in Auto mode
+• Choose the model and reasoning effort from the providers set up on your computer
+• Review changes: a file list, colored diffs, and the full set of changes on a branch
+• Attach a screenshot or photo to your prompt
+• Browse sessions in one list or grouped by project, with each checkout's chats as tabs
+• Open a side chat next to a session without losing your place
+• Drafts follow you between your phone and your computer
+HOW IT WORKS
+Happy runs on your computer, and this app connects to it.
+1. Install Happy Desktop from happy.engineering, or if you prefer the terminal, run: npm install -g happy
+2. Create an account in the app. You don't need an email address or a password.
+3. Scan the QR code your computer shows to link it to your phone.
+Then start a session from either device. What you see on your phone is the same live session that's running on your computer.
+YOU WILL NEED
+• A computer running Happy Desktop or the Happy CLI
+• Access to the coding agents you want to use, such as a Claude or ChatGPT/Codex plan or API key. Happy uses your existing accounts.
+PRIVATE BY DESIGN
+Sessions are end-to-end encrypted. Your code, agent and encryption keys stay on your devices. Happy's servers only relay and store encrypted session data and can't read your prompts, responses or code.
+OPEN SOURCE
+The app, the CLI and the server are MIT-licensed and on GitHub. Read the code, run your own build or host your own server.
+ALSO ON DESKTOP
+Happy Desktop adds a harness that works across providers and lets you switch models in the middle of a task. The sessions it starts show up on your phone too.
+Happy is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic. Codex and ChatGPT are trademarks of OpenAI.
+Privacy Policy: https://happy.engineering/privacy
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/ more 
+Ratings & Reviews 
+4.9 
+out of 5 
+1.1K Ratings 
+This app is insane 
+Mar 21 
+NotACommonReviewer 
+As you can see from my nickname, I really only do 5 or 1 star reviews when I leave written feedback. This one goes for 5. I know Claude launched remote controller Claude sessions. I’ve tried it. It’s not close to this. At least not yet. The DX and the amount of things you can set your workflow up to do and leverage Happy is absolutely cracked. And the mobile app experience is incredibly user friendly being able to intuitively take the Claude/codex response context and auto suggest clickable response options even outside of the ones Claude itself asks (I think). Please keep this app going for as long as possible. 
+This app is insane 
+Mar 21 
+NotACommonReviewer 
+As you can see from my nickname, I really only do 5 or 1 star reviews when I leave written feedback. This one goes for 5. I know Claude launched remote controller Claude sessions. I’ve tried it. It’s not close to this. At least not yet. The DX and the amount of things you can set your workflow up to do and leverage Happy is absolutely cracked. And the mobile app experience is incredibly user friendly being able to intuitively take the Claude/codex response context and auto suggest clickable response options even outside of the ones Claude itself asks (I think). Please keep this app going for as long as possible. 
+Amazing way to build production apps 
+09/14/2025 
+GB-NYC 
+The first time I used Happy I was blown away. I was about to take an uber to NC for a flight and installed it and walked out the door. In line at TSA pre-check, I finished another 20% of a magic link app. On the plane, waiting to depart, I deployed it to AWS and made some final dynamoDB schema changes. By the time, I returned to NYC, the app was live in Prod. ❤️ it! 
+Amazing way to build production apps 
+09/14/2025 
+GB-NYC 
+The first time I used Happy I was blown away. I was about to take an uber to NC for a flight and installed it and walked out the door. In line at TSA pre-check, I finished another 20% of a magic link app. On the plane, waiting to depart, I deployed it to AWS and made some final dynamoDB schema changes. By the time, I returned to NYC, the app was live in Prod. ❤️ it! 
+vibe coded and lacks polish 
+May 13 
+Aneksteind 
+I really enjoy using this app because it unlocks a capability that was hard for me to use elsewhere. I also appreciate that it's open source. However, the app has a lot of trivial problems that would be readily solved by somebody who is versed cross-platform mobile development. I find that there frequent breaking changes to the app, such as navigation bugs, and the app is not optimized for long running chats or for lots of chats (for example, opening an old chat takes minutes to catch up). 
+vibe coded and lacks polish 
+May 13 
+Aneksteind 
+I really enjoy using this app because it unlocks a capability that was hard for me to use elsewhere. I also appreciate that it's open source. However, the app has a lot of trivial problems that would be readily solved by somebody who is versed cross-platform mobile development. I find that there frequent breaking changes to the app, such as navigation bugs, and the app is not optimized for long running chats or for lots of chats (for example, opening an old chat takes minutes to catch up). 
+Love the app - minor codex permissions issue 
+Feb 2 
+Chasedut 
+Loving this app. When using a happy codex terminal on my mac, the happy permissions prompt that is green/blue/red for yes/ yes for session / no, clicking them is non responsive and so I have to use yolo modes otherwise I get stuck at the permissions prompt and have to ctrl+c each time one pops up and start a new happy codex 
+Love the app - minor codex permissions issue 
+Feb 2 
+Chasedut 
+Loving this app. When using a happy codex terminal on my mac, the happy permissions prompt that is green/blue/red for yes/ yes for session / no, clicking them is non responsive and so I have to use yolo modes otherwise I get stuck at the permissions prompt and have to ctrl+c each time one pops up and start a new happy codex 
+What’s New 
+Version History 
+Major UI refresh, Happy harness support 
+1.8.0 Oct 7 
+*New Session Composer*
+- Rebuilt session creation screen — pick machine, agent, model, permissions, and worktree from one place. Drafts persist across navigation. Offline machines visible with "last seen" timestamps.
+*Git Worktrees*
+- Create new or select existing worktrees when starting sessions. Smart cleanup on delete/archive (checks for uncommitted changes and shared sessions first).
+*Voice Assistant*
+- 1 hour free, then subscription required. Bring-your-own ElevenLabs agent option in Settings > Voice. Cross-session support, prompt queuing during speech, and VAD-based speaking indicators. Fixed stuck "connecting" state.
+*Multi-Agent*
+- OpenClaw added as 4th agent. Updated model names (Claude opus/sonnet 4.6, Codex gpt-5.3/5.4). "Bypass" renamed to "Yolo" with sandboxed badge. Auto plan-mode switching. Dynamic model/mode selectors from backend metadata.
+*Session Management*
+- Long-press/right-click quick actions (Details, Archive, Copy Metadata). Instant archive (no confirmation). Delete always available. Disconnected sessions show copyable resume CLI command. Push notifications now deep-link to sessions. CLI availability shown on machine detail.
+*Rendering*
+- Codex patches show full inline diffs. Markdown tables support rich formatting. Links work on web. Internal tool calls (thinking, ToolSearch) hidden. Bash commands render correctly for all agents.
+*Performance & Reliability*
+- Expo SDK 55. Mobile web Enter key inserts newline. 
+1.7.0 Mar 27 
+- OpenAI Codex Support
+- Ability to start new sessions remotely 
+1.5.0 09/18/2025 
+- Dark theme support 
+1.4.1 08/23/2025 
+- New icon and design improvements!
+- Better daemon mode support
+- 3 types of images for projects 
+1.4.0 08/21/2025 
+- Fix push notifications 
+1.3.1 08/14/2025 
+- Audio mode
+- Using custom server url
+- Better permissions UI 
+1.3.0 08/12/2025 
+- Rework tool views
+- Improve UI on MacOS
+- Improve UI on iPads 
+1.0.5 08/01/2025 
+- Performance improvements for large chats 
+1.0.4 07/25/2025 
+- Improve Tool View 
+1.0.3 07/23/2025 
+1.0 07/22/2025 
+Major UI refresh, Happy harness support more 
+Version 1.8.0 Oct 7 
+App Privacy 
+App Privacy 
+The developer, Bulka, LLC, indicated that the app’s privacy practices may include handling of data as described below. This information has not been verified by Apple. For more information, see the 
+developer’s privacy policy 
+. 
+To help you better understand the developer’s responses, see Privacy Definitions and Examples 
+. 
+Privacy practices may vary, for example, based on the features you use or your age. Learn More 
+Data Not Linked to You 
+The following data, which may be collected but is not linked to your identity, may be used for the following purposes: 
+Analytics 
+Purchases 
+Purchase History 
+Usage Data 
+Product Interaction 
+Diagnostics 
+Performance Data 
+App Functionality 
+Purchases 
+Purchase History 
+Identifiers 
+User ID 
+The developer, Bulka, LLC, indicated that the app’s privacy practices may include handling of data as described below. For more information, see the 
+developer’s privacy policy 
+. 
+Data Not Linked to You 
+The following data may be collected but it is not linked to your identity: 
+ Purchases 
+ Identifiers 
+ Usage Data 
+ Diagnostics 
+Privacy practices may vary, for example, based on the features you use or your age. Learn More 
+Accessibility 
+The developer has not yet indicated which accessibility features this app supports. Learn More 
+Information 
+Seller 
+Bulka, LLC 
+Size 
+102.7 MB 
+Category 
+Developer Tools 
+Compatibility 
+Requires iOS 15.1 or later. 
+iPhone
+Requires iOS 15.1 or later. 
+iPad
+Requires iPadOS 15.1 or later. 
+iPod touch
+Requires iOS 15.1 or later. 
+Mac
+Requires macOS 12.0 or later and a Mac with Apple M1 chip or later. 
+Apple Vision
+Requires visionOS 1.0 or later. 
+Languages 
+English 
+Age Rating 
+4+ 
+4+ 
+ Learn More 
+In-App Purchases 
+Yes 
+Plus Plus Monthly 
+$19.99 
+ Learn More 
+Copyright 
+© Slopus 
+Developer Website 
+Privacy Policy 
+More by Bulka, LLC 
+View 
+Glassium AI 
+AI agents that live with you 
+You Might Also Like 
+View 
+Node.js Lab 
+Node.js offline & Git Client 
+View 
+Get My IDFA 
+Show IDFA, copy to clipboard 
+View 
+Klipper | OctoPrint - Obico 
+3D Printing - Printer Control 
+View 
+Bluetooth Controller BT/LE 
+Test Bluetooth Devices with LE 
+View 
+HTML Viewer ++ 
+Edit your Web Site 
+View 
+XVibe AI - Website App Builder 
+Site Maker - No Code Design 
+View 
+Python Coding 
+Python IDE 
+View 
+Xogot: Godot for iPad & iPhone 
+Complete 2D & 3D Game Engine 
+View 
+Matter Utilities 
+Test & Debug Matter Devices 
+View 
+Device Tester: Check & Monitor 
+Check Your Device 
+United States 
+Español (México) 
+العربية 
+Русский 
+简体中文 
+Français (France) 
+한국어 
+Português (Brazil) 
+Tiếng Việt 
+繁體中文 (台灣) 
+Select a country or region 
+Africa, Middle East, and India See All 
+Algeria 
+Angola 
+Armenia 
+Azerbaijan 
+Bahrain 
+Benin 
+Botswana 
+Burkina Faso 
+Cameroun 
+Cape Verde 
+Chad 
+Côte d’Ivoire 
+Congo, The Democratic Republic Of The 
+Egypt 
+Eswatini 
+Gabon 
+Gambia 
+Ghana 
+Guinea-Bissau 
+India 
+Iraq 
+Israel 
+Jordan 
+Kenya 
+Kuwait 
+Lebanon 
+Liberia 
+Libya 
+Madagascar 
+Malawi 
+Mali 
+Mauritania 
+Mauritius 
+Morocco 
+Mozambique 
+Namibia 
+Niger (English) 
+Nigeria 
+Oman 
+Qatar 
+Congo, Republic of 
+Rwanda 
+São Tomé and Príncipe 
+Saudi Arabia 
+Senegal 
+Seychelles 
+Sierra Leone 
+South Africa 
+Sri Lanka 
+Tajikistan 
+Tanzania, United Republic Of 
+Tunisia 
+Turkmenistan 
+United Arab Emirates 
+Uganda 
+Yemen 
+Zambia 
+Zimbabwe 
+Asia Pacific See All 
+Afghanistan 
+Australia 
+Bhutan 
+Brunei Darussalam 
+Cambodia 
+中国大陆 
+Fiji 
+香港 
+Indonesia (English) 
+日本 
+Kazakhstan 
+대한민국 
+Kyrgyzstan 
+Lao People's Democratic Republic 
+澳門 
+Malaysia (English) 
+Maldives 
+Micronesia, Federated States of 
+Mongolia 
+Myanmar 
+Nauru 
+Nepal 
+New Zealand 
+Pakistan 
+Palau 
+Papua New Guinea 
+Philippines 
+Singapore 
+Solomon Islands 
+台灣 
+Thailand 
+Tonga 
+Turkmenistan 
+Uzbekistan 
+Vanuatu 
+Vietnam 
+Europe See All 
+Albania 
+Armenia 
+Österreich 
+Belarus 
+Belgium 
+Bosnia and Herzegovina 
+Bulgaria 
+Croatia 
+Cyprus 
+Czechia 
+Denmark 
+Estonia 
+Finland 
+France (Français) 
+Georgia 
+Deutschland 
+Greece 
+Hungary 
+Iceland 
+Ireland 
+Italia 
+Kosovo 
+Latvia 
+Lithuania 
+Luxembourg (English) 
+Malta 
+Moldova, Republic Of 
+Montenegro 
+Nederland 
+North Macedonia 
+Norway 
+Poland 
+Portugal (Português) 
+Romania 
+Россия 
+Serbia 
+Slovakia 
+Slovenia 
+España 
+Sverige 
+Schweiz 
+Türkiye (English) 
+Ukraine 
+United Kingdom 
+Latin America and the Caribbean See All 
+Anguilla 
+Antigua and Barbuda 
+Argentina (Español) 
+Bahamas 
+Barbados 
+Belize 
+Bermuda 
+Bolivia (Español) 
+Brasil 
+Virgin Islands, British 
+Cayman Islands 
+Chile (Español) 
+Colombia (Español) 
+Costa Rica (Español) 
+Dominica 
+República Dominicana 
+Ecuador (Español) 
+El Salvador (Español) 
+Grenada 
+Guatemala (Español) 
+Guyana 
+Honduras (Español) 
+Jamaica 
+México 
+Montserrat 
+Nicaragua (Español) 
+Panamá 
+Paraguay (Español) 
+Perú 
+St. Kitts and Nevis 
+Saint Lucia 
+St. Vincent and The Grenadines 
+Suriname 
+Trinidad and Tobago 
+Turks and Caicos 
+Uruguay (English) 
+Venezuela (Español) 
+The United States and Canada See All 
+Canada (English) 
+Canada (Français) 
+United States 
+Estados Unidos (Español México) 
+الولايات المتحدة 
+США 
+美国 (简体中文) 
+États-Unis (Français France) 
+미국 
+Estados Unidos (Português Brasil) 
+Hoa Kỳ 
+美國 (繁體中文台灣) 
+Copyright © 2026 
+Apple Inc. 
+All rights reserved. 
+Internet Service Terms 
+App Store & Privacy 
+Cookie Warning 
+Support

@@ -1,0 +1,656 @@
+import Foundation
+import FerryKit
+
+/// Ferry Host's Claude Code service (PRD-code section 9): hook calls in, held asks, the session list, withdrawals,
+/// and answers from phones. Everything lives on `queue`.
+final class CodeService: @unchecked Sendable {
+    let queue = DispatchQueue(label: "ferry.host.code")
+    private let runner = DispatchQueue(label: "ferry.host.code.agents", qos: .utility)
+    weak var core: HostCore?
+
+    private var env = ClaudeEnvironment(claudePath: nil, version: nil, environment: [:], accounts: [])
+    private var fileStates: [HookInstaller.FileState] = []
+    private var server: HookServer?
+    private var timer: DispatchSourceTimer?
+
+    /// A prompt Ferry holds while a phone decides (CODE-ASK-3).
+    private struct Hold {
+        var ask: CodeAsk
+        let call: HookCall
+        let hook: [String: Any]
+        let watch: TranscriptWatch?
+        let started: Date
+    }
+    private var holds: [String: Hold] = [:]
+    private var order: [String] = []
+
+    /// A phone's answer written to the hook, waiting for the transcript to say whether it won (CODE-ASK-2).
+    private struct Confirm {
+        let watch: TranscriptWatch
+        let phone: String
+        let until: Date
+    }
+    private var confirms: [String: Confirm] = [:]
+    private var withdrawn: [CodeWithdrawal] = []
+
+    /// One session seen in `claude agents --json` (CODE-LIST-1).
+    private struct Track {
+        var info: CodeSessionInfo
+        var transcript: URL?
+        var summary: Transcript.Summary?
+        var pid: Int32?
+        /// The short background id (`claude attach <id>`), for background sessions.
+        var bgID: String?
+    }
+    private var tracks: [String: Track] = [:]
+    /// When each account's list was last read, and accounts a hook just touched.
+    private var lastRead: [String: Date] = [:]
+    private var dirty: Set<String> = []
+    private var reading: Set<String> = []
+    private var lastEvent: [String: Date] = [:]
+    /// Phones (by control session) that show Code now: the list is read every 4 s for them.
+    private var watchers: Set<ObjectIdentifier> = []
+    private var publishQueued = false
+
+    // C2 (PRD-code 6.4 to 6.6): conversations, follows, replies and starts.
+    private let conversations = ConversationCache()
+    private var follows: CodeFollows!
+    private var actions: CodeRunner!
+
+    init() {
+        follows = CodeFollows(backgroundID: { [unowned self] ref in
+            self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.bgID }
+        }, running: { [unowned self] ref, step in self.followedStep(ref, step) })
+        actions = CodeRunner(context: { [unowned self] in self.runnerContext() })
+    }
+
+    // MARK: Start
+
+    func start() {
+        refreshEnvironment()
+        queue.async { [self] in
+            let s = HookServer(path: HookInstaller.socketPath.path) { [weak self] call in self?.queue.async { self?.handle(call) } }
+            do { try s.start(); server = s } catch { HostLog.write("code hook socket failed: \(error)") }
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 0.25, repeating: 0.25, leeway: .milliseconds(50))
+            t.setEventHandler { [weak self] in self?.tick() }
+            timer = t
+            t.resume()
+            publish()
+        }
+    }
+
+    /// Re-reads `claude`, the accounts and the hook state (Settings opened, Connect, Remove).
+    /// The login shell takes a second or two, so it runs off the service's queue.
+    func refreshEnvironment(done: (@Sendable () -> Void)? = nil) {
+        runner.async { [weak self] in
+            let e = ClaudeEnvironment.read()
+            let files = HookInstaller.states(for: e.accounts)
+            HostLog.write("code claude=\(e.claudePath ?? "none") version=\(e.version ?? "?") accounts=\(e.accounts.map { "\($0.name)=\($0.id)" }.joined(separator: ","))")
+            self?.queue.async {
+                guard let self else { return }
+                self.env = e
+                self.fileStates = files
+                for a in e.accounts { self.dirty.insert(a.id) }
+                self.publish()
+                done?()
+            }
+        }
+    }
+
+    // MARK: What the Mac's own screens show
+
+    struct MacView: Sendable, Equatable {
+        var claudePath: String?
+        var version: String?
+        var versionSupported: Bool
+        var files: [HookInstaller.FileState]
+        var accounts: [ClaudeAccount]
+        var lastEvent: [String: Date]
+        var helperRuns: Bool
+        var waiting: Int
+        var sessions: Int
+    }
+
+    /// Read on the main thread for the menu and Settings; the service's queue never waits on the main thread.
+    func macView() -> MacView {
+        queue.sync {
+            MacView(claudePath: env.claudePath, version: env.version, versionSupported: env.versionSupported, files: fileStates,
+                    accounts: env.accounts, lastEvent: lastEvent, helperRuns: HookInstaller.helperRuns, waiting: order.count,
+                    sessions: tracks.values.filter { $0.info.state != .stopped }.count)
+        }
+    }
+
+    func connect(file: URL, done: (@Sendable () -> Void)? = nil) throws {
+        try HookInstaller.connect(file: file)
+        refreshEnvironment(done: done)
+    }
+
+    func remove(file: URL, done: (@Sendable () -> Void)? = nil) throws {
+        try HookInstaller.remove(file: file)
+        refreshEnvironment(done: done)
+    }
+
+    // MARK: Hook calls
+
+    private func handle(_ call: HookCall) {
+        guard let hook = (try? JSONSerialization.jsonObject(with: call.body)) as? [String: Any] else {
+            if call.blocking { call.reply(Data()) }
+            return
+        }
+        let event = hook["hook_event_name"] as? String ?? "?"
+        guard let account = env.account(forConfig: call.config) ?? accountFromTranscript(hook["transcript_path"] as? String) else {
+            HostLog.write("code hook \(event) from an unknown account \(call.config); no decision")
+            if call.blocking { call.reply(Data()) }
+            return
+        }
+        lastEvent[account.id] = Date()
+        dirty.insert(account.id)
+        let session = hook["session_id"] as? String ?? ""
+        let tool = hook["tool_name"] as? String ?? ""
+        switch event {
+        case "PermissionRequest":
+            hold(call, hook: hook, account: account)
+            return
+        case "PostToolUse", "PermissionDenied":
+            // A held call that ran (or was blocked by auto mode) was answered elsewhere; the transcript names the
+            // outcome, so these only make the watch look now.
+            let digest = Transcript.digest(hook["tool_input"] ?? [:])
+            for (id, h) in holds where h.ask.sessionID == session && h.ask.tool == tool && h.ask.digest == digest {
+                resolveHold(id, reason: .answeredOnMac, outcome: event == "PostToolUse" ? .allowed : .denied)
+            }
+        default:
+            break
+        }
+        if call.blocking { call.reply(Data()) }
+    }
+
+    private func accountFromTranscript(_ path: String?) -> ClaudeAccount? {
+        guard let path else { return nil }
+        return env.accounts.first { path.hasPrefix($0.projects.path + "/") }
+    }
+
+    /// Does any paired phone have the Claude Code grant? Without one, Ferry holds nothing: the terminal's prompt
+    /// carries on alone, and a background session is no worse off than without Ferry.
+    private var anyPhoneGranted: Bool {
+        #if DEBUG
+        if Self.testHooks { return true }
+        #endif
+        return core?.trust.all.contains { !$0.blocked && $0.permissions.contains(.codeAnswer) } ?? false
+    }
+
+    #if DEBUG
+    /// Test runs (FERRY_TEST_HOOKS=1): hold for the test phone, and write each snapshot where the race script reads it.
+    static let testHooks = ProcessInfo.processInfo.environment["FERRY_TEST_HOOKS"] == "1"
+    static var testSnapshotFile: URL { HookInstaller.support.appendingPathComponent("test-code-snapshot.json") }
+    #endif
+
+    private func hold(_ call: HookCall, hook: [String: Any], account: ClaudeAccount) {
+        guard anyPhoneGranted, call.blocking else {
+            call.reply(Data())
+            return
+        }
+        let sessionID = hook["session_id"] as? String ?? ""
+        let key = "\(account.id)/\(sessionID)"
+        let transcript = (hook["transcript_path"] as? String).map { URL(fileURLWithPath: $0) }
+        var track = tracks[key]
+        let summary = track?.summary ?? transcript.map { Transcript.summary($0) }
+        let runsIn = track?.info.place ?? place(pid: call.claudePID)
+        let kind: CodeSessionInfo.Kind = track?.info.kind ?? (runsIn == "Background" ? .background : .interactive)
+        let title = track?.info.title ?? summary?.title ?? summary?.lastPrompt.map { String($0.prefix(80)) } ?? "Claude Code session"
+        let id = UUID().uuidString
+        let ask = CodeAsks.make(id: id, hook: hook, context: .init(account: account, sessionTitle: title, branch: summary?.branch,
+                                                                    place: runsIn, kind: kind, modeBeforePlan: summary?.modeBeforePlan),
+                                arrived: call.arrived)
+        let watch = transcript.map { TranscriptWatch(url: $0, tool: ask.tool, digest: ask.digest) }
+        holds[id] = Hold(ask: ask, call: call, hook: hook, watch: watch, started: Date())
+        order.append(id)
+        if track == nil {
+            track = Track(info: CodeSessionInfo(account: account.id, sessionID: sessionID, title: title, folder: ask.folder,
+                                                branch: ask.branch, kind: kind, place: runsIn, state: .needsYou, since: Date()),
+                          transcript: transcript, summary: summary, pid: call.claudePID)
+        }
+        track?.info.state = .needsYou
+        tracks[key] = track
+        HostLog.write("code ask \(id.prefix(8)) \(ask.kind) \(ask.tool) account=\(account.name) session=\(sessionID.prefix(8))")
+        // Ferry's own limit, under the hook's 15 minutes (CODE-ASK-3).
+        queue.asyncAfter(deadline: .now() + 600) { [weak self] in
+            guard let self, self.holds[id] != nil else { return }
+            self.resolveHold(id, reason: .heldTooLong, outcome: .unknown)
+        }
+        publish()
+    }
+
+    /// Lets go of a held ask: the hook gets no decision (the terminal carries on as without Ferry) and the phone is told why.
+    private func resolveHold(_ id: String, reason: CodeWithdrawal.Reason, outcome: CodeWithdrawal.Outcome, by: String? = nil) {
+        guard let h = holds.removeValue(forKey: id) else { return }
+        order.removeAll { $0 == id }
+        dirty.insert(h.ask.account)
+        h.call.reply(Data())
+        addWithdrawal(CodeWithdrawal(askID: id, reason: reason, outcome: outcome, by: by, at: Date()))
+        HostLog.write("code ask \(id.prefix(8)) withdrawn \(reason) \(outcome)")
+        publish()
+    }
+
+    private func addWithdrawal(_ w: CodeWithdrawal) {
+        withdrawn.removeAll { $0.askID == w.askID }
+        withdrawn.insert(w, at: 0)
+        let cutoff = Date().addingTimeInterval(-60)
+        withdrawn.removeAll { $0.at < cutoff }
+        if withdrawn.count > 30 { withdrawn.removeLast(withdrawn.count - 30) }
+    }
+
+    // MARK: Answers from phones
+
+    struct Asker: Sendable {
+        var phoneName: String
+        var permissions: Permissions
+        var macLocked: Bool
+    }
+
+    func answer(_ a: CodeAnswer, from asker: Asker) -> Result<ReplyValue, CommandFailure> {
+        queue.sync { () -> Result<ReplyValue, CommandFailure> in
+            guard let h = holds[a.askID], h.ask.digest == a.digest else {
+                // Too late: the session moved on or someone answered first; never applied late (CODE-ASK-3).
+                let w = withdrawn.first { $0.askID == a.askID }
+                let why: String
+                switch w?.reason {
+                case .answeredOnMac?: why = "Answered on the Mac first. Nothing was sent."
+                case .answeredByPhone?: why = "Answered on \(w?.by ?? "another phone") first. Nothing was sent."
+                case .countdownBlocked?: why = "Claude Code blocked it when the countdown ran out. Nothing was sent."
+                case .answeredHere? where w?.by != asker.phoneName: why = "Answered on \(w?.by ?? "another phone") first. Nothing was sent."
+                default: why = "This is no longer waiting. Nothing was sent."
+                }
+                return .failure(CommandFailure(.notFound, why))
+            }
+            let steer = a.decision.needsSteer(offered: h.ask.questions)
+            if steer, !asker.permissions.contains(.codeSteer) {
+                return .failure(CommandFailure(.notPermitted, "That answer puts your own words or settings into the session, which needs Steer. Turn on Steer for this phone at the Mac."))
+            }
+            if asker.macLocked, steer || !asker.permissions.contains(.codeWhileLocked) {
+                return .failure(CommandFailure(.locked, steer ? "The Mac is locked. Answers in your own words wait until it is unlocked."
+                                                              : "The Mac is locked. Turn on \"Also while the Mac is locked\" for this phone to answer now."))
+            }
+            if let why = h.ask.answerAtMac { return .failure(CommandFailure(.unsupported, why)) }
+            switch a.decision {
+            case .allowOnce, .allowAlways, .allowAndAuto:
+                if h.ask.input?.truncated == true {
+                    return .failure(CommandFailure(.unsupported, "This is too long to show whole on the phone, so it can only be allowed at the Mac."))
+                }
+            default: break
+            }
+            let data = CodeAsks.reply(a.decision, hook: h.hook, phoneName: asker.phoneName)
+            holds[a.askID] = nil
+            order.removeAll { $0 == a.askID }
+            dirty.insert(h.ask.account)
+            let reached = h.call.reply(data)
+            let outcome: CodeWithdrawal.Outcome
+            switch a.decision {
+            case .deny, .keepPlanning: outcome = .denied
+            default: outcome = .allowed
+            }
+            addWithdrawal(CodeWithdrawal(askID: a.askID, reason: .answeredHere, outcome: outcome, by: asker.phoneName, at: Date()))
+            if let w = h.watch { confirms[a.askID] = Confirm(watch: w, phone: asker.phoneName, until: Date().addingTimeInterval(15)) }
+            HostLog.write("code ask \(a.askID.prefix(8)) answered by \(asker.phoneName): \(a.decision) reached=\(reached)")
+            core?.codeAnswered(phoneName: asker.phoneName, text: CodeAsks.phrase(a.decision, ask: h.ask))
+            publish()
+            return .success(.done)
+        }
+    }
+
+    // MARK: Watching
+
+    func setWatching(_ session: ObjectIdentifier, _ on: Bool) {
+        queue.async { [self] in
+            if on {
+                watchers.insert(session)
+                for a in env.accounts { dirty.insert(a.id) }
+            } else {
+                watchers.remove(session)
+            }
+        }
+    }
+
+    func sessionEnded(_ session: ObjectIdentifier) {
+        queue.async { [self] in watchers.remove(session) }
+        follows.stop(session)
+    }
+
+    func snapshot() -> CodeSnapshot { queue.sync { makeSnapshot() } }
+
+    /// For History (CODE-HOST-4): the account's name and the session's title, as the service knows them now.
+    func describe(account id: String, session: String?) -> (account: String, title: String?) {
+        queue.sync {
+            let name = env.accounts.first { $0.id == id }?.name ?? id
+            let title = session.flatMap { s in tracks["\(id)/\(s)"]?.info.title ?? holds.values.first { $0.ask.account == id && $0.ask.sessionID == s }?.ask.sessionTitle }
+            return (name, title)
+        }
+    }
+
+    /// The ask a phone is answering, read before the answer so History can name its tool and session.
+    func heldAsk(_ askID: String) -> CodeAsk? { queue.sync { holds[askID]?.ask } }
+
+    private func tick() {
+        let now = Date()
+        // Held asks: did the terminal answer, the countdown run out, or the session go away? (CODE-ASK-2, 3)
+        for (id, h) in holds {
+            if let r = h.watch?.poll(), case let .answered(accepted, source, countdown, _) = r {
+                if countdown { resolveHold(id, reason: .countdownBlocked, outcome: .denied) }
+                else { resolveHold(id, reason: .answeredOnMac, outcome: accepted ? .allowed : .denied) }
+                _ = source
+                continue
+            }
+            if h.call.claudePID > 0, kill(h.call.claudePID, 0) != 0, errno == ESRCH {
+                resolveHold(id, reason: .sessionEnded, outcome: .unknown)
+            }
+        }
+        // Phone answers: which answer won, per the transcript.
+        for (id, c) in confirms {
+            if let r = c.watch.poll(), case let .answered(accepted, source, countdown, _) = r {
+                confirms[id] = nil
+                let ours = source == "hook" && !countdown
+                addWithdrawal(CodeWithdrawal(askID: id, reason: ours ? .answeredHere : (countdown ? .countdownBlocked : .answeredOnMac),
+                                             outcome: accepted ? .allowed : .denied, by: ours ? c.phone : nil, at: Date()))
+                HostLog.write("code ask \(id.prefix(8)) confirmed \(ours ? "phone" : "mac") \(accepted ? "allowed" : "denied") source=\(source)")
+                publish()
+            } else if now > c.until {
+                confirms[id] = nil
+            }
+        }
+        readListsIfDue(now)
+    }
+
+    /// CODE-LIST-1's rhythm: at once after a hook event; every 4 s while a phone shows Code (accounts with live
+    /// sessions), every 20 s for the rest and while a granted phone is connected; otherwise never. One read costs
+    /// about 100 ms of CPU (spike S9).
+    private func readListsIfDue(_ now: Date) {
+        var connected = core?.codeConnectedCount() ?? 0
+        var watching = !watchers.isEmpty
+        #if DEBUG
+        // Test runs read the list as if a phone showed Code, so the snapshot file carries the rows (C2 checks `latest`).
+        if Self.testHooks { connected = max(connected, 1); watching = true }
+        #endif
+        for a in env.accounts where !reading.contains(a.id) {
+            let last = lastRead[a.id] ?? .distantPast
+            let live = tracks.values.contains { $0.info.account == a.id && $0.info.state != .stopped }
+            var due = dirty.contains(a.id) && now.timeIntervalSince(last) > 0.3
+            if watching { due = due || now.timeIntervalSince(last) > (live ? 4 : 20) }
+            else if connected > 0 { due = due || now.timeIntervalSince(last) > 20 }
+            // Nobody to show it to: no read at all, however busy the sessions are (CODE-LIST-1, "never otherwise").
+            guard due, connected > 0 else { continue }
+            dirty.remove(a.id)
+            reading.insert(a.id)
+            lastRead[a.id] = now
+            readList(a)
+        }
+    }
+
+    private func readList(_ account: ClaudeAccount) {
+        guard let claude = env.claudePath else { reading.remove(account.id); return }
+        let envVars = env.environment(for: account)
+        runner.async { [weak self] in
+            let (code, out) = CodeProcess.run(claude, ["agents", "--json", "--all"], env: envVars, timeout: 10)
+            let list = code == 0 ? (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [[String: Any]] : nil
+            self?.queue.async { self?.apply(list, account: account) }
+        }
+    }
+
+    private func apply(_ list: [[String: Any]]?, account: ClaudeAccount) {
+        reading.remove(account.id)
+        guard let list else { return }
+        var seen: Set<String> = []
+        for e in list {
+            guard let sid = e["sessionId"] as? String else { continue }
+            let key = "\(account.id)/\(sid)"
+            seen.insert(key)
+            var t = tracks[key]
+            let kind: CodeSessionInfo.Kind = (e["kind"] as? String) == "background" ? .background : .interactive
+            let pid = (e["pid"] as? Int).map(Int32.init)
+            if t?.transcript == nil { t?.transcript = Transcripts.find(sessionID: sid, in: account) }
+            let url = t?.transcript ?? Transcripts.find(sessionID: sid, in: account)
+            var summary = t?.summary
+            if let url {
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let size = (attrs?[.size] as? UInt64) ?? 0
+                if summary == nil || summary?.size != size { summary = Transcript.summary(url) }
+            }
+            let place = kind == .background ? "Background" : (t?.info.place ?? self.place(pid: pid ?? 0))
+            let held = holds.values.first { $0.ask.account == account.id && $0.ask.sessionID == sid }
+            let (state, waiting, latest) = Self.state(entry: e, kind: kind, summary: summary, held: held?.ask)
+            let title = summary?.title ?? (e["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? summary?.lastPrompt.map { String($0.prefix(80)) } ?? "Claude Code session"
+            let started = Date(timeIntervalSince1970: (e["startedAt"] as? Double ?? 0) / 1000)
+            let since = (t?.info.state == state) ? (t?.info.since ?? started) : (t == nil ? (summary?.modified ?? started) : Date())
+            let info = CodeSessionInfo(account: account.id, sessionID: sid, title: title, folder: e["cwd"] as? String ?? "",
+                                       branch: summary?.branch, kind: kind, place: place, state: state, waitingFor: waiting,
+                                       latest: latest, since: since, permissionMode: summary?.permissionMode, model: summary?.model)
+            tracks[key] = Track(info: info, transcript: url, summary: summary, pid: pid,
+                                bgID: kind == .background ? e["id"] as? String : nil)
+        }
+        for key in tracks.keys where key.hasPrefix(account.id + "/") && !seen.contains(key) {
+            if !holds.values.contains(where: { "\($0.ask.account)/\($0.ask.sessionID)" == key }) { tracks[key] = nil }
+        }
+        publish()
+    }
+
+    /// CODE-LIST-3: state by what Claude Code says, with Ferry's own holds first.
+    static func state(entry e: [String: Any], kind: CodeSessionInfo.Kind, summary: Transcript.Summary?, held: CodeAsk?)
+        -> (CodeSessionState, String?, String?) {
+        if let held {
+            let what = held.kind == .question ? "question" : held.kind == .plan ? "plan" : "approval"
+            return (.needsYou, what, held.input?.text.prefix(80).description ?? held.what)
+        }
+        let status = e["status"] as? String
+        let bg = e["state"] as? String
+        // A background session's `status` wins when present: after an interrupt it reads `state: working,
+        // status: idle` (C2, 14:44), and after a refusal `state: blocked, status: idle` (spike S3).
+        if status == "waiting" || (status == nil && bg == "blocked") { return (.needsYou, e["waitingFor"] as? String, summary?.latestStep) }
+        if status == "busy" || (status == nil && bg == "working") { return (.working, nil, summary?.latestStep) }
+        switch bg {
+        case "done": return (.done, nil, "Finished")
+        case "failed": return (.failed, nil, "Stopped with an error")
+        case "stopped": return (.stopped, nil, "Stopped")
+        default: break
+        }
+        if kind == .interactive, summary?.turnEnded == true { return (.done, nil, "Turn finished · at its prompt") }
+        return (.idle, nil, summary?.latestStep)
+    }
+
+    /// Where an interactive session runs, from its process tree (CODE-LIST-2).
+    func place(pid: Int32) -> String {
+        var p = pid
+        for _ in 0..<12 where p > 1 {
+            let name = ProcessTree.name(p)
+            switch name {
+            case let n where n.hasPrefix("iTerm"): return "iTerm"
+            case "Terminal": return "Terminal"
+            case "ghostty": return "Ghostty"
+            case "Warp", "stable": return "Warp"
+            case let n where n.hasPrefix("Code Helper") || n == "Electron": return "VS Code"
+            case let n where n.hasPrefix("Cursor"): return "Cursor"
+            case "Zed": return "Zed"
+            default: break
+            }
+            p = ProcessTree.parent(p)
+        }
+        return pid > 0 ? "A terminal" : "Background"
+    }
+
+    // MARK: C2: conversations, follows, replies, starts (PRD-code 6.4 to 6.6)
+
+    private func runnerContext() -> CodeRunner.Context {
+        let e = queue.sync { env }
+        return CodeRunner.Context(
+            env: e,
+            holds: { [unowned self] ref in self.holdsAsk(ref) },
+            place: { [unowned self] ref, pid in
+                self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.info.place } ?? self.place(pid: pid)
+            },
+            changed: { [unowned self] account in
+                self.queue.async {
+                    self.dirty.insert(account)
+                    self.publish()
+                }
+            },
+            note: { [unowned self] ref, entry in self.follows.addNote(ref, entry) })
+    }
+
+    /// A followed session started a tool call: a working row names it at once (the list itself is read every 4 s).
+    /// Only `latest` of a row already working changes; the state stays the list's and the holds' to say.
+    private func followedStep(_ ref: CodeSessionRef, _ step: String) {
+        queue.async { [self] in
+            let key = "\(ref.account)/\(ref.sessionID)"
+            guard var t = tracks[key], t.info.state == .working, t.info.latest != step else { return }
+            t.info.latest = step
+            tracks[key] = t
+            publish()
+        }
+    }
+
+    /// Does Ferry hold an ask for this session right now? The reply guard's first half (CODE-SAY-1, spike S3).
+    func holdsAsk(_ ref: CodeSessionRef) -> Bool {
+        queue.sync { holds.values.contains { $0.ask.account == ref.account && $0.ask.sessionID == ref.sessionID } }
+    }
+
+    private func account(_ id: String) -> ClaudeAccount? { queue.sync { env.accounts.first { $0.id == id } } }
+
+    /// `claude`, the accounts and the login environment as last read (C3's terminal). Call off the service's queue.
+    var claudeEnvironment: ClaudeEnvironment { queue.sync { env } }
+
+    /// A page of the conversation (CODE-READ-1, 3, 4). Call off the service's queue.
+    func read(_ ref: CodeSessionRef, before: String?, limit: Int) -> Result<ReplyValue, CommandFailure> {
+        let key = "\(ref.account)/\(ref.sessionID)"
+        guard let account = account(ref.account) else { return .failure(CommandFailure(.notFound, "That account is not on this Mac.")) }
+        var (url, bg, tracked) = queue.sync { (tracks[key]?.transcript, tracks[key]?.bgID, tracks[key] != nil) }
+        if url == nil { url = Transcripts.find(sessionID: ref.sessionID, in: account) }
+        guard let url else { return .failure(CommandFailure(.notFound, "That conversation is not on the Mac.")) }
+        if !tracked {
+            // Not in the list yet (no phone was watching): one read of the live list for the facts.
+            let e = queue.sync { env }
+            if let list = CodeRunner.agents(account, env: e, all: true) {
+                bg = list.first { $0["sessionId"] as? String == ref.sessionID && $0["kind"] as? String == "background" }?["id"] as? String
+            }
+        }
+        let notes = follows.notes(for: ref)
+        return conversations.with(url) { r -> Result<ReplyValue, CommandFailure> in
+            var all = r.entries
+            for n in notes {
+                let i = all.lastIndex { $0.time <= n.time }.map { $0 + 1 } ?? 0
+                all.insert(n, at: i)
+            }
+            guard let (page, more) = ConversationReader.page(all, before: before, limit: limit) else {
+                return .failure(CommandFailure(.notFound, "That part of the conversation is no longer there."))
+            }
+            var facts = r.facts
+            facts.backgroundID = bg
+            if facts.folder.isEmpty { facts.folder = url.deletingLastPathComponent().lastPathComponent }
+            var conv = CodeConversation(session: ref, entries: page, hasMore: more, facts: facts, continuedIn: r.continuedIn)
+            // The reply frame holds 256 KB: the oldest entries wait for the next page.
+            while conv.entries.count > 1, ((try? WireJSON.encode(Reply(id: 0, result: .success(.codeConversation(conv)))))?.count ?? 0) > 240_000 {
+                conv.entries.removeFirst(max(1, conv.entries.count / 10))
+                conv.hasMore = true
+            }
+            return .success(.codeConversation(conv))
+        }
+    }
+
+    /// Follows one session for one phone (CODE-READ-2); nil stops. False when the account is unknown.
+    @discardableResult
+    func follow(_ ref: CodeSessionRef?, for owner: ObjectIdentifier, send: @escaping @Sendable (CodeEntriesDelta) -> Void) -> Bool {
+        guard let ref else { follows.stop(owner); return true }
+        guard let account = account(ref.account) else { return false }
+        follows.follow(ref, account: account, for: owner, send: send)
+        return true
+    }
+
+    func say(_ s: CodeSay, done: @escaping CodeRunner.Done) { actions.say(s, done: done) }
+    func interrupt(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.interrupt(ref, done: done) }
+    func stop(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.stop(ref, done: done) }
+    func start(_ n: CodeNewSession, done: @escaping CodeRunner.Done) { actions.start(n, done: done) }
+    func resume(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.resume(ref, done: done) }
+    func folders(_ account: String) -> Result<ReplyValue, CommandFailure> { actions.folders(account) }
+    func history(_ account: String, query: String?) -> Result<ReplyValue, CommandFailure> { actions.history(account, query: query) }
+
+    // MARK: Publishing
+
+    private func makeSnapshot() -> CodeSnapshot {
+        let status: CodeStatus = {
+            let accounts = env.accounts.map(\.wire)
+            if env.claudePath == nil { return CodeStatus(hooks: .noClaude, accounts: accounts, message: "Claude Code was not found on this Mac.") }
+            if !env.versionSupported {
+                return CodeStatus(hooks: .tooOld, claudeVersion: env.version, accounts: accounts,
+                                  message: "Claude Code \(env.version ?? "") is older than Ferry supports. Update it on the Mac.")
+            }
+            if fileStates.contains(where: \.managedOnly) {
+                return CodeStatus(hooks: .blockedByPolicy, claudeVersion: env.version, accounts: accounts,
+                                  message: "A policy on this Mac lets only managed hooks run. Sessions can be seen but not answered from the phone.")
+            }
+            let connected = !fileStates.isEmpty && fileStates.allSatisfy(\.connected)
+            if connected, !HookInstaller.helperRuns {
+                return CodeStatus(hooks: .helperMissing, claudeVersion: env.version, accounts: accounts,
+                                  message: "Ferry's hook helper is missing. Connect again in Ferry Host's settings.")
+            }
+            if !connected {
+                return CodeStatus(hooks: .notConnected, claudeVersion: env.version, accounts: accounts,
+                                  message: "Connect Claude Code in Ferry Host's settings on the Mac.")
+            }
+            return CodeStatus(hooks: .connected, claudeVersion: env.version, accounts: accounts)
+        }()
+        let asks = order.compactMap { holds[$0]?.ask }
+        let sessions = tracks.values.map(\.info).sorted { $0.since > $1.since }
+        let cutoff = Date().addingTimeInterval(-60)
+        return CodeSnapshot(status: status, sessions: sessions, asks: asks, withdrawn: withdrawn.filter { $0.at > cutoff }, at: Date())
+    }
+
+    /// Coalesces changes into one event every 50 ms.
+    private func publish() {
+        guard !publishQueued else { return }
+        publishQueued = true
+        queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.publishQueued = false
+            let snap = self.makeSnapshot()
+            #if DEBUG
+            if Self.testHooks, let d = try? WireJSON.encode(snap) { try? d.write(to: Self.testSnapshotFile, options: .atomic) }
+            #endif
+            self.core?.broadcastCode(snap)
+            self.core?.codeChanged(waiting: snap.asks.count, sessions: snap.sessions.filter { $0.state != .stopped }.count)
+        }
+    }
+
+    /// A grant changed: phones are sent the current state again (or nothing, without the grant).
+    func republish() { queue.async { [self] in publish() } }
+
+    #if DEBUG
+    /// Test runs: the open asks, for the race script (FERRY_TEST_HOOKS=1 only).
+    func testAsks() -> [CodeAsk] { queue.sync { order.compactMap { holds[$0]?.ask } } }
+    #endif
+}
+
+/// Process names and parents, from the kernel (no `ps`).
+enum ProcessTree {
+    static func info(_ pid: Int32) -> kinfo_proc? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var kp = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.size
+        guard sysctl(&mib, 4, &kp, &size, nil, 0) == 0, size > 0 else { return nil }
+        return kp
+    }
+
+    static func parent(_ pid: Int32) -> Int32 { info(pid)?.kp_eproc.e_ppid ?? 0 }
+
+    static func name(_ pid: Int32) -> String {
+        var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 {
+            let path = String(cString: buf)
+            // The app's name from its bundle path, else the executable's.
+            if let r = path.range(of: ".app/", options: .backwards) {
+                let app = path[..<r.lowerBound]
+                return String(app.split(separator: "/").last ?? "")
+            }
+            return (path as NSString).lastPathComponent
+        }
+        guard var kp = info(pid) else { return "" }
+        return withUnsafeBytes(of: &kp.kp_proc.p_comm) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+    }
+}

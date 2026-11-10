@@ -167,7 +167,7 @@ struct WireFrameTests {
         let raw = Dictionary(uniqueKeysWithValues: FrameType.allCases.map { ($0, $0.rawValue) })
         #expect(raw == [.hello: 0x01, .welcome: 0x02, .input: 0x10, .command: 0x20, .reply: 0x21, .event: 0x30,
                         .ping: 0x40, .pong: 0x41, .videoConfig: 0x50, .videoFrame: 0x51, .videoAck: 0x52,
-                        .bulk: 0x60, .goodbye: 0x7F])
+                        .bulk: 0x60, .terminal: 0x70, .goodbye: 0x7F])
         #expect(Pong(id: 0, phoneSent: 0, hostReceived: 0, hostSent: 0).encoded().count <= FrameType.pong.maxPayload)
         #expect(FrameType.input.maxPayload >= 1 + 4 + 8 + 4 + 2 + 2 + InputMessage.maxTextBytes)
     }

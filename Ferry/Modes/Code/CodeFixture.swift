@@ -1,0 +1,423 @@
+#if DEBUG
+import Foundation
+import FerryKit
+
+/// Test runs only: Code screens without a Mac, from seeded states (the product build method's "seeded states, not
+/// live plans").
+///
+/// Environment, set with `SIMCTL_CHILD_` in front when launching through `xcrun simctl launch`:
+/// - `FERRY_CODE_FIXTURE`: `demo` for the built-in states below, or base64 of a `CodeSnapshot` JSON.
+/// - `FERRY_CODE_OPEN`: an ask ID to open its card at launch, or `first`.
+/// - `FERRY_CODE_WITHDRAW`: seconds after launch at which the Mac "answers" the open card itself (answered on the Mac).
+/// - `FERRY_CODE_GRANT`: `answer` for a phone with Answer only (Steer controls hide), `none` for a phone without Claude
+///   Code; default is Answer, Steer and Terminal.
+/// C2 (the session view, the composer, New and Resume):
+/// - `FERRY_CODE_SESSION`: a session ID to open in the session view at launch (`s-tests`, `s-sync`, `s-sketch`, `s-hero`).
+/// - `FERRY_CODE_COMPOSER`: `queued` or `failed` seeds the composer; `draft` puts text in it.
+/// - `FERRY_CODE_SAY`: what Send gets back: `delivered` (default), `queued`, `queuedfail` (queued, then Ferry Host's
+///   error note after 3 s) or `fail`.
+/// - `FERRY_CODE_NEW`: opens the New sheet: `new`, `filled`, `folders`, `untrusted`, `trust`, `resume`, `personal`, `personal-folders`.
+/// - `FERRY_CODE_PAGE`: entries per page, to see older entries load on scroll.
+/// - `FERRY_CODE_OPENTOOLS`: `1` opens every tool line to its detail.
+/// C4 (attention on every mode, Settings):
+/// - `FERRY_CODE_MODE`: the mode to show at launch (`pad`, `screen`, `media`, `apps`, `layouts`, `code`).
+/// - `FERRY_CODE_ARRIVE`: seconds after launch at which a new approval arrives (the banner and the chip).
+/// - `FERRY_CODE_SETTINGS`: `settings` opens More, Settings; `bar` opens More, Bottom bar; `more` opens More.
+enum CodeFixture {
+    static let env = ProcessInfo.processInfo.environment
+    static let active = env["FERRY_CODE_FIXTURE"] != nil
+
+    static var grant: Permissions {
+        switch env["FERRY_CODE_GRANT"] {
+        case "answer": [.codeAnswer]
+        case "none": []
+        default: [.codeAnswer, .codeSteer, .codeTerminal]
+        }
+    }
+
+    static func snapshot() -> CodeSnapshot? {
+        guard let value = env["FERRY_CODE_FIXTURE"] else { return nil }
+        if value == "demo" { return demo() }
+        guard let data = Data(base64Encoded: value) else { return nil }
+        return try? WireJSON.decode(CodeSnapshot.self, from: data)
+    }
+
+    @MainActor static func start(_ model: CodeModel) {
+        guard let snap = snapshot() else { return }
+        model.apply(snap)
+        if let open = env["FERRY_CODE_OPEN"] {
+            model.open(open == "first" ? nil : open)
+        }
+        if let id = env["FERRY_CODE_SESSION"], let s = snap.sessions.first(where: { $0.sessionID == id }) {
+            model.openFromList(s)
+            if s.state == .needsYou, env["FERRY_CODE_OPEN"] == nil { model.closed() }
+            switch env["FERRY_CODE_COMPOSER"] {
+            case "queued": model.fixtureSeed(queued: ["Also log which route won, at info level, so the next stall is easy to read."])
+            case "failed": model.fixtureSeed(draft: "Also log which route won.", failure: MacWords.local("The reply did not show in the conversation. Check the session before sending it again."))
+            case "draft": model.fixtureSeed(draft: "Also log which route won, at info level.")
+            default: break
+            }
+        }
+        if let n = env["FERRY_CODE_NEW"] {
+            model.openNew(n == "resume" ? .resume : .new)
+        }
+        if let s = env["FERRY_CODE_ARRIVE"], let seconds = Double(s) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard var snap = model.snapshot else { return }
+                let at = Date()
+                let ask = CodeAsk(
+                    id: "ask-push", digest: "d-push", account: "~/.claude-humain", sessionID: "s-runner", sessionTitle: "Runner fleet rollout",
+                    folder: "/Users/hatim/Desktop/Humain/Projects/DeployNow", branch: "task/ci-runner", place: "iTerm", kind: .permission,
+                    tool: "Bash", what: "Claude wants to run a command", summary: "Push the branch for review",
+                    input: CodeInput(kind: .command, text: "git push -u origin task/ci-runner"),
+                    permissionMode: "default", alsoWaitingIn: "iTerm", arrivedAt: at)
+                snap.asks.append(ask)
+                snap.sessions.insert(CodeSessionInfo(account: "~/.claude-humain", sessionID: "s-runner", title: "Runner fleet rollout",
+                                                     folder: ask.folder, branch: ask.branch, kind: .interactive, place: "iTerm",
+                                                     state: .needsYou, waitingFor: "permission prompt", since: at), at: 0)
+                snap.at = at
+                model.apply(snap)
+            }
+        }
+        if let s = env["FERRY_CODE_WITHDRAW"], let seconds = Double(s) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                model.fixtureWithdrawCurrent(reason: .answeredOnMac, outcome: .allowed)
+            }
+        }
+    }
+
+    static func demo() -> CodeSnapshot {
+        let now = Date()
+        let humain = "~/.claude-humain", personal = "~/.claude-personal"
+        let accounts = [CodeAccount(id: personal, name: "Personal", plan: "Claude Max", canStart: true),
+                        CodeAccount(id: humain, name: "HUMAIN", plan: "Claude Team", canStart: true)]
+        let removal = CodeAsk(
+            id: "ask-rm", digest: "d-rm", account: humain, sessionID: "s-intake", sessionTitle: "Intake form review",
+            folder: "/Users/hatim/Desktop/Humain/Projects/client-portal", branch: "main", place: "iTerm", kind: .permission,
+            tool: "Bash", what: "Claude wants to remove files", summary: "Clear the old build output before rebuilding",
+            input: CodeInput(kind: .command, text: "rm -rf \"$BUILD_DIR\"/*"),
+            danger: "A folder named by a shell variable: if it is empty, this removes from the root",
+            blocksAt: now.addingTimeInterval(102), permissionMode: "bypassPermissions", alsoWaitingIn: "iTerm",
+            arrivedAt: now.addingTimeInterval(-18))
+        let question = CodeAsk(
+            id: "ask-q", digest: "d-q", account: personal, sessionID: "s-sync", sessionTitle: "Linen sync on hotspot",
+            folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", place: "Background", kind: .question,
+            tool: "AskUserQuestion", what: "Claude is asking you",
+            questions: [
+                CodeQuestion(question: "Which link should sync try first?", header: "Transport", options: [
+                    .init(label: "Peer-to-peer Wi-Fi", description: "Fastest when both phones are close; no router needed"),
+                    .init(label: "The hotspot", description: "Works across the room; slower, and the hotspot phone pays the battery"),
+                    .init(label: "Race both", description: "Use whichever connects first; a little more radio time"),
+                ], multiSelect: false),
+                CodeQuestion(question: "Which checks should run before it ships?", header: "Checks", options: [
+                    .init(label: "Unit tests", description: "LinenKit, about 40 s"),
+                    .init(label: "Loopback link", description: "Two helpers on this Mac"),
+                    .init(label: "On the iPhone", description: "Needs the phone on the desk"),
+                ], multiSelect: true),
+            ], permissionMode: "bypassPermissions", arrivedAt: now.addingTimeInterval(-240))
+        let plan = CodeAsk(
+            id: "ask-plan", digest: "d-plan", account: personal, sessionID: "s-hero", sessionTitle: "Loom hero copy",
+            folder: "/Users/hatim/Desktop/Loom/loom-site", branch: "main", place: "iTerm", kind: .plan,
+            tool: "ExitPlanMode", what: "Claude has a plan", summary: "Rewrite the hero around one promise",
+            plan: """
+            # Rewrite the hero around one promise
+
+            ## What changes
+            1. One headline from the brand line; the three claims move below the fold.
+            2. The weave animation starts after the text, not with it.
+            3. Arabic headline set in Thmanyah Serif Display at the same weight.
+
+            ## Files
+            - `src/Hero.tsx`, `src/copy/ar.json`
+
+            ## Checks
+            - `npm run build`, screenshots at 1176 and 390
+            """,
+            planModes: ["bypassPermissions", "auto", "default"], permissionMode: "plan", arrivedAt: now.addingTimeInterval(-60))
+        let edit = CodeAsk(
+            id: "ask-edit", digest: "d-edit", account: personal, sessionID: "s-hero", sessionTitle: "Loom hero copy",
+            folder: "/Users/hatim/Desktop/Loom/loom-site", branch: "main", place: "iTerm", kind: .permission,
+            tool: "Edit", what: "Claude wants to edit a file",
+            input: CodeInput(kind: .diff, text: "+2 −1", path: "src/Hero.tsx", lines: [
+                .init(.context, "export function Hero() {"),
+                .init(.removed, "  return <h1>{copy.claims.join(' · ')}</h1>"),
+                .init(.added, "  return <h1>{copy.promise}</h1>"),
+                .init(.added, "  // claims move below the fold"),
+                .init(.context, "}"),
+            ]),
+            allowAlways: "Edit files in loom-site for this session", canSwitchToAuto: true,
+            permissionMode: "default", alsoWaitingIn: "iTerm", arrivedAt: now.addingTimeInterval(-30))
+        let sessions = [
+            CodeSessionInfo(account: humain, sessionID: "s-intake", title: "Intake form review",
+                            folder: removal.folder, branch: "main", kind: .interactive, place: "iTerm", state: .needsYou,
+                            waitingFor: "permission prompt", since: removal.arrivedAt, permissionMode: "bypassPermissions"),
+            CodeSessionInfo(account: personal, sessionID: "s-sync", title: "Linen sync on hotspot",
+                            folder: question.folder, branch: "sync-p2p", kind: .background, place: "Background", state: .needsYou,
+                            waitingFor: "input needed", since: question.arrivedAt),
+            CodeSessionInfo(account: personal, sessionID: "s-hero", title: "Loom hero copy",
+                            folder: plan.folder, branch: "main", kind: .interactive, place: "iTerm", state: .needsYou,
+                            waitingFor: "permission prompt", since: plan.arrivedAt),
+            CodeSessionInfo(account: personal, sessionID: "s-sketch", title: "Code section sketches",
+                            folder: "/Users/hatim/Desktop/ferry", branch: "code-mode", kind: .interactive, place: "iTerm",
+                            state: .working, latest: "Editing code-screens.src.html", since: now.addingTimeInterval(-52 * 60)),
+            CodeSessionInfo(account: personal, sessionID: "s-tests", title: "Sync retry on hotspot",
+                            folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", kind: .background, place: "Background",
+                            state: .working, latest: "Running make test-sync", since: now.addingTimeInterval(-11 * 60),
+                            permissionMode: "bypassPermissions", model: "claude-opus-5-5"),
+            CodeSessionInfo(account: personal, sessionID: "s-sim", title: "sim follow-up messages",
+                            folder: "/Users/hatim/Desktop/sim", branch: "main", kind: .background, place: "Background",
+                            state: .done, latest: "Finished", since: now.addingTimeInterval(-40 * 60)),
+            CodeSessionInfo(account: humain, sessionID: "s-term", title: "Runner fleet notes",
+                            folder: "/Users/hatim/Desktop/Humain/Projects/DeployNow", branch: "task/ci-runner", kind: .interactive,
+                            place: "Terminal", state: .done, latest: "Turn finished · at its prompt", since: now.addingTimeInterval(-9 * 60)),
+            CodeSessionInfo(account: personal, sessionID: "s-fail", title: "Expo opener render",
+                            folder: "/Users/hatim/Desktop/Humain/Projects/Riyadh Expo", branch: "main", kind: .background,
+                            place: "Background", state: .failed, latest: "API error · overloaded", since: now.addingTimeInterval(-3 * 3600)),
+            CodeSessionInfo(account: personal, sessionID: "s-stop", title: "Old spike",
+                            folder: "/Users/hatim/Desktop/ferry/spikes", branch: nil, kind: .background,
+                            place: "Background", state: .stopped, latest: "Stopped", since: now.addingTimeInterval(-5 * 3600)),
+        ]
+        return CodeSnapshot(
+            status: CodeStatus(hooks: .connected, claudeVersion: "2.1.322", accounts: accounts),
+            sessions: sessions, asks: [question, plan, edit, removal],
+            withdrawn: [CodeWithdrawal(askID: "ask-old", reason: .answeredOnMac, outcome: .denied, at: now.addingTimeInterval(-20))],
+            at: now)
+    }
+}
+
+// MARK: - C2: the Mac's answers without a Mac
+
+extension CodeFixture {
+    static let trustSentence = "Personal has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt."
+
+    /// What a Mac would answer, a moment later, as Ferry Host does.
+    @MainActor static func reply(to command: Command, model: CodeModel) async throws -> ReplyValue {
+        try? await Task.sleep(for: .milliseconds(350))
+        let now = Date()
+        switch command {
+        case .codeRead(let ref, let before, let limit):
+            let all = conversation(ref.sessionID, now: now)
+            let page = Int(env["FERRY_CODE_PAGE"] ?? "") ?? limit
+            var upTo = all.count
+            if let before, let i = all.firstIndex(where: { $0.id == before }) { upTo = i }
+            let from = max(0, upTo - page)
+            return .codeConversation(CodeConversation(session: ref, entries: Array(all[from..<upTo]), hasMore: from > 0,
+                                                      facts: facts(ref.sessionID, now: now)))
+        case .codeFollow:
+            return .done
+        case .codeSay(let say):
+            switch env["FERRY_CODE_SAY"] {
+            case "queued":
+                return .codeSaid(.queued)
+            case "queuedfail":
+                // Ferry Host held it, then gave up: an error note whose id starts with `ferry-` (lane c2-mac).
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    model.applyEntries(CodeEntriesDelta(session: say.session, entries: [
+                        CodeEntry(id: "ferry-queued-1", kind: .note, text: "Your reply was not sent: Claude's question stayed open for 10 minutes.",
+                                  isError: true, time: Date())]))
+                }
+                return .codeSaid(.queued)
+            case "fail":
+                throw CommandFailure(.failed, "Not sent: the session did not take the reply within 15 seconds. Your text is still here.")
+            default:
+                model.applyEntries(CodeEntriesDelta(session: say.session, entries: [
+                    CodeEntry(id: "said-\(Int(now.timeIntervalSince1970 * 1000))", kind: .prompt, text: say.text, time: now)]))
+                return .codeSaid(.delivered)
+            }
+        case .codeInterrupt, .codeStop:
+            return .done
+        case .codeFolders(let account):
+            return .codeFolders(folders(account, now: now))
+        case .codeHistory(let account, let query):
+            let list = history(account, now: now).filter { p in
+                guard let q = query, !q.isEmpty else { return true }
+                return p.title.localizedCaseInsensitiveContains(q) || p.folder.localizedCaseInsensitiveContains(q)
+                    || (p.lastPrompt ?? "").localizedCaseInsensitiveContains(q)
+            }
+            return .codeHistory(list)
+        case .codeNew(let new):
+            try? await Task.sleep(for: .milliseconds(900))
+            let known = folders(new.account, now: now).first { $0.path == new.folder }
+            let trustsNothing = !folders(new.account, now: now).contains { $0.trusted == true }
+            if CodeWords.isHome(new.folder) {
+                throw CommandFailure(.permissionMissing, "Claude Code trusts the home folder one session at a time; pick a project folder.")
+            }
+            if known?.trusted == false || (known == nil && trustsNothing) {
+                throw CommandFailure(.permissionMissing, new.account.hasSuffix("personal") ? trustSentence
+                    : "HUMAIN has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt.")
+            }
+            lastPrompt = new.prompt
+            lastFolder = new.folder
+            // A Personal start in Ask first comes up in Manual, as asked; one in Auto shows the CODE-SET-8 line.
+            let mode = new.care == .auto ? "default" : new.care.permissionMode
+            return .codeStarted(CodeStarted(session: CodeSessionRef(account: new.account, sessionID: "s-new"), backgroundID: "b7f3c2",
+                                            permissionMode: mode))
+        case .codeResume(let ref):
+            try? await Task.sleep(for: .milliseconds(700))
+            return .codeStarted(CodeStarted(session: ref, backgroundID: "c19e04", permissionMode: "bypassPermissions"))
+        default:
+            throw CommandFailure(.unsupported, "Not in the fixture.")
+        }
+    }
+
+    @MainActor static var lastPrompt = "Start the C3 terminal view."
+    @MainActor static var lastFolder = "/Users/hatim"
+
+    @MainActor static func facts(_ id: String, now: Date) -> CodeSessionFacts {
+        switch id {
+        case "s-tests":
+            CodeSessionFacts(model: "claude-opus-5-5", effort: "high", permissionMode: "bypassPermissions",
+                             folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", started: now.addingTimeInterval(-11 * 60), backgroundID: "a41f9c")
+        case "s-sync":
+            CodeSessionFacts(model: "claude-opus-5-5[1m]", effort: "high", permissionMode: "bypassPermissions",
+                             folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", started: now.addingTimeInterval(-26 * 60), backgroundID: "5d02e1")
+        case "s-sketch":
+            CodeSessionFacts(model: "claude-opus-5-5", effort: "medium", permissionMode: "bypassPermissions",
+                             folder: "/Users/hatim/Desktop/ferry", branch: "code-mode", started: now.addingTimeInterval(-52 * 60))
+        case "s-hero":
+            CodeSessionFacts(model: "claude-sonnet-5-5", permissionMode: "plan", folder: "/Users/hatim/Desktop/Loom/loom-site", branch: "main",
+                             started: now.addingTimeInterval(-24 * 60))
+        default:
+            CodeSessionFacts(model: "claude-haiku-4-5-20251001", permissionMode: "bypassPermissions", folder: lastFolder,
+                             started: now.addingTimeInterval(-5), backgroundID: "b7f3c2")
+        }
+    }
+
+    @MainActor static func conversation(_ id: String, now: Date) -> [CodeEntry] {
+        func at(_ minutesAgo: Double) -> Date { now.addingTimeInterval(-minutesAgo * 60) }
+        switch id {
+        case "s-tests":
+            var list: [CodeEntry] = []
+            // An earlier exchange, so paging has something to load.
+            for i in 0..<6 {
+                let t = at(Double(240 - i * 6))
+                list.append(CodeEntry(id: "old-p\(i)", kind: .prompt, text: ["Run the sync tests on the loopback link.", "Why did the second run take longer?",
+                    "Note that in the PR description.", "Try it once more with logging on.", "Good. Summarise what you found.", "Leave the hotspot path for now."][i], time: t))
+                list.append(CodeEntry(id: "old-r\(i)", kind: .reply, text: ["All 41 pass on loopback in 38 s.", "The helper rebuilt its index first; the tests themselves took the same time.",
+                    "Added under *Testing*.", "Same result, 39 s; the log is in `logs/loopback.log`.", "Loopback is stable; the stall only shows with two phones on the hotspot.",
+                    "Leaving it. Ask when you want it looked at."][i], time: t.addingTimeInterval(40)))
+            }
+            list += [
+                CodeEntry(id: "t-p1", kind: .prompt, text: "When both phones are on my hotspot, sync stalls. Find why and fix it.", time: at(11)),
+                CodeEntry(id: "t-r1", kind: .reply, text: "Reading the link code and the last connection log first.", time: at(10.8)),
+                CodeEntry(id: "t-read", kind: .tool, text: "Read 4 files · PeerLink.swift, Route.swift…", tool: "Read",
+                          detail: "Sources/LinenSync/PeerLink.swift\nSources/LinenSync/Route.swift\nSources/LinenSync/Hotspot.swift\nlogs/sync-2026-11-10.log",
+                          result: "4 files, 812 lines", time: at(10.6)),
+                CodeEntry(id: "t-test1", kind: .tool, text: "Ran make test-sync", tool: "Bash", detail: "make test-sync",
+                          result: "Test Suite 'SyncTests' started\nPeerLinkTests.testRetryBeforeHotspot: XCTAssertEqual failed: (\"hotspot\") is not equal to (\"peer\")\nRouteTests.testPeerWinsWhenClose: XCTAssertEqual failed: (\"hotspot\") is not equal to (\"peer\")\nExecuted 41 tests, with 2 failures (0 unexpected) in 38.2 s",
+                          isError: true, time: at(9.9)),
+                CodeEntry(id: "t-r2", kind: .reply, text: """
+                The peer link gives up after **one** try, so the hotspot route always wins the race.
+
+                ## What I'll change
+                1. `PeerLink.connect()` retries three times, 400 ms apart, before it reports a failure.
+                2. `Route.pick()` waits for the peer attempt instead of taking the first answer.
+                3. One log line names the route that won, so the next stall is easy to read.
+
+                ## Why not a longer timeout
+                A longer timeout slows every sync on a bad link. Retrying keeps the fast case fast.
+
+                ```swift
+                for attempt in 1...3 {
+                    if try await link.open(timeout: .milliseconds(900)) { return .peer }
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+                ```
+                """, time: at(9.2)),
+                CodeEntry(id: "t-edit1", kind: .tool, text: "Edited PeerLink.swift · +3 −2", tool: "Edit", detail: "Sources/LinenSync/PeerLink.swift",
+                          result: "The file Sources/LinenSync/PeerLink.swift has been updated.", time: at(8.4)),
+                CodeEntry(id: "t-edit2", kind: .tool, text: "Edited Route.swift · +5 −1", tool: "Edit", detail: "Sources/LinenSync/Route.swift",
+                          result: "The file Sources/LinenSync/Route.swift has been updated.", time: at(7.9)),
+                CodeEntry(id: "t-note", kind: .note, text: "Claude Code compacted the conversation to make room.", time: at(6)),
+                CodeEntry(id: "t-task", kind: .tool, text: "Ran a subagent: check the retry timing", tool: "Task",
+                          detail: "Check that three tries at 900 ms with 400 ms between stay under the 4 s sync budget.",
+                          result: "Worst case 3.5 s, under the 4 s budget.", time: at(5)),
+                CodeEntry(id: "t-task-1", kind: .tool, text: "Read Route.swift", tool: "Read", detail: "Sources/LinenSync/Route.swift", parent: "t-task", time: at(4.9)),
+                CodeEntry(id: "t-task-2", kind: .tool, text: "Ran swift test --filter RouteTests", tool: "Bash", parent: "t-task", time: at(4.6)),
+                CodeEntry(id: "t-task-3", kind: .reply, text: "Worst case 3 × 900 ms + 2 × 400 ms = 3.5 s, under the 4 s budget.", parent: "t-task", time: at(4.2)),
+                CodeEntry(id: "t-r3", kind: .reply, text: "Timing holds. Running the sync tests again.", time: at(4)),
+                CodeEntry(id: "t-test2", kind: .tool, text: "Running make test-sync", tool: "Bash", detail: "make test-sync", time: at(3.8)),
+            ]
+            return list
+        case "s-sync":
+            return [
+                CodeEntry(id: "y-p1", kind: .prompt, text: "Make Linen sync work over the hotspot. Ask me which link to try first.", time: at(26)),
+                CodeEntry(id: "y-read", kind: .tool, text: "Read 3 files · Transport.swift, Hotspot.swift…", tool: "Read", result: "3 files", time: at(25)),
+                CodeEntry(id: "y-r1", kind: .reply, text: "Two links can carry it: peer-to-peer Wi-Fi and the hotspot itself. Asking which comes first.", time: at(4.2)),
+                CodeEntry(id: "y-ask", kind: .tool, text: "Asked you: which link should sync try first?", tool: "AskUserQuestion", time: at(4)),
+            ]
+        case "s-sketch":
+            return [
+                CodeEntry(id: "k-p1", kind: .prompt, text: "Start the sketches and use the product build method.", time: at(52)),
+                CodeEntry(id: "k-r1", kind: .reply, text: "Reading the method and the existing sketch, then drafting the Code section figure by figure.", time: at(51)),
+                CodeEntry(id: "k-read", kind: .tool, text: "Read code-screens.src.html", tool: "Read", result: "1,623 lines", time: at(50)),
+                CodeEntry(id: "k-edit", kind: .tool, text: "Edited code-screens.src.html · +88 −12", tool: "Edit", result: "Updated.", time: at(3)),
+                CodeEntry(id: "k-block", kind: .note, text: "Countdown ran out, denied: rm -rf \"$OUT\"/*", time: at(2)),
+            ]
+        case "s-hero":
+            return [
+                CodeEntry(id: "h-p1", kind: .prompt, text: "Tighten the hero copy and rebuild.", time: at(24)),
+                CodeEntry(id: "h-edit", kind: .tool, text: "Edited Hero.tsx · +8 −14", tool: "Edit", result: "Updated.", time: at(20)),
+                CodeEntry(id: "h-r1", kind: .reply, text: "Here is the plan for the headline; approve it and I'll rebuild.", time: at(1)),
+            ]
+        case "s-new":
+            return [CodeEntry(id: "n-p1", kind: .prompt, text: lastPrompt, time: at(0.05))]
+        default:
+            return []
+        }
+    }
+
+    static func folders(_ account: String, now: Date) -> [CodeFolder] {
+        func at(_ hoursAgo: Double) -> Date { now.addingTimeInterval(-hoursAgo * 3600) }
+        if account.hasSuffix("humain") {
+            return [
+                CodeFolder(path: "/Users/hatim/Desktop/Humain/Projects/client-portal", account: account, lastUsed: at(1), trusted: true),
+                CodeFolder(path: "/Users/hatim/Desktop/Humain/Projects/DeployNow", account: account, lastUsed: at(30), trusted: true),
+                CodeFolder(path: "/Users/hatim/Desktop/Humain/Projects/Riyadh Expo", account: account, lastUsed: at(80), trusted: true),
+            ]
+        }
+        // Personal trusts nothing on disk (spike S8), and Home is trusted one session at a time, so nothing starts there.
+        return [
+            CodeFolder(path: "/Users/hatim", account: account, lastUsed: at(0.5), trusted: false),
+            CodeFolder(path: "/Users/hatim/Desktop/ferry", account: account, lastUsed: at(2), trusted: false),
+            CodeFolder(path: "/Users/hatim/Developer/Satr", account: account, lastUsed: at(3), trusted: false),
+            CodeFolder(path: "/Users/hatim/Desktop/sim", account: account, lastUsed: at(52), trusted: false),
+        ]
+    }
+
+    static func history(_ account: String, now: Date) -> [CodePastSession] {
+        func ref(_ id: String) -> CodeSessionRef { CodeSessionRef(account: account, sessionID: id) }
+        func at(_ hoursAgo: Double) -> Date { now.addingTimeInterval(-hoursAgo * 3600) }
+        if account.hasSuffix("humain") {
+            return [
+                CodePastSession(session: ref("s-intake"), title: "Intake form review", folder: "/Users/hatim/Desktop/Humain/Projects/client-portal",
+                                lastPrompt: "Check the intake form on empty and day-first dates", lastActive: at(0.1), running: true),
+                CodePastSession(session: ref("p-runner"), title: "Runner fleet notes", folder: "/Users/hatim/Desktop/Humain/Projects/DeployNow",
+                                lastPrompt: "write up why the runners were idle overnight", lastActive: at(26), running: false),
+                CodePastSession(session: ref("p-expo"), title: "Expo opener v4", folder: "/Users/hatim/Desktop/Humain/Projects/Riyadh Expo",
+                                lastPrompt: "make the map card gates readable at 390", lastActive: at(80), running: false),
+                CodePastSession(session: ref("p-yer"), title: "Year-end work list", folder: "/Users/hatim/Desktop/Humain",
+                                lastPrompt: "check git history for every project since September", lastActive: at(200), running: false),
+            ]
+        }
+        let sod = Calendar.current.startOfDay(for: now)
+        return [
+            CodePastSession(session: ref("s-sync"), title: "Linen sync on hotspot", folder: "/Users/hatim/Developer/Satr",
+                            lastPrompt: "When both phones are on my hotspot, sync stalls…", lastActive: at(0.05), running: true),
+            CodePastSession(session: ref("p-sketch"), title: "Code section sketches", folder: "/Users/hatim/Desktop/ferry",
+                            lastPrompt: "start the sketches and use the product build method", lastActive: sod.addingTimeInterval(2.5 * 3600 + 60), running: false),
+            CodePastSession(session: ref("p-disk"), title: "Mac storage advice", folder: "/Users/hatim",
+                            lastPrompt: "I was thinking to buy a hard disk for the photos", lastActive: sod.addingTimeInterval(2.3 * 3600), running: false),
+            CodePastSession(session: ref("p-expo"), title: "Expo opener v4", folder: "/Users/hatim/Desktop/Humain/Projects/Riyadh Expo",
+                            lastPrompt: "make the map card gates readable", lastActive: at(76), running: false),
+            CodePastSession(session: ref("p-sim"), title: "sim follow-up messages", folder: "/Users/hatim/Desktop/sim",
+                            lastPrompt: "send the reminder after 24 hours", lastActive: at(54), running: false),
+            CodePastSession(session: ref("p-cv"), title: "CV update", folder: "/Users/hatim/Documents/CV",
+                            lastPrompt: "tighten the summary to three lines", lastActive: at(300), running: false),
+        ]
+    }
+}
+#endif

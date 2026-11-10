@@ -26,16 +26,34 @@ public struct Permissions: OptionSet, Sendable, Hashable {
     public static let files = Permissions(rawValue: 1 << 7)
     public static let shortcuts = Permissions(rawValue: 1 << 8)
     public static let restart = Permissions(rawValue: 1 << 9)
+    /// Claude Code (PRD-code CODE-SET-5): see every session and answer with the choices Claude Code offers.
+    public static let codeAnswer = Permissions(rawValue: 1 << 10)
+    /// Anything in the phone's own words or settings: notes, Other, Allow always, modes, replies, starts.
+    public static let codeSteer = Permissions(rawValue: 1 << 11)
+    /// The raw terminal; needs Steer.
+    public static let codeTerminal = Permissions(rawValue: 1 << 12)
+    /// Answer also while the Mac is locked (CODE-SET-6); Steer and Terminal never are.
+    public static let codeWhileLocked = Permissions(rawValue: 1 << 13)
 
-    /// Granted on the Allow sheet unless the owner switches them off.
+    /// Granted on the Allow sheet unless the owner switches them off. Claude Code is off by default.
     public static let defaults: Permissions = [.input, .media, .apps, .lockAndDisplay, .sleep]
     public static let all: Permissions = [.input, .media, .apps, .lockAndDisplay, .sleep, .screen, .clipboard, .files, .shortcuts, .restart]
+    public static let code: Permissions = [.codeAnswer, .codeSteer, .codeTerminal, .codeWhileLocked]
 
     public static let names: [(Permissions, String)] = [
         (.input, "input"), (.media, "media"), (.apps, "apps"), (.lockAndDisplay, "lockAndDisplay"),
         (.sleep, "sleep"), (.screen, "screen"), (.clipboard, "clipboard"), (.files, "files"),
         (.shortcuts, "shortcuts"), (.restart, "restart"),
+        (.codeAnswer, "codeAnswer"), (.codeSteer, "codeSteer"), (.codeTerminal, "codeTerminal"), (.codeWhileLocked, "codeWhileLocked"),
     ]
+
+    /// Terminal needs Steer and Steer needs Answer; the locked-Mac switch means nothing without Answer.
+    public var normalizedForCode: Permissions {
+        var p = self
+        if !p.contains(.codeAnswer) { p.subtract([.codeSteer, .codeTerminal, .codeWhileLocked]) }
+        if !p.contains(.codeSteer) { p.remove(.codeTerminal) }
+        return p
+    }
 }
 
 extension Permissions: Codable {
@@ -146,16 +164,19 @@ public struct Welcome: Codable, Sendable, Equatable {
     public var addresses: [HostAddress]?
     /// The port Ferry Host listens on now; it falls back to another port when 47800 is taken. Absent from older hosts.
     public var port: UInt16?
+    /// Optional features this Mac serves, such as `codeFeature`. Absent from older hosts: nothing optional.
+    public var features: [String]?
 
     public init(hostID: String, hostName: String, hostModel: String, osVersion: String, sessionID: Data,
                 permissions: Permissions, capabilities: Capabilities, locked: Bool, paused: Bool,
                 displays: [DisplayInfo], channelTokens: [String: Data], hostTime: UInt64, addresses: [HostAddress]? = nil,
-                port: UInt16? = nil) {
+                port: UInt16? = nil, features: [String]? = nil) {
         self.protocolVersion = ferryProtocolVersion
         self.hostID = hostID; self.hostName = hostName; self.hostModel = hostModel; self.osVersion = osVersion
         self.sessionID = sessionID; self.permissions = permissions; self.capabilities = capabilities
         self.locked = locked; self.paused = paused; self.displays = displays
         self.channelTokens = channelTokens; self.hostTime = hostTime; self.addresses = addresses; self.port = port
+        self.features = features
     }
 }
 

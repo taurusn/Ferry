@@ -1,0 +1,441 @@
+‎T3 Code - Remote Claude & more App - App Store 
+ Search 
+ Today 
+ Games 
+ Apps 
+ Arcade 
+Platform 
+iPhone 
+iPad 
+Mac 
+Vision 
+Watch 
+TV 
+T3 Code - Remote Claude & more 
+Developer Tools 
+Free 
+ Share 
+202 Ratings 
+4.9 
+Age Rating 
+13+ 
+Years 
+Chart 
+#11 
+Developer 
+T3 Tools, Inc. 
+Language 
+EN 
+English 
+Size 
+130.6 
+MB 
+iPhone, iPad 
+T3 Code Mobile is a companion app for controlling your remote T3 Code environments (https://t3.codes/). 
+You can connect environment both manually using pairing codes, and also through managed T3 Connect. Once connected, you have pretty much the full power of the desktop app right in your hands. You can kick off agent runs, browse files, perform version control actions, review diffs, even use the terminal. more 
+Ratings & Reviews 
+out of 5 
+Great app with amazing features 
+Sep 29 
+AppClappers 
+I do wish there was background polling + a better organization system for threads but that’s all I can ask for. Theo did an amazing job with this app & made it easy to work when away from the main work station. After months of wanting something like this for iOS users I’m finally glad to have native remote access while avoiding manual tailscale setup. 10/10 here for sure 👏🏻 
+Exceptionally good 
+Oct 20 
+TumbleN 
+So grateful to the team and the decisions they make as they push T3 forward. It's rare that app updates so frequently solve the real every day bottlenecks I experience as a user of a product.The remote experience is by far the best and it is game changing to be able to remote into multiple machines and multiple models all from one place.Huge thanks to the team 
+Best Agentic Coding Setup Available 
+Aug 2 
+uualt 
+This is by far the best agentic coding experience that “just works” out of the box for both Claude and OpenAI subs. The iPhone and iPad versions of the app feel great and maintain solid connectivity when using T3 Connect. Every update also introduces meaningful quality of life updates. I currently have no need for any other setup for getting real agentic work done. 
+tool i was dreaming about 
+Sep 20 
+Restot 
+This is truly the tool I was dreaming about. It seamlessly integrates remote development capabilities with Claude, codex and opencode making my workflow incredibly efficient across multiple machines and unified access from phone AND browser! The interface is intuitive, and the features are exactly what a developer needs. Highly recommended! 
+What’s New 
+Version History 
+Linked environments (Labs beta)
+• Connect your machines and see them in Connections
+• @-mention a machine, or pick threads from linked machines in the @ picker
+• Copy thread now copies a link that works on linked machines
+Pull requests
+• Edit PRs and comments, manage labels, and add reactions
+• Checks refresh live, and bot approvals show on the PR summary
+• Switching PR tabs no longer jumps the page
+Workspace
+• Settings is now a tab, and you can search it
+• Usage sits in navigation and uses the full width on iPad
+• On iPad, open threads and devices in a resizable inspector
+• New "Use last project" option for new threads
+• Queued messages show who sent them and have a simpler Send now
+Files and media
+• Play audio inline and open shared files in the viewer
+• Browse ZIP attachments
+• Images added with Choose Files reach the agent as images
+iPhone Duo
+• Search tab when folded, a header that minimizes as you scroll back, and smoother rotation
+Faster and more reliable
+• Threads open faster, even without a connection
+• Faster code highlighting and diffs, and lighter terminal output
+• Reconnects faster after the app resumes
+• A new thread's first message no longer gets stuck on Starting
+• Many layout fixes for light mode, iPad sidebars and the composer 
+2.2.0 Oct 28 
+This update brings native pull request reviews, iPhone Duo support, and a smoother experience across the app.
+• Pull requests on the go: Browse changes, follow guided reviews, check activity, and link pull requests to threads. Previously loaded pull requests remain available offline.
+• Built for iPhone Duo and iPad: Improved split layouts, navigation, and transitions, with better continuity when folding, unfolding, or resizing.
+• A better composer: A compact design that expands as you type, with improved attachments, voice controls, keyboard handling, and consistent behavior between drafts and conversations.
+• More reliable offline messaging: Queue messages while disconnected and keep track of pending sends until your environment reconnects.
+• Richer conversations: Search messages and plans within a thread, view LaTeX equations and interactive content, and wrap long code blocks.
+• More automation options: Create webhook-triggered tasks, filter incoming events, and let agents watch pull requests for checks and review feedback.
+• Clearer activity and usage: Improved background-work status, model controls, and usage reports with token costs, speed, and quota pacing.
+Plus extensive performance and reliability improvements for typing, streaming responses, scrolling, connections, and Live Activities. 
+2.1.0 Oct 23 
+T3 Code 2.0
+Rebuilt on a brand-new orchestrator, the engine that runs your agents.
+New Pull Requests tab with guided reviews
+Redesigned navigation, with real iPad columns
+HTML pages and MCP apps inside threads
+Prompt links that open ready to send
+Lots of fixes 
+2.0.0 Oct 15 
+Fixes bug where thread would scroll back up to the top un-intuitively 
+1.4.1 Oct 5 
+• Start without a project. Begin a thread with "No project" for quick tasks on your machine, or create a brand-new project from just a name. No folder setup or git init needed.
+• Update from your phone. Check for and install server and provider updates for any connected environment, directly or over T3 Connect.
+• Keep threads active. A new per-thread auto-settle switch stops long-running threads from being settled automatically.
+• Tidier notifications. Agent alerts now stack by thread, so one busy thread no longer buries the others.
+• More reliable Live Activities and widgets. Live Activities show when their info is out of date instead of looking live forever.
+• Faster and smoother. Home scrolls more smoothly, the thread list saves without freezing, and slow servers load the thread list once instead of twice.
+• Fixes: running threads open at the latest message, branch search finds remote branches, project icons and pull request icons show correctly in the chat list, and screens recover from render errors instead of going blank. 
+1.4.0 Oct 3 
+- Added an iPad command palette and hardware keyboard shortcuts.
+- Favorite models for quick access, and search projects when starting a task.
+- Improved visibility into task setup and agent progress.
+- Reorganized Settings with native controls.
+- Improved attachment support and diff viewing.
+- Fixed issues with thread links, archived-thread search, chat layout, dictation, and notifications. 
+1.3.0 Sep 22 
+- Added home screen widgets for Claude and Codex subscription usage.
+- Added iPad keyboard shortcuts and a command palette.
+- Updated Live Activities with system glass.
+- Drag to reorder, pin, and organize threads.
+- Snooze threads for a custom duration or until a specific date.
+- Added richer file previews and automatic attachments for large text pastes.
+- Track multiple pull requests per thread and search by linked pull request.
+- Clone repositories in the background, including repositories hosted on Forgejo and Gitea.
+- Manage T3 Connect from your profile.
+- Improved chat performance, photo attachments, text sizing, and notification links.
+- Fixed crashes, chat layout issues, and missing thread rename controls. 
+1.2.0 Sep 16 
+T3 Code 1.1.0 adds more ways to work from your phone.
+• Voice input: Dictate prompts with on-device transcription on supported iPhones running iOS 26 or later.
+• Files and media: Attach documents and videos, share files into T3 Code from other apps, and preview images, PDFs, and videos without leaving your thread.
+• Better drafts: Keep multiple task drafts per project and queue messages while attachments upload.
+• Themes: Personalize the app with built-in color themes.
+• Usage limits: Check your remaining Codex and Claude subscription allowances across connected computers.
+• Thread organization: Reorder active threads and see linked pull requests in your thread list.
+• Agent controls: Access skills from the slash menu, compact supported conversations, and work with Google Antigravity.
+• Terminal paste: Paste your phone's clipboard directly into the terminal.
+Plus smoother chat scrolling, clearer work logs and connection status, faster file previews, and fixes for draft recovery, keyboard behavior, and app updates. 
+1.1.0 Sep 8 
+Scrolling, keyboard aviodance and user input questionaire fixes 
+1.0.3 Aug 12 
+- Improve connection reliability
+- Improve performance
+- Misc fixes 
+1.0.2 Aug 7 
+Performance Improvements 
+1.0.1 Jul 31 
+1.0 Jul 29 
+• Many layout fixes for light mode, iPad sidebars and the composer more 
+Version 2.2.0 Oct 28 
+App Privacy 
+The developer, T3 Tools, Inc., indicated that the app’s privacy practices may include handling of data as described below. This information has not been verified by Apple. For more information, see the 
+developer’s privacy policy 
+. 
+To help you better understand the developer’s responses, see Privacy Definitions and Examples 
+Privacy practices may vary, for example, based on the features you use or your age. Learn More 
+Data Linked to You 
+The following data, which may be collected and linked to your identity, may be used for the following purposes: 
+Analytics 
+User Content 
+Photos or Videos
+Other User Content 
+Identifiers 
+User ID
+Device ID 
+Usage Data 
+Product Interaction 
+Diagnostics 
+Performance Data
+Other Diagnostic Data 
+App Functionality 
+Contact Info 
+Email Address
+Name 
+The developer, T3 Tools, Inc., indicated that the app’s privacy practices may include handling of data as described below. For more information, see the 
+The following data may be collected and linked to your identity: 
+ Contact Info 
+ User Content 
+ Identifiers 
+ Usage Data 
+ Diagnostics 
+Accessibility 
+The developer has not yet indicated which accessibility features this app supports. Learn More 
+Information 
+Seller 
+130.6 MB 
+Category 
+Compatibility 
+Requires iOS 18.0 or later. 
+iPhone
+iPad
+Requires iPadOS 18.0 or later. 
+Apple Vision
+Requires visionOS 2.0 or later. 
+Languages 
+ Learn More 
+Infrequent
+Cartoon or Fantasy Violence
+Realistic Violence
+Profanity or Crude Humor
+Mature or Suggestive Themes
+Horror/Fear Themes
+Medical Treatment information
+Alcohol, Tobacco, Drug Use or References
+Sexual Content or Nudity
+Guns or Other Weapons
+Contains
+Health or Wellness Topics 
+Copyright 
+© 2026 T3 Tools Inc 
+Developer Website 
+Privacy Policy 
+You Might Also Like 
+View 
+Moshi: herdr/tmux on SSH/MOSH 
+Agent terminal for Codex CLI 
+Orca IDE 
+Manage Coding Agents Remotely 
+Hermex 
+A Hermes Agent Client 
+Happy: Codex & Claude Code App 
+Codex & Claude Code on the go 
+Cursor 
+AI coding agent for big ideas 
+Railway 
+The intelligent cloud provider 
+KittyLitter 
+Codex on your phone 
+Hermes Conduit 
+Mobile client for Hermes 
+Echo - SSH + Mosh Client 
+The fast and modern Terminal 
+OpenCode Mobile App 
+United States 
+Español (México) 
+العربية 
+Русский 
+简体中文 
+Français (France) 
+한국어 
+Português (Brazil) 
+Tiếng Việt 
+繁體中文 (台灣) 
+Select a country or region 
+Africa, Middle East, and India See All 
+Algeria 
+Angola 
+Armenia 
+Azerbaijan 
+Bahrain 
+Benin 
+Botswana 
+Burkina Faso 
+Cameroun 
+Cape Verde 
+Chad 
+Côte d’Ivoire 
+Congo, The Democratic Republic Of The 
+Egypt 
+Eswatini 
+Gabon 
+Gambia 
+Ghana 
+Guinea-Bissau 
+India 
+Iraq 
+Israel 
+Jordan 
+Kenya 
+Kuwait 
+Lebanon 
+Liberia 
+Libya 
+Madagascar 
+Malawi 
+Mali 
+Mauritania 
+Mauritius 
+Morocco 
+Mozambique 
+Namibia 
+Niger (English) 
+Nigeria 
+Oman 
+Qatar 
+Congo, Republic of 
+Rwanda 
+São Tomé and Príncipe 
+Saudi Arabia 
+Senegal 
+Seychelles 
+Sierra Leone 
+South Africa 
+Sri Lanka 
+Tajikistan 
+Tanzania, United Republic Of 
+Tunisia 
+Turkmenistan 
+United Arab Emirates 
+Uganda 
+Yemen 
+Zambia 
+Zimbabwe 
+Asia Pacific See All 
+Afghanistan 
+Australia 
+Bhutan 
+Brunei Darussalam 
+Cambodia 
+中国大陆 
+Fiji 
+香港 
+Indonesia (English) 
+日本 
+Kazakhstan 
+대한민국 
+Kyrgyzstan 
+Lao People's Democratic Republic 
+澳門 
+Malaysia (English) 
+Maldives 
+Micronesia, Federated States of 
+Mongolia 
+Myanmar 
+Nauru 
+Nepal 
+New Zealand 
+Pakistan 
+Palau 
+Papua New Guinea 
+Philippines 
+Singapore 
+Solomon Islands 
+台灣 
+Thailand 
+Tonga 
+Uzbekistan 
+Vanuatu 
+Vietnam 
+Europe See All 
+Albania 
+Österreich 
+Belarus 
+Belgium 
+Bosnia and Herzegovina 
+Bulgaria 
+Croatia 
+Cyprus 
+Czechia 
+Denmark 
+Estonia 
+Finland 
+France (Français) 
+Georgia 
+Deutschland 
+Greece 
+Hungary 
+Iceland 
+Ireland 
+Italia 
+Kosovo 
+Latvia 
+Lithuania 
+Luxembourg (English) 
+Malta 
+Moldova, Republic Of 
+Montenegro 
+Nederland 
+North Macedonia 
+Norway 
+Poland 
+Portugal (Português) 
+Romania 
+Россия 
+Serbia 
+Slovakia 
+Slovenia 
+España 
+Sverige 
+Schweiz 
+Türkiye (English) 
+Ukraine 
+United Kingdom 
+Latin America and the Caribbean See All 
+Anguilla 
+Antigua and Barbuda 
+Argentina (Español) 
+Bahamas 
+Barbados 
+Belize 
+Bermuda 
+Bolivia (Español) 
+Brasil 
+Virgin Islands, British 
+Cayman Islands 
+Chile (Español) 
+Colombia (Español) 
+Costa Rica (Español) 
+Dominica 
+República Dominicana 
+Ecuador (Español) 
+El Salvador (Español) 
+Grenada 
+Guatemala (Español) 
+Guyana 
+Honduras (Español) 
+Jamaica 
+México 
+Montserrat 
+Nicaragua (Español) 
+Panamá 
+Paraguay (Español) 
+Perú 
+St. Kitts and Nevis 
+Saint Lucia 
+St. Vincent and The Grenadines 
+Suriname 
+Trinidad and Tobago 
+Turks and Caicos 
+Uruguay (English) 
+Venezuela (Español) 
+The United States and Canada See All 
+Canada (English) 
+Canada (Français) 
+Estados Unidos (Español México) 
+الولايات المتحدة 
+США 
+美国 (简体中文) 
+États-Unis (Français France) 
+미국 
+Estados Unidos (Português Brasil) 
+Hoa Kỳ 
+美國 (繁體中文台灣) 
+Copyright © 2026 
+Apple Inc. 
+All rights reserved. 
+Internet Service Terms 
+App Store & Privacy 
+Cookie Warning 
+Support

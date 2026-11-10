@@ -9,3 +9,9 @@ spikes/*/build/
 xcuserdata/
 *.xcuserstate
 *.xcresult
+
+# Spike evidence stays local: terminal renders and transcript copies can hold private text (2026-11-10).
+spikes/*/out/
+spikes/code-ws/
+__pycache__/
+docs/design/.edit/

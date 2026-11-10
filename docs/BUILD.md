@@ -34,7 +34,7 @@ ferry/
 - Swift 6 language mode with complete concurrency checking in every target.
 - Design tokens live in one file per app (`Design/Tokens.swift`), mirroring PRD section 8; no colour literals anywhere else.
 - Bundle IDs: `com.hatim.ferry` (iOS), `com.hatim.ferry.host` (macOS), `com.hatim.ferry.probe`.
-- Signing: Apple Development identity of team `2U8YZJV343` (free Personal Team; 94CUPX29LJ is only the certificate's personal ID) for all targets, automatic provisioning for iOS. Same identity on every Mac build so permission grants survive.
+- Signing: Apple Development identity of team `2U8YZJV343` (a paid Apple Developer membership since 2026-10-17, free Personal Team before; 94CUPX29LJ is only the certificate's personal ID) for all targets, automatic provisioning for iOS. Same identity on every Mac build so permission grants survive.
 - The Xcode project is generated (`make gen`) and never committed.
 - No third-party dependencies.
 
@@ -64,4 +64,4 @@ ferry/
 
 - **The phone shows connected but the pointer does not move.** Ferry Host is running without its own Accessibility grant, usually because it was opened from Finder or Spotlight after earlier runs from the shell. macOS drops every event it posts while the session stays up, and the host log has no `focus` lines. To confirm, `/usr/bin/log show --last 5m --style compact --predicate 'process == "WindowServer" AND eventMessage CONTAINS "prohibited from synthesizing"'` prints one line per dropped event. Fix: turn on Ferry Host in System Settings > Privacy & Security > Accessibility, then reopen it.
 - **The setup window still says Open Settings after the switches are on.** Ferry Host reads the post-event and Screen Recording answers once per launch (`CGPreflightPostEventAccess`, `CGPreflightScreenCaptureAccess`; seen on macOS 26.5). Quit and reopen it.
-- **Ferry stops opening on the iPhone after about a week.** Installs from the free account last 7 days. Connect the phone by cable and run `make device`.
+- **Ferry stops opening on the iPhone.** Its provisioning profile ran out: a year on the paid team (the 2026-10-18 install runs to 2027-10-18), 7 days on a free account. Connect the phone by cable and run `make device`; `-allowProvisioningUpdates` fetches a fresh profile.

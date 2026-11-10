@@ -1,0 +1,21 @@
+You are reviewing a draft before anything is built. Read-only. Do not create agents.
+
+Product: Ferry is Hatim's own iPhone app that controls his Mac (Ferry Host is the Mac menu bar app; they pair by QR and talk over a Noise IK encrypted local link). The new "Code" mode lets the phone see, answer, steer, resume and start Claude Code sessions running on the Mac, across two accounts (Personal and HUMAIN), both launched with --dangerously-skip-permissions --chrome.
+
+Read these files:
+- docs/PRD-code.md (the spec, v0.2 draft)
+- docs/spikes/code-approvals.md (spike S1, measured)
+- docs/research/code/STUDY.md and docs/research/code/competitors.md
+- docs/design/code-screens.src.html (the screen sketches; HTML source, read it as a design)
+- docs/PRD.md sections 5, 6.1, 8 and 9 (the parent product's principles, permissions, design contract, security)
+- Claude Code's saved docs for checking claims: docs/research/code/claude-code/docs-hooks.md, docs-agent-view.md, docs-permission-modes.md, docs-commands.md, docs-sdk-typescript.md
+
+Review as a senior product engineer and security reviewer. Find, ranked by severity (P0 blocks the design, P1 must fix before code, P2 should fix):
+1. Claims in the spec that the saved Claude Code docs or the spike do not support, or contradict (cite file and line).
+2. Safety holes: what a paired phone, a local process, or a stale answer could make a session do that the owner did not intend. Consider that both accounts skip permissions.
+3. Product gaps for the stated jobs (approve, answer questions and plans, follow, reply, every slash command, resume, start under the right account), including states the sketches do not show.
+4. Contradictions between the spec and the sketches, or between the sketches themselves.
+5. Design problems in the sketches against Ferry's contract (tokens only, rust only for failures, one place per signal, honest states, copy rules: no em-dashes, no exclamation marks, no "AI" in Ferry's own words).
+6. The riskiest unknowns the spike list misses.
+
+For each finding: ID, severity, what is wrong, where (file:line), and the smallest fix. Then a short list of what is good and should not change. Keep the whole review under 1,400 words. Plain English, no em-dashes.

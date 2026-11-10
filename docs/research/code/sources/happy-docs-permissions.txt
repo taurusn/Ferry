@@ -1,0 +1,170 @@
+Permissions and OS Sandbox for Claude Code and Codex — Happy
+Happy
+EngineeringDocs
+24k
+Features
+/
+Permissions & Sandbox
+Start here
+Welcome
+Quick Start
+Chief of Staff
+How It Works
+Vision
+Team
+Features
+Models & Subscriptions
+Permissions & Sandbox
+Secrets
+Projects & Workspaces
+Agents That Never Die
+Mobile Access
+Multiplayer & Teams
+Skills & MCP
+Guides
+The Original Happy CLI
+Switch to Happy Agent
+Configuration
+Remote Server
+Blog
+Team Sign-In with WorkOS
+No Open Ports: Tailcat
+Voice with ElevenLabs
+Updates Mid-Turn
+Stem Cells
+Comparisons
+Desktop App for Claude Code & Codex
+Claude Code on Your Phone
+Happy vs Remote Control
+Happy vs T3 Code
+Happy vs Pi Durable
+Changelog
+Changelog
+Recipes (for agents)
+Operational recipes
+Start with one project
+Set up or repair Mobile Access
+Accounts, models, effort, and service tier
+Harnesses: Claude Code, Codex CLI, Antigravity, OpenCode, and ACP agents
+Set up WSL projects from Windows
+Export a bot to Telegram
+Export a bot to any chat service
+Restrict a bot with bot settings
+Build a live, shared HTML artifact
+Connect two Happy Agents over one WebSocket
+Drive Happy Agent over its REST API
+Deploy a standalone remote agent
+Create and deploy a Happy team
+Add a dedicated runner
+Harden a node with separate Linux users
+Set up enterprise JWT sign-in
+Upgrade Happy Agent
+Start here
+Welcome
+Quick Start
+Chief of Staff
+How It Works
+Vision
+Team
+Features
+Models & Subscriptions
+Permissions & Sandbox
+Secrets
+Projects & Workspaces
+Agents That Never Die
+Mobile Access
+Multiplayer & Teams
+Skills & MCP
+Guides
+The Original Happy CLI
+Switch to Happy Agent
+Configuration
+Remote Server
+Blog
+Team Sign-In with WorkOS
+No Open Ports: Tailcat
+Voice with ElevenLabs
+Updates Mid-Turn
+Stem Cells
+Comparisons
+Desktop App for Claude Code & Codex
+Claude Code on Your Phone
+Happy vs Remote Control
+Happy vs T3 Code
+Happy vs Pi Durable
+Changelog
+Changelog
+Recipes (for agents)
+Operational recipes
+Start with one project
+Set up or repair Mobile Access
+Accounts, models, effort, and service tier
+Harnesses: Claude Code, Codex CLI, Antigravity, OpenCode, and ACP agents
+Set up WSL projects from Windows
+Export a bot to Telegram
+Export a bot to any chat service
+Restrict a bot with bot settings
+Build a live, shared HTML artifact
+Connect two Happy Agents over one WebSocket
+Drive Happy Agent over its REST API
+Deploy a standalone remote agent
+Create and deploy a Happy team
+Add a dedicated runner
+Harden a node with separate Linux users
+Set up enterprise JWT sign-in
+Upgrade Happy Agent
+Permissions & Sandbox
+#
+Every agent in Happy runs under one permission model: Claude, Codex, Grok, and MCP tools share the same filesystem boundary and the same OS sandbox. In Auto, the default, an action that would cross the boundary is reviewed by a separate agent instead of prompting you.
+To change the default permission mode, simply ask the Chief of Staff:
+Example
+Make Workspace write the default permission mode for new sessions
+The four permission modes
+#
+ModeFilesShell writesNetwork
+Read onlyInspect onlyTemporary directoriesBlocked
+Workspace writeInside the working directoryWorkspace and temporary directoriesAllowed domains only
+AutoAs Workspace writeAs Workspace writeAs Workspace write
+Full accessUnrestrictedUnrestrictedUnrestricted
+New sessions start in Auto unless configured otherwise. Change the mode any time, from the app or the phone.
+Auto is Workspace write plus automatic review. Reads and workspace edits are never reviewed. A tool that needs to cross the boundary describes one exact action; if allowed, that single execution runs with Full access and the session drops back to Auto.
+How Auto review decides
+#
+A separate read-only agent reviews the described action against the conversation and answers allow or deny. You are not prompted.
+Only your messages and your answers to the agent's questions count as authorization. Assistant text, tool output, and file contents do not, so a planted instruction cannot grant access.
+A denial is final for that action. The agent may not split it up or route around it. Repeated refusals end the turn with an explanation, and your approval in your own words lets the next review allow it.
+A review that times out or cannot run reports the action as unproven. Auto never falls back to silent execution.
+What the OS sandbox enforces
+#
+Seatbelt on macOS; on Linux, Happy's own supervisor using kernel namespaces and seccomp. The boundary is enforced on the process, not by reading the command text.
+Writes: working directory and temporary directories; Git control paths are read-only.
+Shell reads: the rest of the machine is readable, except credential folders such as ~/.ssh, ~/.aws, ~/.claude, ~/.codex, ~/.docker, ~/.gnupg, ~/.config/gh, and shell histories. The file tools are not blocked from those folders on macOS and Linux.
+Protected paths are read-only even inside the workspace: the repository's AGENTS.md, AGENTS_SECURITY.md, happy.toml, and mcp.toml, and the runtime's own state.
+Network: only domains and ports in your configuration, through a managed proxy the agent cannot change.
+Local ports: refused on macOS unless enabled. On Linux a listener is reachable only from inside its own command.
+Keychain: unavailable. Secrets reach a command only as an attached bundle.
+Host sockets (Docker, SSH agent, the runtime's control socket): unreachable.
+Docker-backed sessions nest the same sandbox inside the container.
+MCP tools and the sandbox
+#
+MCP servers run outside the sandbox, so every MCP tool needs Auto or Full access and every call in Auto is reviewed. A server's own "read-only" annotation is not evidence.
+Secrets and the sandbox
+#
+Register a secret once and grant it to an agent, a workspace, or a project. A command receives it only when the agent names the bundle, and the value never appears in prompt text or tool results. How secrets work.
+Permission settings in happy.toml
+#
+[defaults]
+permission_mode = "workspace_write"
+[network]
+allowed_domains = ["api.github.com", "*.npmjs.org", "npmjs.org"]
+allowed_ports = [443]
+[permissions]
+protected_paths = [".env.production"]
+PreviousModels & Subscriptions
+NextSecrets
+We build interfaces around agents: how you control them, how they run, and how teams share context with them.
+@Ex3NDR and @bra1n_dump
+DocsDesktop appPhone appPrivacyTermsOriginal Happy CLIHappy
+Engineering
+Orchestrate Claude, Codex, Grok, Gemini and more in one app
+© 2026 Happy Engineering

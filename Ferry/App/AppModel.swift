@@ -3,8 +3,33 @@ import Network
 import FerryKit
 
 enum Mode: String, CaseIterable, Identifiable, Codable {
-    case pad, screen, media, apps, layouts
+    case pad, screen, media, apps, layouts, code
     var id: String { rawValue }
+
+    /// Every mode in the owner's order: the first five the Mac serves sit on the bar beside Keys, the rest in More
+    /// (PRD-code section 7, figure 05). The default puts Code in Layouts' place once the Mac serves Claude Code, and
+    /// Layouts moves to More (section 14, call 2); a layout linked to a Mac app still opens by itself (LAY-18).
+    static let defaultOrder: [Mode] = [.pad, .screen, .code, .media, .apps, .layouts]
+
+    /// A saved order made whole: unknown or repeated modes dropped, missing ones added where the default has them.
+    static func complete(_ saved: [Mode]?) -> [Mode] {
+        var order: [Mode] = []
+        for m in saved ?? defaultOrder where !order.contains(m) { order.append(m) }
+        for m in defaultOrder where !order.contains(m) {
+            let i = defaultOrder.firstIndex(of: m) ?? order.count
+            order.insert(m, at: min(i, order.count))
+        }
+        return order
+    }
+
+    static func bar(code: Bool, order: [Mode]? = nil) -> [Mode] {
+        Array(complete(order).filter { code || $0 != .code }.prefix(5))
+    }
+
+    static func more(code: Bool, order: [Mode]? = nil) -> [Mode] {
+        let bar = bar(code: code, order: order)
+        return complete(order).filter { (code || $0 != .code) && !bar.contains($0) }
+    }
 
     var label: String {
         switch self {
@@ -13,6 +38,7 @@ enum Mode: String, CaseIterable, Identifiable, Codable {
         case .media: String(localized: "Media")
         case .apps: String(localized: "Apps")
         case .layouts: String(localized: "Layouts")
+        case .code: String(localized: "Code")
         }
     }
 
@@ -23,6 +49,7 @@ enum Mode: String, CaseIterable, Identifiable, Codable {
         case .media: "music.note"
         case .apps: "square.grid.2x2"
         case .layouts: "gamecontroller"
+        case .code: "chevron.right.square"
         }
     }
 }
@@ -45,6 +72,8 @@ struct InputSettings: Codable, Equatable {
     var pasteApps: [String] = []
     var autocorrect = true
     var appearance: Appearance = .system
+    /// The owner's order of the modes; nil is the default (Mode.defaultOrder).
+    var modeOrder: [Mode]?
 
     enum FollowFocus: String, Codable, CaseIterable { case automatic, ask, off }
 
@@ -67,6 +96,7 @@ struct InputSettings: Codable, Equatable {
         pasteApps = try c.decodeIfPresent([String].self, forKey: .pasteApps) ?? d.pasteApps
         autocorrect = try c.decodeIfPresent(Bool.self, forKey: .autocorrect) ?? d.autocorrect
         appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? d.appearance
+        modeOrder = try? c.decodeIfPresent([Mode].self, forKey: .modeOrder)
     }
 
     static func load() -> InputSettings {
@@ -92,6 +122,8 @@ final class AppModel {
     var pairing: PairingFlow?
     var screen: ScreenSession?
     let files = FileSender()
+    /// Ferry Code: the Mac's Claude Code sessions and what they ask (PRD-code).
+    let code = CodeModel()
     var mode: Mode = .pad
     var keyboardOpen = false
     var showMore = false
@@ -113,6 +145,15 @@ final class AppModel {
 
     private init() {
         macs = store.load()
+        #if DEBUG
+        // Test runs only: Code screens from a seeded snapshot, with no Mac connection at all.
+        if CodeFixture.active {
+            mode = CodeFixture.env["FERRY_CODE_MODE"].flatMap(Mode.init(rawValue:)) ?? .code
+            if CodeFixture.env["FERRY_CODE_SETTINGS"] != nil { showMore = true }
+            CodeFixture.start(code)
+            return
+        }
+        #endif
         if let last = UserDefaults.standard.string(forKey: "currentMac"), let mac = macs.first(where: { $0.hostID == last }) ?? macs.first {
             connection = MacConnection(mac: mac)
         } else if let mac = macs.first {
@@ -171,7 +212,53 @@ final class AppModel {
 
     func mac(_ hostID: String) -> PairedMac? { macs.first { $0.hostID == hostID } }
 
-    var hasMac: Bool { connection != nil }
+    var hasMac: Bool {
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return connection != nil
+    }
+
+    /// The connected Mac serves Ferry Code, so Code is on the bar.
+    var codeAvailable: Bool {
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return connection?.supportsCode == true
+    }
+
+    /// What this phone may do with Claude Code, as the Mac granted it (CODE-SET-5).
+    var codeGrant: Permissions {
+        #if DEBUG
+        if CodeFixture.active { return CodeFixture.grant }
+        #endif
+        return connection?.permissions ?? []
+    }
+
+    var barModes: [Mode] { Mode.bar(code: codeAvailable, order: settings.modeOrder) }
+    /// Modes the bar has no room for: they open from More (PRD-code figure 05).
+    var moreModes: [Mode] { Mode.more(code: codeAvailable, order: settings.modeOrder) }
+
+    /// Reorders the bar: `from` and `to` are positions on the bar as shown.
+    func moveBar(from source: IndexSet, to destination: Int) {
+        var bar = barModes
+        bar.move(fromOffsets: source, toOffset: destination)
+        // The bar's modes take the same places in the whole order, so a mode the Mac does not serve now (Code) keeps
+        // its own place for when it does.
+        var order = Mode.complete(settings.modeOrder)
+        let places = order.indices.filter { bar.contains(order[$0]) }
+        for (place, m) in zip(places, bar) { order[place] = m }
+        settings.modeOrder = order
+    }
+
+    /// Pins a mode from More to the bar in place of one the owner chose, which moves to More.
+    func pin(_ mode: Mode, replacing out: Mode) {
+        var order = Mode.complete(settings.modeOrder)
+        guard let a = order.firstIndex(of: mode), let b = order.firstIndex(of: out) else { return }
+        order.swapAt(a, b)
+        settings.modeOrder = order
+        if self.mode == out { self.mode = mode }
+    }
 
     // MARK: Pairing
 
@@ -207,6 +294,7 @@ final class AppModel {
 
     func select(_ mac: PairedMac) {
         connection?.disconnect()
+        code.reset()
         UserDefaults.standard.set(mac.hostID, forKey: "currentMac")
         let c = MacConnection(mac: mac)
         connection = c
@@ -217,6 +305,7 @@ final class AppModel {
         macs.removeAll { $0.hostID == mac.hostID }
         store.save(macs)
         if connection?.mac.hostID == mac.hostID {
+            code.reset()
             connection?.disconnect()
             connection = macs.first.map { MacConnection(mac: $0) }
             connection?.connect()

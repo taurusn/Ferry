@@ -1,0 +1,30 @@
+# Lane c2-phone: Ferry Code milestone C2, the phone side
+
+Started 2026-11-10 by the lead (session 47e42d38). Hatim is away and asked for no questions: decide, record in your log, continue. **Do not create agents. No commits, no pushes.** Plain commands only: absolute paths, no `cd` chains, no `$(...)`; multi-step work in a script under `docs/lanes/c2-phone/`.
+
+## Read first
+1. `/Users/hatim/Desktop/ferry/CLAUDE.md`, then `docs/PRD-code.md` sections 6.4 (following), 6.5 (steering), 6.6 (starting), 8 (design) and Appendix C.
+2. The sketch, the look to match: `docs/design/code-screens.src.html` figures 08 (Following a session), 09 (terminal, not in this lane), 10 to 12 (New session with the account switch, folder picker, Resume), 13 (trust), and the session in iTerm (Type at the Mac). Ferry's tokens only (`Ferry/Design/Tokens.swift`, `Components.swift`); rust only for failures and refused answers; the WeaveIndicator is the only working motion.
+3. The contract, final: `FerryKit/Sources/FerryKit/Wire/CodeSession.swift` and the C2 cases in `Wire/Commands.swift` (`codeRead`, `codeFollow`, `codeSay`, `codeInterrupt`, `codeStop`, `codeNew`, `codeFolders`, `codeHistory`, `codeResume`; replies `codeConversation`, `codeSaid`, `codeStarted`, `codeFolders`, `codeHistory`; event `codeEntries`).
+4. C1's phone code you extend: `Ferry/Modes/Code/*.swift` (CodeModel, CodeView, CodeCards, CodeParts, CodeFixture), `Ferry/Connection/MacConnection.swift` (its exhaustive `HostEvent` switch needs `.codeEntries`; `supportsCode`; the locked-Mac rule).
+
+## You own
+`Ferry/Modes/Code/` (new files such as `CodeSessionView.swift`, `CodeNewSheet.swift`), edits to `CodeModel.swift`, `CodeView.swift`, `MacConnection.swift`, `MainShell.swift` if needed. Nothing in `FerryHost/` (lane c2-mac) or FerryKit.
+
+## What to build
+1. **Session view** (CODE-READ-1 to 4, figure 08): tap any row in the list (a needs-you row still opens its card first, then the session). Header: title, folder, branch, place, account tag when two accounts are shown, a Facts sheet (model, effort, permission mode, started, session ID with Copy). Entries: the owner's prompts, Claude's replies in Markdown at reading size, one line per tool ("Ran make test") that opens to its detail and result, notes as quiet lines; errors in rust only when `isError`. On open: `codeRead(ref, before: nil, limit: 200)` then `codeFollow(ref)`; on leave `codeFollow(nil)`; older entries on scroll with `before: <first id>`; apply `HostEvent.codeEntries` (replace by id, append new); follow `continuedIn` to the new session id without a jump. The working line at the bottom with the WeaveIndicator and the session's `latest` while it works.
+2. **Composer** (CODE-SAY-1, 2, figure 08): a text field (the iOS keyboard's own dictation works) and Send (`codeSay`); needs Steer, else the field says "Replying needs Steer. Turn it on at the Mac." While the session needs you: "Waiting: Claude is asking you something" and a tap opens the card. `.queued` shows "Waits until Claude's question is answered"; `.delivered` clears the field; a failure shows its message in rust and keeps the text. Interrupt (Esc) and Stop (background only) in a small menu, each with a confirmation saying what happens ("The turn stops; the session stays" / "The session ends; its conversation is kept").
+3. **Sessions living in a terminal app** (CODE-SAY-4 in part): no composer; a line "Lives in iTerm" with **Type at the Mac**: `.activateApp(bundleID:)` for the terminal (iTerm `com.googlecode.iterm2`, Terminal `com.apple.Terminal`, from `place`), then switch to Pad with Ferry's keyboard open. Bring here is not in this milestone.
+4. **New session sheet** (CODE-NEW-1, 2, 5, 6; figures 10 to 12): New and Resume tabs. The account as a two-way switch at the top from `status.accounts` with `canStart` (Personal, HUMAIN), its launch line under it; folder picker from `codeFolders(account:)` (recent folders with their account tag, "Home" first for Personal, which trusts nothing on disk) and the last account used per folder remembered; prompt; optional name; model (default, opus, sonnet, haiku, fable); how careful (`CodeCare`: Skip, Auto, Ask first, Plan first; Skip says plainly "Runs commands without asking"); Start names the account ("Start in HUMAIN"). On `codeStarted`, open that session's view. A "not trusted" failure shows the trust card (C1's) with that sentence. Resume: `codeHistory(account:, query:)` with search, newest first, title, folder, last prompt, when; a running one says so and opens instead. Needs Steer; without it the sheet explains.
+5. **The list's header** gets a New button (figure 01).
+6. **Fixture**: extend the DEBUG fixture so the session view (with tool lines, a long reply, Markdown), the composer states (queued, failed), the new-session sheet and Resume can be screenshot without a Mac.
+
+## Build and check
+- Through the lock only: `/Users/hatim/Desktop/ferry/scripts/lanes/xb.sh gen` after adding files (or `docs/lanes/code-phone/gen.sh`), then `/Users/hatim/Desktop/ferry/scripts/lanes/xb.sh -scheme Ferry -configuration Debug -destination 'platform=iOS Simulator,id=0D2AF19A-F817-4291-A412-58FBC04C1EA7' build`. The c2-mac lane builds Ferry Host through the same lock.
+- `df -h /System/Volumes/Data` before each build; under 3 GB stop and report.
+- Simulator 0D2AF19A-F817-4291-A412-58FBC04C1EA7 only, by `xcrun simctl` or `idb`; never raise the Simulator app. For fixture shots launch with `-FerryTestEndpoint 127.0.0.1:9` (as C1's `docs/lanes/code-phone/shot.sh`). Do not restart Ferry Host; the c2-mac lane runs the test host.
+- Screenshots to `build/code-c2/phone/`; look at each one yourself and fix what looks wrong against the sketch, Paper and Night.
+- Keep `docs/lanes/c2-phone/LOG.md` with a `## CHECKPOINT` block at the top, rewritten at each milestone and at least every 20 minutes; times from `date`.
+
+## Report (under 400 words)
+Files changed, build result, screenshot paths and what each shows, what is not done, and anything the Mac side must send that the contract does not say.

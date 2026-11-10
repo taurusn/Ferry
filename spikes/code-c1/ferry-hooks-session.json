@@ -1,0 +1,147 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "block"
+            ],
+            "timeout": 900
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "TaskCreated": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/hatim/Library/Application Support/Ferry Host/bin/ferry-hook",
+            "args": [
+              "/Users/hatim/Library/Application Support/Ferry Host/hook.sock",
+              "async"
+            ],
+            "async": true,
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

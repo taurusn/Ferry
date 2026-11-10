@@ -1,0 +1,43 @@
+Happy — Open-Source Harness for Claude Code, Codex, Grok, Gemini & More
+Happy
+EngineeringDocs
+24k
+Happy
+One place for you, your team, and your agents.
+Free and open source
+24k
+Apple SiliconIntel
+★★★★★4.9
+1,000+ ratings
+★★★★★5.0
+3.2k+ reviews
+All Releases 
+→
+$brew install --cask slopus/tap/happy
+Use all your subscriptions
+Claude Code, Codex, Grok, and Gemini, on the subscriptions you already pay for. Mix them in a single task.
+Build it together
+Work with your team in shared sessions. Divide and conquer, then share stories of what you built.
+Open source, MIT
+Happy is MIT licensed and runs on your own hardware. Read the code, fork it, and ship your own build.
+End-to-end encrypted
+Pair your phone with a QR code. Everything that travels between your devices is end-to-end encrypted.
+F1 Fast Mobile
+Ever heard about a mobile app getting a speeding ticket? We just got one!
+Apple SiliconIntel
+★★★★★4.9
+1,000+ ratings
+★★★★★5.0
+3.2k+ reviews
+All Releases 
+→
+$brew install --cask slopus/tap/happy
+Talk to us on Twitter or Discord.
+@Ex3NDR
+@bra1n_dump
+Join our Discord
+We build interfaces around agents: how you control them, how they run, and how teams share context with them.
+DocsDesktop appPhone appPrivacyTermsCreditsHappy
+Engineering
+Orchestrate Claude, Codex, Grok, Gemini and more in one app
+© 2026 Happy Engineering

@@ -1,0 +1,1623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferry Code sketch</title>
+<style>
+/*BASECSS*/
+
+/* ============ Ferry Code additions (tokens only) ============ */
+.page { padding-top: 72px; }
+.appear { position: fixed; top: 14px; right: 14px; z-index: 100; box-shadow: 0 8px 20px -12px rgba(31, 51, 40, .5); }
+.appear span { cursor: pointer; user-select: none; }
+.hero .mark { width: 128px; height: 55px; }
+.hero h1 small { font: 300 64px/1 var(--serif); color: var(--sage); }
+
+/* study strip */
+.study { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; margin-top: 30px; border-top: 1px solid var(--rule); }
+.study div { padding: 16px 20px 18px 0; border-bottom: 1px solid var(--rule); }
+.study b { display: block; font: 300 22px/1.15 var(--serif); color: var(--ink); }
+.study p { margin-top: 6px; font-size: 13.5px; color: var(--ink-2); }
+.study i { font-style: normal; font: 500 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--sage); display: block; margin-top: 8px; }
+
+/* flow diagram */
+.flowwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.flow { margin-top: 8px; width: 100%; max-width: 1180px; }
+@media (max-width: 760px) { .flow { min-width: 860px; } }
+.flow text { font-family: var(--sans); fill: var(--ink-2); }
+.flow .t1 { font: 300 21px var(--serif); fill: var(--ink); }
+.flow .t2 { font-size: 13.5px; }
+.flow .t3 { font: 500 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; fill: var(--sage); }
+.flow .mono { font: 12.5px var(--mono); fill: var(--ink-2); }
+.flow .box { fill: var(--paper-2); stroke: var(--rule); }
+.flow .box.ink { fill: var(--ink); stroke: var(--ink); }
+.flow .box.ink + text, .flow .onink { fill: var(--paper); }
+.flow .ln { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.flow .ln.q { stroke: var(--tint-3); stroke-dasharray: 4 4; }
+.flow .ah { fill: var(--ink); }
+
+/* top band: the count of sessions that need you */
+.cchip { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 10px; background: var(--ink); color: var(--paper); border-radius: 2px; font: 500 14px var(--sans); }
+.cchip .ic { width: 16px; height: 16px; color: var(--paper); }
+.night .cchip { background: var(--paper); color: var(--ink-2); }
+.night .cchip .ic { color: var(--ink-2); }
+
+/* session list */
+.c-lhead { display: flex; align-items: flex-end; justify-content: space-between; }
+.c-lhead .title { font-size: 30px; }
+.btn.sm.ink, .btn.sm.line { height: 34px; padding: 0 12px 0 10px; }
+.night .btn.ink { background: var(--paper); color: var(--ink-2); }
+.night .btn.line { border-color: var(--paper); color: var(--paper); }
+.night .btn.quiet { color: var(--paper); }
+.c-grp { display: flex; align-items: baseline; gap: 8px; margin-top: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.c-grp .n { font: 500 11px var(--sans); color: var(--quiet); }
+.c-ses { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; padding: 10px 0 10px; border-bottom: 1px solid var(--line); }
+.c-ses .t { font: 500 15px/1.25 var(--sans); color: var(--head); }
+.c-ses .w { font-size: 13px; line-height: 1.35; color: var(--text); margin-top: 2px; }
+.c-ses .w code, .c-mono { font: 12px var(--mono); }
+.c-ses .s { font-size: 12px; color: var(--quiet); margin-top: 2px; display: flex; gap: 5px; align-items: center; }
+.c-ses .r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.c-ses .tm { font-size: 12px; color: var(--text); white-space: nowrap; }
+.c-fold { display: flex; align-items: center; gap: 8px; height: 44px; font-size: 13px; color: var(--text); }
+.c-fold .ic { width: 16px; height: 16px; color: var(--quiet); }
+.tag { font: 500 9.5px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--text); border: 1px solid var(--line); padding: 2px 5px; border-radius: 2px; white-space: nowrap; }
+.tag.ink { background: var(--head); color: var(--paper); border-color: var(--head); }
+.night .tag.ink { color: var(--ink-2); }
+
+/* state marks: shape first, colour never alone */
+.mk { display: block; width: 10px; height: 10px; margin: 5px auto 0; }
+.mk.need { background: var(--head); border-radius: 1px; }
+.mk.fail { width: 8px; height: 8px; background: var(--rust); border-radius: 1px; transform: rotate(45deg); margin-top: 6px; }
+.mk.stop { border: 1.5px solid var(--tint-3); border-radius: 50%; }
+.mk.done { width: 14px; height: 14px; margin-top: 3px; color: var(--head); }
+.mk.work { width: 16px; height: 8px; margin-top: 6px; color: var(--head); }
+.wv { display: inline-block; vertical-align: middle; }
+
+/* sheets and cards */
+.dim { position: absolute; inset: 0; background: rgba(31, 51, 40, .34); z-index: 40; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--paper-2); border-radius: 14px 14px 0 0; padding: 10px 20px 0; z-index: 45; box-shadow: 0 -12px 30px -16px rgba(31, 51, 40, .55); color: var(--text); }
+.night .sheet { background: var(--ink); }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--tint-3); margin: 0 auto 14px; }
+.c-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet h3 { font: 300 25px/1.12 var(--serif); color: var(--head); margin-top: 8px; }
+.c-where { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12.5px; color: var(--text); }
+.c-where .ic { width: 14px; height: 14px; color: var(--quiet); }
+.c-what { margin-top: 18px; }
+.c-what p { margin-top: 5px; font-size: 15px; color: var(--head); }
+.c-cmd { margin-top: 10px; padding: 12px; font: 13px/1.55 var(--mono); color: var(--ink-2); background: var(--paper); border: 1px solid var(--line); border-radius: 2px; white-space: pre-wrap; word-break: break-word; }
+.night .c-cmd { background: var(--ink-2); color: var(--paper); }
+.c-also { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12.5px; color: var(--text); }
+.c-also .ic { width: 15px; height: 15px; color: var(--quiet); flex: none; }
+.c-answers { position: absolute; left: 20px; right: 20px; bottom: 34px; }
+.c-row3 { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+.c-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.c-answers .btn { height: 54px; font-size: 14.5px; }
+.btn small { display: block; font: 400 11px var(--sans); opacity: .78; margin-top: 1px; }
+.btn.stack { flex-direction: column; gap: 0; line-height: 1.15; }
+.btn.soft { background: var(--tint-1); color: var(--ink); }
+.night .btn.soft { background: rgba(246, 243, 235, .1); color: var(--paper); }
+.c-links { display: flex; justify-content: space-between; margin-top: 14px; font: 500 13px var(--sans); color: var(--head); }
+.c-links span { display: flex; align-items: center; gap: 6px; }
+.c-links .ic { width: 15px; height: 15px; }
+
+/* diff */
+.c-diff { margin-top: 10px; border: 1px solid var(--line); border-radius: 2px; background: var(--paper); overflow: hidden; font: 11.6px/1.6 var(--mono); color: var(--ink-2); }
+.c-diff .h { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid var(--line); font: 500 12px var(--sans); color: var(--text); }
+.c-diff .l { display: grid; grid-template-columns: 28px 14px 1fr; padding-right: 8px; }
+.c-diff .l i { font-style: normal; text-align: right; padding-right: 6px; color: var(--sage); }
+.c-diff .l b { font-weight: 500; }
+.c-diff .l.rm { background: rgba(40, 71, 52, .06); }
+.c-diff .l.rm span { opacity: .7; }
+.c-diff .l.add { background: var(--tint-1); }
+.night .c-diff { background: var(--ink-2); color: var(--paper); }
+.night .c-diff .l.rm { background: rgba(246, 243, 235, .04); }
+.night .c-diff .l.add { background: rgba(246, 243, 235, .12); }
+
+/* question */
+.c-q { font: 300 24px/1.16 var(--serif); color: var(--head); margin-top: 10px; }
+.c-opt { display: grid; grid-template-columns: 20px 1fr; gap: 12px; margin-top: 8px; padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; }
+.c-opt.on { border: 1.5px solid var(--head); padding: 11.5px; }
+.c-opt .rd { width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid var(--tint-3); border-radius: 50%; }
+.c-opt.on .rd { border: 6px solid var(--head); }
+.c-opt .t { font: 500 15px var(--sans); color: var(--head); }
+.c-opt .s { font-size: 13px; color: var(--text); margin-top: 2px; }
+.night .c-opt { background: var(--ink-2); }
+.c-other { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; height: 44px; border-bottom: 1.5px solid var(--tint-3); font-size: 15px; color: var(--quiet); }
+.c-other .ic { width: 18px; height: 18px; color: var(--head); }
+
+/* plan */
+.c-md { margin-top: 8px; font-size: 14.5px; color: var(--text); }
+.c-md h4 { font: 500 14px var(--sans); color: var(--head); margin: 14px 0 4px; letter-spacing: .01em; }
+.c-md ol, .c-md ul { padding-left: 20px; }
+.c-md li { margin: 3px 0; }
+.c-md code { font: 12.5px var(--mono); background: var(--tint-1); padding: 0 4px; border-radius: 2px; }
+.night .c-md code { background: rgba(246, 243, 235, .1); }
+.c-fade { position: absolute; left: 0; right: 0; height: 60px; background: linear-gradient(rgba(251, 249, 244, 0), var(--paper-2)); }
+.c-segw { display: flex; width: 100%; }
+.c-segw span { flex: 1; text-align: center; }
+
+/* session view */
+.c-head { position: absolute; top: 106px; left: 0; right: 0; padding: 0 22px; }
+.c-back { display: flex; align-items: center; gap: 2px; font: 500 13px var(--sans); color: var(--head); margin-left: -6px; }
+.c-back .ic { width: 18px; height: 18px; transform: rotate(180deg); }
+.c-head .tt { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.c-head .tt b { font: 300 22px/1.15 var(--serif); color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.c-head .s { margin-top: 3px; font-size: 12px; color: var(--quiet); display: flex; gap: 6px; align-items: center; }
+.c-head .seg { margin-top: 10px; display: flex; }
+.c-head .seg span { flex: 1; text-align: center; }
+.c-conv { position: absolute; top: 236px; left: 0; right: 0; bottom: 218px; padding: 0 22px; overflow: hidden; }
+.c-conv::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24px; background: linear-gradient(var(--paper), rgba(246, 243, 235, 0)); }
+.night .c-conv::after { background: linear-gradient(var(--ink-2), rgba(31, 51, 40, 0)); }
+.c-you { margin: 14px 0 10px; padding: 1px 0 1px 12px; border-left: 2px solid var(--head); font-size: 14.5px; color: var(--head); }
+.c-you small { display: block; font: 500 10px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--quiet); margin-bottom: 3px; }
+.c-say { margin: 8px 0; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+.c-tool { display: flex; align-items: center; gap: 9px; padding: 4px 0; font: 12px var(--mono); color: var(--text); white-space: nowrap; }
+.c-tool .ic { width: 15px; height: 15px; color: var(--quiet); flex: none; }
+.c-tool em { font-style: normal; color: var(--quiet); }
+.c-block { display: flex; align-items: center; gap: 9px; margin: 6px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 2px; font-size: 12.5px; color: var(--text); }
+.c-working { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; color: var(--head); }
+.c-compose { position: absolute; left: 12px; right: 12px; bottom: 100px; z-index: 21; }
+.c-chips { display: flex; gap: 6px; margin-bottom: 8px; }
+.c-chips span { height: 30px; padding: 0 10px; display: flex; align-items: center; gap: 5px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 2px; font: 500 12px var(--sans); color: var(--head); white-space: nowrap; }
+.c-chips span .ic { width: 13px; height: 13px; }
+.c-field { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 6px 0 14px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 2px; color: var(--quiet); font-size: 15px; }
+.c-field .ic { width: 20px; height: 20px; color: var(--head); }
+.c-field .send { margin-left: auto; width: 40px; height: 40px; display: grid; place-items: center; background: var(--head); border-radius: 2px; }
+.c-field .send .ic { color: var(--paper); }
+.night .c-field .send .ic { color: var(--ink-2); }
+.c-notice { margin-top: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; background: var(--tint-1); border-radius: 2px; font-size: 13px; color: var(--ink-2); }
+.c-notice .ic { width: 18px; height: 18px; color: var(--ink); flex: none; margin-top: 1px; }
+.night .c-notice { background: rgba(246, 243, 235, .1); color: var(--paper); }
+.night .c-notice .ic, .night .c-notice b { color: var(--paper) !important; }
+.c-two { position: absolute; left: 12px; right: 12px; bottom: 100px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; z-index: 21; }
+.c-two .btn { height: 52px; font-size: 14px; background: var(--paper-2); }
+.c-two .btn.ink { background: var(--ink); }
+
+/* terminal */
+.c-term { position: absolute; top: 236px; left: 12px; right: 12px; bottom: 150px; padding: 10px 10px; background: var(--ink-2); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; font: 10.4px/1.5 var(--mono); color: var(--paper); white-space: pre; }
+.c-term .q { color: var(--sage); }
+.c-term .b { font-weight: 700; }
+.c-term .hl { background: rgba(246, 243, 235, .16); }
+.c-term .cur { display: inline-block; width: 6px; height: 12px; background: var(--paper); vertical-align: -2px; }
+.c-keys { position: absolute; left: 12px; right: 12px; bottom: 104px; display: flex; gap: 5px; z-index: 21; }
+.c-keys span { flex: 1; min-width: 0; height: 38px; font-size: 11.5px !important; display: grid; place-items: center; background: var(--paper-2); border: 1px solid rgba(40, 71, 52, .45); border-radius: 2px; font: 500 12.5px var(--sans); color: var(--ink); }
+
+/* new session */
+.c-acct { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; border: 1px solid var(--head); border-radius: 2px; overflow: hidden; }
+.c-acct span { height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 500 15px var(--sans); color: var(--head); }
+.c-acct span small { font: 400 11px var(--mono); color: var(--quiet); margin-top: 2px; }
+.c-acct span.on { background: var(--head); color: var(--paper); }
+.c-acct span.on small { color: var(--tint-2); }
+.night .c-acct span.on { color: var(--ink-2); }
+.night .c-acct span.on small { color: var(--ink); }
+.c-why { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12.5px; color: var(--text); }
+.c-why .ic { width: 14px; height: 14px; color: var(--quiet); }
+.c-fld { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; border-bottom: 1px solid var(--line); }
+.c-fld .k { font-size: 14px; color: var(--text); }
+.c-fld .v { display: flex; align-items: center; gap: 6px; font: 500 14.5px var(--sans); color: var(--head); text-align: right; }
+.c-fld .v small { display: block; font: 400 11.5px var(--mono); color: var(--quiet); }
+.c-fld .v .ic { width: 15px; height: 15px; color: var(--quiet); }
+.c-prompt { position: relative; margin-top: 14px; min-height: 104px; padding: 12px 44px 12px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; font-size: 15px; line-height: 1.4; color: var(--head); }
+.c-prompt .mic { position: absolute; right: 8px; bottom: 8px; width: 32px; height: 32px; display: grid; place-items: center; color: var(--head); }
+.c-lbl { margin-top: 16px; }
+.c-seg4 { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 6px; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.c-seg4 span { height: 40px; display: grid; place-items: center; font: 500 12.5px var(--sans); color: var(--head); }
+.c-seg4 span + span { border-left: 1px solid var(--line); }
+.c-seg4 span.on { background: var(--head); color: var(--paper); }
+.c-folder { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; min-height: 60px; border-bottom: 1px solid var(--line); }
+.c-folder .lead { width: 36px; height: 36px; display: grid; place-items: center; color: var(--ink); background: var(--tint-1); border-radius: 2px; }
+.c-folder .t { font: 500 15px var(--sans); color: var(--head); }
+.c-folder .s { font: 11.5px var(--mono); color: var(--quiet); margin-top: 1px; }
+.c-folder .r { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 12px; color: var(--text); }
+
+/* lock screen (iOS draws this; Ferry supplies the words) */
+.c-lock { position: absolute; inset: 0; background: linear-gradient(172deg, var(--ink) 0%, var(--ink-2) 58%, var(--sage) 140%); }
+.c-lock .dt { position: absolute; top: 74px; left: 0; right: 0; text-align: center; color: var(--paper); font: 500 17px -apple-system, sans-serif; }
+.c-lock .clock { position: absolute; top: 96px; left: 0; right: 0; text-align: center; color: var(--paper); font: 200 92px/1 -apple-system, sans-serif; letter-spacing: -.02em; }
+.c-noti { position: absolute; left: 12px; right: 12px; top: 268px; padding: 13px 14px 14px; background: rgba(246, 243, 235, .84); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 22px; color: var(--ink-2); }
+.c-noti .hd { display: flex; align-items: center; gap: 8px; font: 500 12px -apple-system, sans-serif; color: var(--ink-2); opacity: .75; letter-spacing: .02em; }
+.c-noti .app { width: 22px; height: 22px; border-radius: 6px; background: var(--paper); display: grid; place-items: center; color: var(--ink); }
+.c-noti b { display: block; margin-top: 8px; font: 600 15px -apple-system, sans-serif; color: var(--ink-2); }
+.c-noti .code { margin-top: 6px; font: 13px/1.45 var(--mono); color: var(--ink-2); white-space: nowrap; }
+.c-noti .s { margin-top: 6px; font: 13px -apple-system, sans-serif; color: var(--ink-2); opacity: .8; }
+.c-acts { position: absolute; left: 12px; right: 12px; top: 446px; background: rgba(246, 243, 235, .84); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 16px; overflow: hidden; }
+.c-acts div { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font: 400 17px -apple-system, sans-serif; color: var(--ink-2); }
+.c-acts div + div { border-top: 1px solid rgba(31, 51, 40, .14); }
+.c-acts .ic { width: 20px; height: 20px; color: var(--ink-2); }
+
+/* banner over another mode */
+.c-banner { position: absolute; top: 106px; left: 12px; right: 12px; z-index: 25; display: flex; align-items: center; gap: 10px; padding: 9px 8px 9px 12px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-left: 3px solid var(--head); border-radius: 2px; box-shadow: 0 10px 24px -14px rgba(31, 51, 40, .5); }
+.c-banner .t { font: 500 13.5px var(--sans); color: var(--head); }
+.c-banner .s { font: 11.5px var(--mono); color: var(--text); margin-top: 1px; }
+
+/* mac */
+.c-mtabs { display: flex; gap: 6px; padding: 0 40px; border-bottom: 1px solid var(--rule); }
+.c-mtabs span { padding: 8px 12px; font: 500 13px var(--sans); color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.c-mtabs span.on { color: var(--ink); border-bottom-color: var(--ink); }
+.c-acc { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--rule); }
+.c-acc .t { font: 500 14.5px var(--sans); color: var(--ink); }
+.c-acc .s { font: 11.5px var(--mono); color: var(--sage); margin-top: 2px; }
+.nw { white-space: nowrap; }
+.c-state { display: flex; align-items: center; gap: 7px; font: 500 12.5px var(--sans); color: var(--ink); white-space: nowrap; }
+.c-pre { margin-top: 12px; padding: 12px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px; font: 11.5px/1.55 var(--mono); color: var(--ink-2); white-space: pre; overflow: hidden; }
+.c-pre .k { color: var(--sage); }
+.c-pre .add { background: var(--tint-1); display: block; margin: 0 -14px; padding: 0 14px; }
+
+/* slash commands and resume */
+.c-cmdrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.c-cmdrow b { font: 500 13.5px var(--mono); color: var(--head); }
+.c-cmdrow i { font-style: normal; font: 12px var(--mono); color: var(--quiet); }
+.c-cmdrow em { font-style: normal; font: 500 9.5px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--quiet); border: 1px dashed var(--line); padding: 1px 4px; border-radius: 2px; margin-left: 4px; }
+.c-cmdrow p { margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.c-cmdrow .tag { margin-top: 2px; }
+.c-launch { margin-top: 7px; font: 11.5px var(--mono); color: var(--text); text-align: center; white-space: nowrap; }
+.c-past { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.c-past .t { font: 500 15px var(--sans); color: var(--head); }
+.c-past .s { font-size: 12.5px; color: var(--text); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
+.c-past .tm { font-size: 12px; color: var(--text); }
+
+/* review r1 */
+.c-stack { display: grid; gap: 10px; }
+.c-stack .btn { height: 52px; }
+.c-run { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--sans); color: var(--head); }
+
+/* outside Ferry: island, widgets, controls (iOS draws the shapes; Ferry supplies content) */
+.c-home { position: absolute; inset: 0; background: linear-gradient(172deg, var(--sage) -20%, var(--ink) 45%, var(--ink-2) 100%); }
+.c-isl { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); height: 37px; width: 206px; background: #000; border-radius: 20px; z-index: 35; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 12px; color: var(--paper); font: 600 14px -apple-system, sans-serif; }
+.c-isl .sq { width: 12px; height: 12px; background: var(--paper); border-radius: 2px; }
+.c-isl .cd { font: 600 14px var(--mono); letter-spacing: -.02em; }
+.c-islx { position: absolute; top: 10px; left: 10px; right: 10px; background: #000; border-radius: 42px; z-index: 35; padding: 16px 20px 18px; color: var(--paper); }
+.c-islx .hd { display: flex; align-items: center; gap: 8px; font: 600 13px -apple-system, sans-serif; }
+.c-islx .hd .sub { font-weight: 400; color: var(--sage); }
+.c-islx .ring { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(246, 243, 235, .18); border-top-color: var(--paper); border-right-color: var(--paper); display: grid; place-items: center; font: 600 10.5px var(--mono); }
+.c-islx .cmd { margin-top: 10px; font: 13px/1.45 var(--mono); color: var(--paper); }
+.c-islx .q { margin-top: 8px; font: 600 15px/1.3 -apple-system, sans-serif; }
+.c-islx .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.c-islx .btns.three { grid-template-columns: 1fr 1fr 1fr; }
+.c-islx .b { height: 42px; border-radius: 21px; display: grid; place-items: center; font: 600 14px -apple-system, sans-serif; background: rgba(246, 243, 235, .16); color: var(--paper); text-align: center; line-height: 1.1; padding: 0 6px; }
+.c-islx .b.on { background: var(--paper); color: var(--ink-2); }
+.c-islx .foot { margin-top: 9px; font: 12px -apple-system, sans-serif; color: var(--sage); text-align: center; }
+.c-appgrid { position: absolute; left: 22px; right: 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 0; justify-items: center; }
+.c-appgrid div { display: flex; flex-direction: column; align-items: center; gap: 5px; font: 500 11px -apple-system, sans-serif; color: var(--paper); }
+.c-appgrid i { width: 60px; height: 60px; border-radius: 14px; background: rgba(246, 243, 235, .22); display: grid; place-items: center; color: var(--paper); }
+.c-appgrid i.f { background: var(--paper); color: var(--ink); }
+.c-wid { position: absolute; background: var(--paper); border-radius: 22px; padding: 14px 16px; color: var(--ink-2); box-shadow: 0 8px 20px -12px rgba(31, 51, 40, .6); }
+.c-wid .ey { font: 600 10.5px -apple-system, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--sage); display: flex; justify-content: space-between; }
+.c-wid .big { font: 300 44px/1 var(--serif); color: var(--ink); margin-top: 6px; }
+.c-wid .ln { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; }
+.c-wid .ln:last-child { border-bottom: 0; }
+.c-wid .ln b { font-weight: 500; color: var(--ink); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-wid .ln small { color: var(--ink-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.c-wid .ln .mk { margin: 0 auto; }
+.c-wid .asof { font: 10.5px -apple-system, sans-serif; color: var(--sage); }
+.c-dock { position: absolute; left: 12px; right: 12px; bottom: 26px; height: 86px; border-radius: 30px; background: rgba(246, 243, 235, .2); display: flex; justify-content: space-around; align-items: center; }
+.c-dock i { width: 60px; height: 60px; border-radius: 14px; background: rgba(246, 243, 235, .3); }
+.c-lw { position: absolute; display: flex; gap: 10px; left: 0; right: 0; justify-content: center; top: 208px; }
+.c-lw .circ { width: 62px; height: 62px; border-radius: 50%; background: rgba(246, 243, 235, .16); display: grid; place-items: center; color: var(--paper); text-align: center; line-height: 1; font: 600 22px -apple-system, sans-serif; }
+.c-lw .circ small { display: block; font: 500 9px -apple-system, sans-serif; opacity: .8; margin-top: 2px; }
+.c-lw .rect { width: 168px; height: 62px; border-radius: 14px; background: rgba(246, 243, 235, .16); padding: 8px 11px; color: var(--paper); font: 500 12px/1.3 -apple-system, sans-serif; }
+.c-lw .rect b { display: block; font-weight: 700; font-size: 12.5px; }
+.c-lw .rect code { font: 11px var(--mono); }
+.c-la { position: absolute; left: 12px; right: 12px; background: rgba(31, 51, 40, .72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-radius: 22px; padding: 14px 16px; color: var(--paper); }
+.c-la .hd { display: flex; align-items: center; gap: 8px; font: 600 12px -apple-system, sans-serif; color: var(--tint-2); }
+.c-la .row1 { display: grid; grid-template-columns: 14px 1fr auto; gap: 9px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(246, 243, 235, .12); font: 13px -apple-system, sans-serif; }
+.c-la .row1:last-of-type { border-bottom: 0; }
+.c-la .row1 b { font-weight: 600; display: block; }
+.c-la .row1 small { color: var(--tint-3); font-size: 11.5px; }
+.c-la .mk.need { background: var(--paper); }
+.c-la .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.c-la .btns span { height: 38px; border-radius: 19px; display: grid; place-items: center; font: 600 13.5px -apple-system, sans-serif; background: rgba(246, 243, 235, .16); }
+.c-la .btns span.on { background: var(--paper); color: var(--ink-2); }
+.c-cc { position: absolute; inset: 0; background: rgba(31, 51, 40, .9); }
+.c-ccg { position: absolute; left: 22px; right: 22px; top: 96px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.c-ccg div { aspect-ratio: 1; border-radius: 22px; background: rgba(246, 243, 235, .14); display: grid; place-items: center; color: var(--paper); }
+.c-ccg div.w2 { grid-column: span 2; aspect-ratio: auto; height: 72px; border-radius: 22px; display: flex; justify-content: flex-start; gap: 10px; padding: 0 14px; font: 600 13px/1.2 -apple-system, sans-serif; text-align: left; }
+.c-ccg div.w2 small { display: block; font-weight: 400; opacity: .75; }
+.c-ccg div.f { background: var(--paper); color: var(--ink-2); }
+.c-ccg .ic { width: 24px; height: 24px; }
+.c-kb2 { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: #D1D4DB; }
+.c-reply { position: absolute; left: 12px; right: 12px; bottom: 308px; height: 48px; border-radius: 24px; background: rgba(246, 243, 235, .92); display: flex; align-items: center; padding: 0 6px 0 16px; font: 15px -apple-system, sans-serif; color: var(--ink-2); }
+.c-reply .send { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; color: var(--paper); }
+.c-standby { position: absolute; inset: 0; background: #000; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 22px 26px; }
+.c-standby .pane { border-radius: 26px; background: var(--ink-2); padding: 16px 18px; color: var(--paper); }
+.c-standby .pane .ln { display: grid; grid-template-columns: 14px 1fr auto; gap: 9px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(246, 243, 235, .12); font-size: 13px; }
+.c-standby .pane .ln:last-child { border-bottom: 0; }
+.c-standby .pane .mk.need { background: var(--paper); }
+.c-standby .pane .mk.done { color: var(--paper); }
+.c-islstrip { width: 640px; padding: 26px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px; display: grid; gap: 18px; }
+.c-islstrip .it { display: grid; grid-template-columns: 250px 1fr; gap: 18px; align-items: center; font-size: 13.5px; color: var(--ink-2); }
+.c-islstrip .c-isl { position: relative; top: 0; left: 0; transform: none; }
+.c-islstrip .c-isl.min { width: 37px; padding: 0; justify-content: center; }
+
+/* states sheet */
+.c-states { width: min(1000px, calc(100vw - 32px)); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.c-st { background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px; padding: 14px 16px; }
+.c-st .h { display: flex; align-items: center; gap: 8px; font: 500 14px var(--sans); color: var(--ink); }
+.c-st p { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+.c-st .mono { font: 11.5px var(--mono); color: var(--ink-2); }
+.c-st.fail .h::before { content: ""; width: 8px; height: 8px; background: var(--rust); transform: rotate(45deg); border-radius: 1px; margin: 0 3px; }
+.c-st .act { margin-top: 10px; display: flex; gap: 8px; }
+
+/* Linen on the iPhone (Linen's own app; Ferry only links to it) */
+.l-top { position: absolute; top: 54px; left: 16px; right: 16px; height: 44px; display: flex; align-items: center; gap: 10px; font: 500 14px var(--sans); color: var(--ink); z-index: 20; }
+.l-top .mark { width: 34px; height: 15px; color: var(--ink); }
+.l-top .t { line-height: 1.15; }
+.l-top .t small { display: block; font: 400 11.5px var(--sans); color: var(--sage); }
+.l-page { position: absolute; top: 104px; left: 0; right: 0; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); overflow: hidden; padding: 18px 20px; }
+.l-blk { position: relative; padding: 8px 10px; margin: 0 -10px; border-radius: 2px; }
+.l-blk.sel { outline: 2px solid var(--ink); outline-offset: -2px; background: var(--paper-2); }
+.l-blk.chg::before { content: ""; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 3px; background: var(--ink); border-radius: 2px; }
+.l-mini { border: 1px solid var(--rule); border-radius: 2px; background: var(--paper-2); padding: 10px; display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: center; }
+.l-mini .ph { width: 70px; height: 130px; border-radius: 12px; background: var(--ink-2); padding: 4px; }
+.l-mini .ph i { display: block; width: 100%; height: 100%; border-radius: 9px; background: var(--paper); }
+.l-toast { position: absolute; left: 16px; right: 16px; bottom: 40px; padding: 11px 14px; background: var(--ink); color: var(--paper); border-radius: 2px; font: 500 13.5px var(--sans); display: flex; align-items: center; gap: 10px; z-index: 30; }
+.c-refchip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--paper-2); border: 1px solid var(--line); border-left: 3px solid var(--head); border-radius: 2px; font: 12px var(--mono); color: var(--text); }
+.c-shown { display: flex; align-items: center; gap: 9px; margin: 8px 0; padding: 9px 10px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 2px; font-size: 13px; color: var(--text); }
+.c-shown .mark { width: 30px; height: 13px; color: var(--head); flex: none; }
+.c-shown b { font-weight: 500; color: var(--head); }
+.c-shown .go { margin-left: auto; font: 500 12.5px var(--sans); color: var(--head); white-space: nowrap; }
+
+/* where the work is */
+.c-bar { display: flex; gap: 3px; height: 6px; }
+.c-bar i { flex: 1; background: var(--tint-2); border-radius: 1px; }
+.c-bar i.d { background: var(--head); }
+.c-bar i.n { background: linear-gradient(90deg, var(--head) 50%, var(--tint-2) 50%); }
+.night .c-bar i { background: rgba(246, 243, 235, .18); }
+.night .c-bar i.n { background: linear-gradient(90deg, var(--paper) 50%, rgba(246, 243, 235, .18) 50%); }
+.c-bar.dark i { background: rgba(246, 243, 235, .2); }
+.c-bar.dark i.d { background: var(--paper); }
+.c-bar.dark i.n { background: linear-gradient(90deg, var(--paper) 50%, rgba(246, 243, 235, .2) 50%); }
+.c-bar.thin { height: 4px; gap: 2px; margin-top: 6px; }
+.c-prog { margin-top: 10px; }
+.c-progt { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--text); white-space: nowrap; }
+.c-progt b { font-weight: 500; color: var(--head); }
+.c-progt .go { margin-left: auto; font: 500 12.5px var(--sans); color: var(--head); }
+.c-since { margin-top: 10px; padding: 8px 10px; border-left: 2px solid var(--head); background: var(--paper-2); font-size: 12.5px; color: var(--text); }
+.c-since b { font-weight: 500; color: var(--head); }
+.c-tr { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; min-height: 34px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--head); }
+.c-tr em { font-style: normal; font-size: 12px; color: var(--text); }
+.c-tr.x span { color: var(--text); }
+.c-tr.n span { font-weight: 500; }
+.c-tr .mk { margin: 0 auto; }
+.c-kv { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; min-height: 32px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text); }
+.c-kv b { font-weight: 500; color: var(--head); }
+.c-grip { position: relative; width: 16px; height: 9px; border-top: 1.5px solid var(--quiet); border-bottom: 1.5px solid var(--quiet); }
+.c-grip::after { content: ""; position: absolute; left: 0; right: 0; top: 2.25px; border-top: 1.5px solid var(--quiet); }
+.c-src { margin-top: 8px; font-size: 11.5px; color: var(--quiet); line-height: 1.45; }
+.c-islx .c-bar { margin-top: 10px; }
+.c-islx .ln2 { margin-top: 8px; font: 13px/1.35 -apple-system, sans-serif; color: var(--tint-2); }
+.c-islx .ln2 b { color: var(--paper); font-weight: 600; }
+.c-la .c-tr { border-bottom-color: rgba(246, 243, 235, .12); color: var(--paper); font: 13px -apple-system, sans-serif; min-height: 28px; }
+.c-la .c-tr em { color: var(--tint-3); font-size: 11.5px; }
+.c-la .c-tr.x span { color: var(--tint-3); }
+.c-la .mk.done { color: var(--paper); }
+.c-la .mk.stop { border-color: var(--tint-3); }
+.c-la .mk.work { color: var(--paper); }
+
+/* watchdog */
+.c-watch { display: inline-flex; align-items: center; gap: 5px; font: 500 10px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--head); }
+.c-watch .ic { width: 13px; height: 13px; }
+.c-toast { position: absolute; left: 12px; right: 12px; z-index: 30; display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; background: var(--ink); color: var(--paper); border-radius: 2px; font-size: 13px; box-shadow: 0 10px 24px -14px rgba(31, 51, 40, .6); }
+.c-toast .ic { width: 18px; height: 18px; color: var(--paper); flex: none; margin-top: 1px; }
+.c-toast b { font-weight: 500; }
+.c-wlist .mi { height: auto; min-height: 32px; padding: 4px 6px; align-items: flex-start; }
+.c-wlist .mi small { display: block; font-size: 11.5px; color: var(--sage); }
+
+/* page night */
+body.pg-night { background: var(--ink-2) var(--dots-night); background-size: 44px 44px; color: var(--paper); }
+.pg-night .hero h1, .pg-night section.group > header h2, .pg-night figure > .cap b, .pg-night .notes h3, .pg-night .study b, .pg-night .flow .t1 { color: var(--paper); fill: var(--paper); }
+.pg-night .hero p, .pg-night section.group > header p, .pg-night figure > figcaption, .pg-night .lede div p, .pg-night .notes, .pg-night .study p { color: var(--paper); }
+.pg-night figure > figcaption em { color: var(--paper); }
+.pg-night .hero .mark { color: var(--paper); }
+.pg-night .lede, .pg-night section.group > header, .pg-night .notes, .pg-night .study, .pg-night .study div { border-color: rgba(246, 243, 235, .14); }
+.pg-night .phone { box-shadow: 0 0 0 1px rgba(246, 243, 235, .16), 0 30px 60px -30px rgba(0, 0, 0, .6); }
+.pg-night .flow text { fill: var(--paper); }
+.pg-night .flow .box { fill: var(--ink); stroke: rgba(246, 243, 235, .16); }
+.pg-night .flow .box.ink { fill: var(--paper); stroke: var(--paper); }
+.pg-night .flow .onink, .pg-night .flow .box.ink + text { fill: var(--ink-2); }
+.pg-night .flow .ln { stroke: var(--paper); }
+.pg-night .flow .ah { fill: var(--paper); }
+.pg-night .flow .mono { fill: var(--tint-2); }
+@media (max-width: 760px) { .c-islstrip { width: 560px; } .macdesk, .macwin { width: 560px !important; } .phone.land { zoom: .66; } .appear { top: 8px; right: 8px; } .page { padding-top: 56px; } .hero h1, .hero h1 small { font-size: 46px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!--BASEDEFS-->
+    <symbol id="i-code" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5V18a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8h-7l-2-2.5H5A1.5 1.5 0 0 0 3.5 7z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 4-6 3-9.2 6.4"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M14 3.5V8h4M9 12.5h6M9 16h6"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M5 19l1-4.5L15.5 5a2 2 0 0 1 3 3L9 17.5z"/><path d="M13.5 7l3 3"/></symbol>
+    <symbol id="i-run" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 17h7"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-win" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="1.5"/><path d="M3 8.5h18"/><circle cx="6" cy="6.5" r=".5"/><circle cx="8" cy="6.5" r=".5"/></symbol>
+    <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/></symbol>
+    <symbol id="i-face" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9.5 15.5a3.5 3.5 0 0 0 5 0"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5zM12 12v8.5"/></symbol>
+    <symbol id="linen" viewBox="12 12 144 63"><line x1="135" y1="24" x2="153" y2="24"/><line x1="120" y1="33" x2="120" y2="15"/><line x1="144" y1="57" x2="144" y2="39"/><line x1="111" y1="48" x2="129" y2="48"/><line x1="15" y1="24" x2="87" y2="24"/><line x1="27" y1="48" x2="87" y2="48"/><line x1="51" y1="72" x2="153" y2="72"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M6 11.5H5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 5 20.5h14a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 19 11.5h-1"/></symbol>
+    <symbol id="i-watch" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5M9.5 3.5h5M12 3.5v2.5"/></symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  </defs>
+</svg>
+
+<div class="appear seg" role="group" aria-label="Appearance"><span data-ap="paper" class="on">Paper</span><span data-ap="night">Night</span><span data-ap="device">Device</span></div>
+
+<div class="page">
+  <div class="hero">
+    <svg class="mark" viewBox="0 0 168 72"><g class="mark weave"><line pathLength="1" x1="15" y1="24" x2="33" y2="24" style="animation-delay:0s"/><line pathLength="1" x1="48" y1="15" x2="48" y2="33" style="animation-delay:0.12s"/><line pathLength="1" x1="24" y1="39" x2="24" y2="57" style="animation-delay:0.12s"/><line pathLength="1" x1="39" y1="48" x2="57" y2="48" style="animation-delay:0.24s"/><line class="long" pathLength="1" x1="66" y1="36" x2="102" y2="36" style="animation-delay:0.3s"/><line pathLength="1" x1="111" y1="24" x2="129" y2="24" style="animation-delay:0.36s"/><line pathLength="1" x1="144" y1="15" x2="144" y2="33" style="animation-delay:0.48s"/><line pathLength="1" x1="120" y1="39" x2="120" y2="57" style="animation-delay:0.48s"/><line pathLength="1" x1="135" y1="48" x2="153" y2="48" style="animation-delay:0.6s"/></g></svg>
+    <div>
+      <div class="eyebrow">Screen sketch · Code v0.9 · 10 Nov 2026</div>
+      <h1>Ferry <small>Code</small></h1>
+    </div>
+    <p>Every Claude Code session on your Mac, in your hand. Answer what a session asks, follow what it does, reply, or start a new one under either account. Built on Claude Code's own hooks and session list, so it works on sessions you started in iTerm too, and nothing leaves the room.</p>
+  </div>
+
+  <div class="study">
+    <div title="claude agents --json, run on this Mac 2026-11-10; docs-agent-view.md lines 789 to 843"><b>Every session is visible</b><p>Claude Code reports each live session, in iTerm or in the background, with what it waits for: an approval or a question.</p><i>Study · claude agents --json</i></div>
+    <div title="Spike S1, docs/spikes/code-approvals.md, run 2026-11-10 03:17 to 03:22"><b>The Mac keeps its prompt</b><p>While the phone holds an approval, the terminal shows the same prompt. The first answer wins, on either side.</p><i>Spike S1 · measured</i></div>
+    <div title="Spike S1 case B: Enter at +5 s ran the command; the hook's answer at +30 s was ignored"><b>Ferry must notice the Mac</b><p>An answer typed at the Mac leaves the phone's copy open, so Ferry withdraws it: "Answered on the Mac".</p><i>Spike S1 · case B</i></div>
+    <div title="Printed in every spike session on the plain ~/.claude folder (Claude Team), 2026-11-10; Personal is Claude Max, not tested"><b>Remote Control is partly off</b><p>Anthropic's own phone control is disabled by policy on the Team sign-in; where it works it routes through Anthropic and sees only sessions put into it.</p><i>Spike S1 · competitors.md [1]</i></div>
+    <div title="competitors.md: Happy, Moshi, VibeTunnel, T3 Code, Paseo, CloudCLI, read 2026-11-10"><b>Others see only their own</b><p>Third-party apps see the sessions they launch. Moshi blocks the Mac until the phone times out; CloudCLI cancels after 55 s.</p><i>competitors.md · 31 sources</i></div>
+    <div title="Hatim, 2026-11-10: CLAUDE_CONFIG_DIR=~/.claude-personal claude --resume --dangerously-skip-permissions --chrome, and CLAUDE_CONFIG_DIR=~/.claude-humain claude --resume (skip and Chrome added for Ferry at his request)"><b>Two accounts, one switch</b><p>Personal and HUMAIN are separate folders, both started with permissions skipped and Chrome on, both opened with resume. New and Resume sit side by side.</p><i>Hatim · 10 Nov</i></div>
+    <div title="docs-permission-modes.md lines 34 to 46 and 922 to 945, read 2026-11-10"><b>What still asks</b><p>With permissions skipped, Claude Code still asks for questions, plans and removals it cannot rule out, the last with a two-minute countdown.</p><i>Permission modes reference</i></div>
+    <div title="docs-sdk-typescript.md: SDKControlInitializeResponse.commands and SlashCommand, read 2026-11-10; Hatim: every command after the / must be reachable"><b>Every / command</b><p>Each session reports its full command list, skills and plugins included, with argument hints, so the phone's / matches the terminal's.</p><i>SDK reference · Hatim</i></div>
+  </div>
+
+  <!-- FLOW -->
+  <section class="group">
+    <header><h2>How an approval travels</h2><p>Two places ask at once. Whichever answers first decides; the other is told.</p></header>
+    <div class="flowwrap" data-note="Scrolls sideways on a phone">
+    <svg class="flow" viewBox="0 0 1180 330" role="img" aria-label="An approval goes from a Claude Code session to the terminal and to Ferry Host at the same time; Ferry Host holds it and shows it on the phone; the first answer wins.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+      <text class="t3" x="20" y="22">On the Mac</text>
+      <text class="t3" x="900" y="22">On the iPhone</text>
+      <rect class="box" x="20" y="40" width="250" height="110" rx="2"/>
+      <text class="t1" x="40" y="76">Claude Code session</text>
+      <text class="t2" x="40" y="100">iTerm, Terminal or background,</text>
+      <text class="t2" x="40" y="119">either account</text>
+      <text class="mono" x="40" y="140">wants: rm -rf "$BUILD_DIR"/*</text>
+      <rect class="box" x="20" y="200" width="250" height="100" rx="2"/>
+      <text class="t1" x="40" y="236">Its terminal</text>
+      <text class="t2" x="40" y="260">shows the prompt as always,</text>
+      <text class="t2" x="40" y="279">with its two-minute countdown</text>
+      <rect class="box ink" x="420" y="40" width="300" height="150" rx="2"/>
+      <text class="t1 onink" x="440" y="76">Ferry Host</text>
+      <text class="t2 onink" x="440" y="100">gets the prompt from its signed helper</text>
+      <text class="t2 onink" x="440" y="119">over its own Unix socket, holds it</text>
+      <text class="t2 onink" x="440" y="138">up to 10 minutes, checks the phone's</text>
+      <text class="t2 onink" x="440" y="157">grant, watches claude agents --json</text>
+      <rect class="box" x="900" y="40" width="260" height="150" rx="2"/>
+      <text class="t1" x="920" y="76">The card</text>
+      <text class="t2" x="920" y="100">session, folder, the exact</text>
+      <text class="t2" x="920" y="119">command, the reason and the</text>
+      <text class="t2" x="920" y="138">countdown; Allow once or Deny</text>
+      <rect class="box" x="420" y="230" width="300" height="70" rx="2"/>
+      <text class="t2" x="440" y="258">First answer wins. A late answer</text>
+      <text class="t2" x="440" y="277">is refused, never applied.</text>
+      <path class="ln" d="M270 95 H412" marker-end="url(#ah)"/>
+      <text class="t3" x="290" y="86">Command hook</text>
+      <path class="ln" d="M145 150 V192" marker-end="url(#ah)"/>
+      <path class="ln" d="M720 95 H892" marker-end="url(#ah)"/>
+      <text class="t3" x="742" y="86">Noise link</text>
+      <path class="ln" d="M1030 190 V265 H728" marker-end="url(#ah)"/>
+      <text class="t2" x="780" y="256">Allow from the phone</text>
+      <path class="ln q" d="M270 250 H412" marker-end="url(#ah)"/>
+      <text class="t2" x="282" y="240">answered here?</text>
+      <text class="t2" x="282" y="272">the card is</text>
+      <text class="t2" x="282" y="290">withdrawn</text>
+    </svg>
+    </div>
+  </section>
+
+  <!-- FIND WHAT NEEDS YOU -->
+  <section class="group">
+    <header><h2>What needs you</h2><p>One list of every session on the Mac. The ones waiting on you sit on top; the count follows you to every mode.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">01</span><b>Sessions</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=2 mode=code">
+          <div class="content">
+            <div class="c-lhead"><div class="title">Sessions</div><div class="btn ink sm"><svg class="ic sm"><use href="#i-plus"/></svg>New</div></div>
+            <div class="c-grp"><span class="eyebrow">Needs you</span><span class="n">2</span></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t">Intake form review</div><div class="w">Approval · <code>rm -rf &quot;$BUILD_DIR&quot;/*</code></div><div class="s">client-portal · main · iTerm</div></div><div class="r"><span class="tm">1:42 left</span><span class="tag">HUMAIN</span></div></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t">Linen sync on hotspot</div><div class="w">Question · Which link should sync try first?</div><div class="s">Satr · sync-p2p · Background</div></div><div class="r"><span class="tm">4 m</span><span class="tag">Personal</span></div></div>
+            <div class="c-grp"><span class="eyebrow">Working</span><span class="n">2</span></div>
+            <div class="c-ses"><i class="mk work wv-s"></i><div><div class="t">Code section sketches</div><div class="w">Step 5 of 7 · Editing code-screens.src.html</div><div class="c-bar thin"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i></div><div class="s">ferry · code-mode · iTerm</div></div><div class="r"><span class="tm">52 m</span><span class="tag">Personal</span></div></div>
+            <div class="c-ses"><i class="mk work wv-s"></i><div><div class="t">Loom hero copy</div><div class="w">Running <code>npm run build</code></div><div class="s">loom-site · main · iTerm</div></div><div class="r"><span class="tm">6 m</span><span class="tag">Personal</span></div></div>
+            <div class="c-grp"><span class="eyebrow">Done</span><span class="n">1</span></div>
+            <div class="c-ses"><svg class="mk done ic"><use href="#i-check"/></svg><div><div class="t">sim follow-up messages</div><div class="w">Finished · 6 files changed</div><div class="s">sim · main · Background</div></div><div class="r"><span class="tm">14:02</span><span class="tag">Personal</span></div></div>
+            <div class="c-fold"><i class="mk fail" style="margin:0 3px"></i>Failed and stopped · 2<svg class="ic" style="margin-left:auto"><use href="#i-down"/></svg></div>
+          </div>
+        </div></div>
+        <figcaption><em>Shape first</em>: a square needs you, the small mark drawing is working, a tick is done, the rust diamond is the only rust. Both accounts have sessions, so rows carry the account. A countdown replaces the age when the terminal is counting down. CODE-LIST-1 to 4.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">02</span><b>What still asks</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=2 mode=code">
+          <div class="content"><div class="c-lhead"><div class="title">Sessions</div></div><div class="c-grp"><span class="eyebrow">Needs you</span><span class="n">2</span></div><div class="c-ses"><i class="mk need"></i><div><div class="t">Intake form review</div><div class="w">Approval</div></div></div></div>
+          <div class="dim"></div>
+          <div class="sheet" style="top:172px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Approval · 2 waiting</span><span class="tag">HUMAIN</span></div>
+            <h3>Intake form review</h3>
+            <div class="c-where"><svg class="ic"><use href="#i-folder"/></svg>client-portal · main<span style="color:var(--quiet)">·</span><svg class="ic"><use href="#i-win"/></svg>iTerm</div>
+            <div class="c-what"><span class="eyebrow">Claude wants to remove files</span><p>Clear the old build output before rebuilding</p></div>
+            <div class="c-cmd">rm -rf &quot;$BUILD_DIR&quot;/*</div>
+            <div class="c-notice"><svg class="ic"><use href="#i-lock"/></svg><div>Why it still asks with permissions skipped: a glob under a shell variable. If BUILD_DIR is empty, this removes from the root.</div></div>
+            <div class="c-also"><svg class="ic"><use href="#i-restart"/></svg>The terminal blocks it in about <b style="font-weight:500;color:var(--head)">1:42</b> if nobody answers. Also waiting in iTerm; the first answer wins.</div>
+            <div class="c-answers">
+              <div class="c-stack"><div class="btn ink">Allow once</div><div class="btn line">Deny</div></div>
+              <div class="c-links"><span><svg class="ic"><use href="#i-pen"/></svg>Deny and tell Claude</span><span>Open the session</span></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Both accounts skip permissions, so this is <em>the kind of prompt that still comes</em>: a removal Claude Code cannot rule out. The hook carries neither Claude Code's reason nor its deadline (spike S7), so Ferry names the danger from the command and counts the terminal's two minutes from when the prompt arrived, marked "about". No Allow always, because no rule can approve it, so <em>Allow sits on top and Deny below</em>, never side by side. CODE-ASK-1, 2, 3, 10.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">03</span><b>Every slash command</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:96px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Commands · Linen sync on hotspot</span><span class="tag">Personal</span></div>
+            <div class="c-field" style="margin-top:10px;background:var(--paper);color:var(--head);font:500 16px var(--mono)">/<span style="font:400 15px var(--sans);color:var(--quiet)">Search 74 commands</span></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Recent</span></div>
+            <div class="c-cmdrow"><div><b>/compact</b> <i>[instructions]</i><p>Free up context by summarizing the conversation so far.</p></div><span class="tag">Asks for text</span></div>
+            <div class="c-cmdrow"><div><b>/model</b><p>Switch the AI model and save it as your default for new sessions.</p></div><span class="tag">This session</span></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Your skills</span></div>
+            <div class="c-cmdrow"><div><b>/obsidian-world</b><p>Load your identity, values, priorities, and current state in one shot.</p></div></div>
+            <div class="c-cmdrow"><div><b>/loom-study</b><p>Run a full Loom client study on any Saudi business from its website.</p></div></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Session</span></div>
+            <div class="c-cmdrow"><div><b>/background</b> <i>[prompt]</i> <em>bg</em><p>Detach the current session to run as a background agent.</p></div></div>
+            <div class="c-cmdrow"><div><b>/clear</b> <i>[name]</i> <em>new</em><p>Start a new conversation with empty context.</p></div><span class="tag">Asks first</span></div>
+            <div class="c-cmdrow"><div><b>/mcp</b><p>Manage MCP server connections and OAuth authentication.</p></div><span class="tag">Terminal</span></div>
+          </div>
+        </div></div>
+        <figcaption>Typing <em>/</em> in the composer opens the session's own list, read from Claude Code: built-ins, your skills, the project's, plugins and MCP prompts, with their argument hints and aliases. Pickers open natively; menus only the terminal draws open in the Terminal tab with the command typed. CODE-CMD-1 to 5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">04</span><b>Answered on the Mac</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:206px">
+            <div class="grab"></div>
+            <div style="opacity:.4">
+              <div class="c-meta"><span class="eyebrow">Approval · 2 waiting</span><span class="tag">HUMAIN</span></div>
+              <h3>Intake form review</h3>
+              <div class="c-where"><svg class="ic"><use href="#i-folder"/></svg>client-portal · main<span>·</span>iTerm</div>
+              <div class="c-what"><span class="eyebrow">Claude wanted to remove files</span><p>Clear the old build output before rebuilding</p></div>
+              <div class="c-cmd">rm -rf &quot;$BUILD_DIR&quot;/*</div>
+            </div>
+            <div class="c-answers">
+              <div class="c-notice" style="margin:0 0 12px"><svg class="ic"><use href="#i-check"/></svg><div><b style="font-weight:500;color:var(--ink)">Answered on the Mac.</b> The transcript shows it was allowed.<br>Next: Linen sync on hotspot is asking a question.</div></div>
+              <div class="c-stack" style="opacity:.35"><div class="btn ink">Allow once</div><div class="btn line">Deny</div></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Someone answered at the Mac first. The card <em>says so and moves on</em> to the next waiting item after 3 s; the buttons stop working at once. Ferry learns it from the session's status and transcript, because an answer at the Mac leaves the hook open (spike S1, case B), and names the outcome only once the transcript shows it. CODE-ASK-2, 8.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">05</span><b>The bottom bar</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:150px">
+            <div class="grab"></div>
+            <div class="c-meta"><div class="title md" style="font-size:26px">Bottom bar</div><span style="font:500 14px var(--sans);color:var(--head)">Done</span></div>
+            <p style="font-size:12.5px;color:var(--ink-2);margin-top:6px">Five modes fit beside Keys. Hold and drag to reorder.</p>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">On the bar</span><span class="n">5</span></div>
+            <div class="c-kv" style="min-height:42px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-pad"/></svg>Pad</span><i class="c-grip" aria-label="Drag to reorder"></i></div>
+            <div class="c-kv" style="min-height:42px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-screen"/></svg>Screen</span><i class="c-grip" aria-label="Drag to reorder"></i></div>
+            <div class="c-kv" style="min-height:42px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-code"/></svg>Code</span><i class="c-grip" aria-label="Drag to reorder"></i></div>
+            <div class="c-kv" style="min-height:42px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-media"/></svg>Media</span><i class="c-grip" aria-label="Drag to reorder"></i></div>
+            <div class="c-kv" style="min-height:42px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-apps"/></svg>Apps</span><i class="c-grip" aria-label="Drag to reorder"></i></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">In More</span><span class="n">1</span></div>
+            <div class="c-kv" style="min-height:46px"><span style="display:flex;align-items:center;gap:10px"><svg class="ic"><use href="#i-layout"/></svg><span>Layouts<br><small style="color:var(--quiet);font-size:11.5px">Linked layouts still open with their app</small></span></span><div class="btn line sm"><svg class="ic sm"><use href="#i-pin"/></svg>Pin to bar</div></div>
+            <p style="font-size:11.5px;color:var(--quiet);margin-top:10px">Pinning Layouts asks which mode moves to More.</p>
+          </div>
+        </div></div>
+        <figcaption>Code takes <em>Layouts' place</em> once Claude Code is connected: six modes and Keys do not fit 390 points calmly. A layout linked to a Mac app still opens by itself when that app comes to the front (LAY-18), and one tap pins Layouts back. Decided 10 Nov while Hatim was away; his to change. PRD-code section 7, section 14 call 2.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- QUESTIONS AND PLANS -->
+  <section class="group">
+    <header><h2>Questions and plans</h2><p>With permissions skipped on both accounts, few approvals reach you. Questions and plans are where you steer.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">06</span><b>A question</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:124px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Question 1 of 2 · Transport</span><span class="tag">Personal</span></div>
+            <div class="c-where" style="margin-top:8px"><b style="font-weight:500;color:var(--head)">Linen sync on hotspot</b><span>·</span>Satr</div>
+            <div class="c-q">Which link should sync try first?</div>
+            <div class="c-opt on"><i class="rd"></i><div><div class="t">Peer-to-peer Wi-Fi</div><div class="s">Fastest when both phones are close; no router needed</div></div></div>
+            <div class="c-opt"><i class="rd"></i><div><div class="t">The hotspot</div><div class="s">Works across the room; slower, and the hotspot phone pays the battery</div></div></div>
+            <div class="c-opt"><i class="rd"></i><div><div class="t">Race both</div><div class="s">Use whichever connects first; a little more radio time</div></div></div>
+            <div class="c-other">Other<svg class="ic"><use href="#i-mic"/></svg></div>
+            <div class="c-answers">
+              <div class="c-row2"><div class="btn line">Back</div><div class="btn ink">Next question</div></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Claude's question exactly as asked: the header, the options and <em>their descriptions</em>. "Other" takes free text or dictation and needs Steer. Questions still come with permissions skipped. All answers go back together, the way Claude Code expects them. CODE-ASK-4.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">07</span><b>A plan</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:110px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Plan · Loom hero copy</span><span class="tag">Personal</span></div>
+            <h3>Rewrite the hero around one promise</h3>
+            <div class="c-md">
+              <h4>What changes</h4>
+              <ol><li>One headline from the brand line; the three claims move below the fold.</li><li>The weave animation starts after the text, not with it.</li><li>Arabic headline set in Thmanyah Serif Display at the same weight.</li></ol>
+              <h4>Files</h4>
+              <ul><li><code>src/Hero.tsx</code>, <code>src/copy/ar.json</code></li></ul>
+              <h4>Checks</h4>
+              <ul><li><code>npm run build</code>, screenshots at 1176 and 390</li></ul>
+            </div>
+            <div class="c-fade" style="bottom:166px"></div>
+            <div class="c-answers">
+              <span class="eyebrow">Then continue in</span>
+              <div class="seg c-segw" style="margin:6px 0 10px"><span class="on">Skip</span><span>Auto</span><span>Ask each time</span></div>
+              <div class="c-row2"><div class="btn line">Keep planning</div><div class="btn ink">Approve plan</div></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>The plan reads at full size, headings and code included. Approving also sets <em>how carefully Claude continues</em>, with the choices Claude Code offers that session (Skip here, because it was started skipping). Keep planning with a note needs Steer. CODE-ASK-5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">08</span><b>Following a session</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions</div>
+            <div class="tt"><b>Linen sync on hotspot</b><span class="tag">Personal</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>Satr<svg class="ic xs"><use href="#i-branch"/></svg>sync-p2p · Background · Opus 5.5</div>
+            <div class="seg"><span class="on">Conversation</span><span>Terminal</span><span>Screen</span></div>
+          </div>
+          <div class="c-conv">
+            <div class="c-you"><small>You · 14:10</small>When both phones are on my hotspot, sync stalls. Find why and fix it.</div>
+            <div class="c-say">You chose peer-to-peer first. Reading the link code and the last connection log.</div>
+            <div class="c-tool"><svg class="ic"><use href="#i-eye"/></svg>Read 4 files <em>· PeerLink.swift, Route.swift…</em></div>
+            <div class="c-tool"><svg class="ic"><use href="#i-run"/></svg>Ran <span>make test-sync</span> <em>· 2 failed</em></div>
+            <div class="c-say">The peer link gives up after one try, so the hotspot route always wins. I'll retry the peer link three times first.</div>
+            <div class="c-tool"><svg class="ic"><use href="#i-pen"/></svg>Edited PeerLink.swift <em>· +3 −2</em></div>
+            <div class="c-working"><i class="wv-m"></i>Running make test-sync</div>
+          </div>
+          <div class="c-compose">
+            <div class="c-chips"><span><b style="font:500 14px var(--mono)">/</b>Commands</span><span>Skip permissions<svg class="ic"><use href="#i-down"/></svg></span><span><svg class="ic"><use href="#i-stop"/></svg>Interrupt</span></div>
+            <div class="c-field">Reply to Claude<svg class="ic" style="margin-left:auto"><use href="#i-mic"/></svg><div class="send" style="margin-left:0"><svg class="ic"><use href="#i-send"/></svg></div></div>
+          </div>
+        </div></div>
+        <figcaption>The transcript as a calm read: your prompt, Claude's words, <em>one line per tool</em> that opens to its detail. The mark drawing is the only working motion. Screen jumps to the Mac's real screen. A reply joins Claude's queue; <em>/ opens every command</em>. CODE-READ-1, 2, CODE-SAY-1 to 3.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">09</span><b>The terminal</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions</div>
+            <div class="tt"><b>Linen sync on hotspot</b><span class="tag">Personal</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>Satr<svg class="ic xs"><use href="#i-branch"/></svg>sync-p2p · attached</div>
+            <div class="seg"><span>Conversation</span><span class="on">Terminal</span><span>Screen</span></div>
+          </div>
+<div class="c-term"><span class="q">⏺</span> <span class="b">Bash</span>(make test-sync)
+  <span class="q">⎿</span>  Test Suite 'SyncTests' passed
+     Executed 41 tests, with 0 failures
+
+<span class="q">⏺</span> All 41 sync tests pass. The peer link now
+  retries three times before the hotspot route.
+
+<span class="q">✻</span> Brewed for 2m 14s
+
+<span class="q">────────────────────────────────────────────</span>
+<span class="b">❯</span> also log which route won<span class="cur"></span>
+<span class="q">────────────────────────────────────────────</span>
+<span class="q">  ⏵⏵ bypass permissions on (shift+tab to cycle)</span></div>
+          <div class="c-keys"><span>esc</span><span>/</span><span>tab</span><span>⇧⇥</span><span>↑</span><span>↓</span><span>←</span><span>→</span><span>⌃C</span><span>⌃R</span><span>⏎</span></div>
+        </div></div>
+        <figcaption>The real Claude Code screen through <em>claude attach</em>, drawn in SF Mono on the Night ground in both appearances. The key row has what the iOS keyboard lacks; ⇧⇥ cycles the mode; ← on an empty prompt detaches, as in the terminal. Leaving never stops the session; Terminal needs Steer. CODE-TERM-1 to 3.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- START AND SESSIONS ELSEWHERE -->
+  <section class="group">
+    <header><h2>Start one, either account</h2><p>Pick the account first: Personal or HUMAIN. The folder remembers which one it uses.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">10</span><b>New session</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0">
+          <div class="sheet" style="top:56px;background:var(--paper-2)">
+            <div class="grab"></div>
+            <div class="c-meta"><div class="seg" style="display:flex"><span class="on" style="padding:7px 16px">New</span><span style="padding:7px 16px">Resume</span></div><span style="font:500 14px var(--sans);color:var(--head)">Cancel</span></div>
+            <div class="c-acct"><span>Personal<small>~/.claude-personal</small></span><span class="on">HUMAIN<small>~/.claude-humain</small></span></div>
+            <div class="c-launch">claude --dangerously-skip-permissions --chrome</div>
+            <div class="c-why"><svg class="ic"><use href="#i-check"/></svg>HUMAIN ran here last. Change it any time.</div>
+            <div class="c-fld" style="margin-top:4px"><span class="k">Folder</span><span class="v"><span>client-portal<small>~/Desktop/Humain/Projects</small></span><svg class="ic"><use href="#i-chev"/></svg></span></div>
+            <div class="c-prompt">Check the intake form on empty and day-first dates, fix what fails, and add a test for each case.<span class="mic"><svg class="ic"><use href="#i-mic"/></svg></span></div>
+            <div class="c-lbl"><span class="eyebrow">How careful</span></div>
+            <div class="c-seg4"><span class="on">Skip</span><span>Auto</span><span>Ask first</span><span>Plan</span></div>
+            <div class="c-why" style="margin-top:6px"><svg class="ic"><use href="#i-bolt"/></svg>Runs commands without asking, as your HUMAIN launch does.</div>
+            <div class="c-fld"><span class="k">Model and effort</span><span class="v">Opus 5.5 · High<svg class="ic"><use href="#i-chev"/></svg></span></div>
+            <div class="c-fld"><span class="k">Name · Runs in</span><span class="v">Optional · This folder<svg class="ic"><use href="#i-chev"/></svg></span></div>
+            <div style="position:absolute;left:20px;right:20px;bottom:34px"><div class="btn ink">Start in HUMAIN</div><p style="text-align:center;margin-top:9px;font-size:12px;color:var(--text)">Runs on the Mac in the background, with Chrome. It shows in agent view there too.</p></div>
+          </div>
+        </div></div>
+        <figcaption>The account is <em>the first control</em>, with its exact launch under it: both of Hatim's accounts start with permissions skipped and Chrome on. Picking a folder selects the account that last ran there. The Start button names the account, so nothing starts on the wrong plan. CODE-SET-1, CODE-NEW-1, 2, 5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">11</span><b>Folder</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0">
+          <div class="sheet" style="top:56px;background:var(--paper-2)">
+            <div class="grab"></div>
+            <div class="c-back" style="margin-left:-6px"><svg class="ic"><use href="#i-back"/></svg>New session</div>
+            <div class="title md" style="font-size:26px;margin-top:6px">Folder</div>
+            <div class="search" style="margin-top:8px"><svg class="ic sm"><use href="#i-search"/></svg>Search folders</div>
+            <div class="c-grp" style="margin-top:16px"><span class="eyebrow">Recent</span></div>
+            <div class="c-folder"><span class="lead"><svg class="ic sm"><use href="#i-folder"/></svg></span><div><div class="t">client-portal</div><div class="s">~/Desktop/Humain/Projects</div></div><div class="r"><span class="tag">HUMAIN</span>today</div></div>
+            <div class="c-folder"><span class="lead"><svg class="ic sm"><use href="#i-folder"/></svg></span><div><div class="t">ferry</div><div class="s">~/Desktop</div></div><div class="r"><span class="tag">Personal</span>today</div></div>
+            <div class="c-folder"><span class="lead"><svg class="ic sm"><use href="#i-folder"/></svg></span><div><div class="t">Satr</div><div class="s">~/Developer</div></div><div class="r"><span class="tag">Personal</span>today</div></div>
+            <div class="c-folder"><span class="lead"><svg class="ic sm"><use href="#i-folder"/></svg></span><div><div class="t">sim</div><div class="s">~/Desktop</div></div><div class="r"><span class="tag">Personal</span>Sun</div></div>
+            <div class="c-grp" style="margin-top:16px"><span class="eyebrow">Pinned</span></div>
+            <div class="c-folder"><span class="lead"><svg class="ic sm"><use href="#i-pin"/></svg></span><div><div class="t">vault</div><div class="s">~</div></div><div class="r"><span class="tag">Personal</span></div></div>
+            <div class="c-folder" style="border-bottom:0"><span class="lead"><svg class="ic sm"><use href="#i-plus"/></svg></span><div><div class="t">Choose another folder</div><div class="s">Browse folders in your home folder</div></div><div class="r"></div></div>
+          </div>
+        </div></div>
+        <figcaption>Recent folders come from <em>each account's own session history</em>, so the tag says which account works where. Ferry only browses inside the home folder. Every Personal session so far started in Home (spike S8), so Personal starts there by default, and a project folder Personal has not trusted says so before Start. CODE-NEW-1, 5.</figcaption>
+      </figure>
+      <figure>
+        <div class="cap"><span class="eyebrow">12</span><b>Resume</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0">
+          <div class="sheet" style="top:56px;background:var(--paper-2)">
+            <div class="grab"></div>
+            <div class="c-meta"><div class="seg" style="display:flex"><span style="padding:7px 16px">New</span><span class="on" style="padding:7px 16px">Resume</span></div><span style="font:500 14px var(--sans);color:var(--head)">Cancel</span></div>
+            <div class="c-acct" style="margin-top:14px"><span class="on">Personal<small>~/.claude-personal</small></span><span>HUMAIN<small>~/.claude-humain</small></span></div>
+            <div class="search" style="margin-top:10px"><svg class="ic sm"><use href="#i-search"/></svg>Search past sessions</div>
+            <div class="c-grp" style="margin-top:14px"><span class="eyebrow">Today</span></div>
+            <div class="c-past"><div><div class="t">Linen sync on hotspot</div><div class="s">Satr · “When both phones are on my hotspot, sync stalls…”</div></div><span class="c-run"><i class="wv-m2"></i>Running</span></div>
+            <div class="c-past"><div><div class="t">Code section sketches</div><div class="s">ferry · “start the sketches and use the product build…”</div></div><span class="tm">02:31</span></div>
+            <div class="c-past"><div><div class="t">Mac storage advice</div><div class="s">home folder · “I was thinking to buy a hard disk…”</div></div><span class="tm">02:20</span></div>
+            <div class="c-grp" style="margin-top:14px"><span class="eyebrow">This week</span></div>
+            <div class="c-past"><div><div class="t">Expo opener v4</div><div class="s">Riyadh Expo · “make the map card gates…”</div></div><span class="tm">Sat</span></div>
+            <div class="c-past"><div><div class="t">Year-end work list</div><div class="s">Year-end review 2026 · “check git history…”</div></div><span class="tm">Mon</span></div>
+            <div class="c-past" style="border-bottom:0"><div><div class="t">sim follow-up messages</div><div class="s">sim · “send the reminder after 24 hours…”</div></div><span class="tm">Sun</span></div>
+          </div>
+        </div></div>
+        <figcaption>Both of Hatim's launches open with <em>--resume</em>, so Resume sits beside New. Past sessions of the chosen account, newest first, with the title and the last prompt. A running one says so and opens instead of starting a copy. CODE-NEW-6.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">13</span><b>A new folder</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>New session</div>
+            <div class="tt"><b>intake-v2</b><span class="tag">HUMAIN</span></div>
+            <div class="c-notice" style="margin-top:8px"><svg class="ic"><use href="#i-lock"/></svg><div>Claude Code hasn't trusted this folder yet, so it would not start. Its own question is below; answer it with the keys.</div></div>
+          </div>
+<div class="c-term" style="top:272px"><span class="q">────────────────────────────────────────────</span>
+ Accessing workspace:
+
+ <span class="b">~/Desktop/Humain/Projects/intake-v2</span>
+
+ Quick safety check: Is this a project you
+ created or one you trust? If not, take a
+ moment to review what's in this folder first.
+
+ Claude Code'll be able to read, edit, and
+ execute files here.
+
+ <span class="q">❯</span> No, exit
+   <span class="hl">Yes, I trust this folder</span>
+
+ <span class="q">Enter to confirm · Esc to cancel</span></div>
+          <div class="c-keys"><span>esc</span><span>↑</span><span>↓</span><span>⏎</span></div>
+        </div></div>
+        <figcaption>Ferry starts sessions without a terminal, so an untrusted folder simply refuses. Ferry then opens <em>Claude Code's own trust dialog</em> in the Terminal tab, with whatever the project would turn on, and Hatim answers it. Ferry never answers it for him or edits the trust record. CODE-ASK-7.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">14</span><b>A session in iTerm</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions</div>
+            <div class="tt"><b>Loom hero copy</b><span class="tag">Personal</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>loom-site<svg class="ic xs"><use href="#i-branch"/></svg>main · iTerm</div>
+            <div class="c-notice"><svg class="ic"><use href="#i-win"/></svg><div>This one lives in an iTerm window. Ferry reads it and answers its prompts. To type, use the Mac's keyboard from here, or bring it to the background.</div></div>
+          </div>
+          <div class="c-conv" style="top:282px;bottom:166px">
+            <div class="c-you"><small>You · 13:52</small>Tighten the hero copy and rebuild.</div>
+            <div class="c-tool"><svg class="ic"><use href="#i-pen"/></svg>Edited Hero.tsx <em>· +8 −14</em></div>
+            <div class="c-block"><svg class="ic sm" style="color:var(--quiet)"><use href="#i-x"/></svg>Countdown ran out, denied: <span class="c-mono">rm -rf "$OUT"/*</span></div>
+            <div class="c-working"><i class="wv-m"></i>Running npm run build</div>
+          </div>
+          <div class="c-two"><div class="btn line"><svg class="ic sm"><use href="#i-key"/></svg>Type at the Mac</div><div class="btn ink"><svg class="ic sm"><use href="#i-stack"/></svg>Bring here</div></div>
+        </div></div>
+        <figcaption>A session started by hand in iTerm is still fully visible and answerable. To reply, <em>Type at the Mac</em> brings that window forward with Ferry's keyboard; <em>Bring here</em> sends it to the background so Ferry can reply directly. A prompt nobody answered in time shows as a quiet line. CODE-SAY-4, CODE-ASK-6.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- POCKET -->
+  <section class="group">
+    <header><h2>Outside Ferry</h2><p>Notifications, the Dynamic Island, widgets, controls and StandBy. The Mac sends the pushes itself, through Apple, encrypted to the phone, so there is no Ferry server. Each surface still shows how old its news is.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">15</span><b>Lock screen</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock"></div>
+          <div class="status" style="color:var(--paper)"><span>9:41</span><i class="isl"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="c-lock-t"><div class="dt" style="position:absolute;top:74px;left:0;right:0;text-align:center;color:var(--paper);font:500 17px -apple-system,sans-serif">Tuesday 10 November</div><div style="position:absolute;top:96px;left:0;right:0;text-align:center;color:var(--paper);font:200 92px/1 -apple-system,sans-serif;letter-spacing:-.02em">9:41</div></div>
+          <div class="c-noti">
+            <div class="hd"><span class="app"><svg viewBox="0 0 168 72" style="width:16px;height:7px"><use href="#ferry" class="mark" style="stroke-width:12"/></svg></span>FERRY · HATIM'S MACBOOK AIR<span style="margin-left:auto">now</span></div>
+            <b>Intake form review wants to remove files</b>
+            <div class="code">rm -rf &quot;$BUILD_DIR&quot;/*</div>
+            <div class="s">client-portal · HUMAIN · denied in 1:42 if unanswered</div>
+          </div>
+          <div class="c-acts">
+            <div>Deny<svg class="ic"><use href="#i-x"/></svg></div>
+            <div>Allow once<svg class="ic"><use href="#i-face"/></svg></div>
+            <div>Open in Ferry<svg class="ic"><use href="#i-eye"/></svg></div>
+          </div>
+        </div></div>
+        <figcaption>Pressed and held: the notification carries <em>the actual command</em> and both answers, which Remote Control's lacks. <em>Deny comes first</em>, so a Watch double tap can only deny; Allow needs Face ID and appears only because the whole command fits. The Mac sent it through Apple, encrypted to this phone. Away from home it still arrives; answering then waits for the relay. CODE-NOTE-2.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">16</span><b>While on the trackpad</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=1 mode=pad">
+          <div class="c-banner"><span class="mk need" style="margin:0 2px"></span><div style="min-width:0"><div class="t">Intake form review needs you</div><div class="s">rm -rf &quot;$BUILD_DIR&quot;/*</div></div><div class="btn ink sm" style="margin-left:auto">Review</div></div>
+          <div class="pad">
+            <div class="mods" style="top:62px"><span>⌘</span><span>⌥</span><span>⌃</span><span>⇧</span></div>
+            <div class="trail" style="left:120px;top:430px;width:90px;transform:rotate(-24deg)"></div>
+            <div class="touch" style="left:192px;top:380px"></div>
+            <div class="clicks"><div class="eyebrow" style="color:var(--ink-2)">Click</div><div class="eyebrow" style="color:var(--ink-2)">Right click</div></div>
+          </div>
+        </div></div>
+        <figcaption>On any mode, a session that starts needing you shows <em>once</em> as a banner under the top band and leaves the count chip behind. The pad keeps working under it. CODE-NOTE-1, CODE-LIST-5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">17</span><b>The island at a glance</b></div>
+        <div class="c-islstrip">
+          <div class="it"><div class="c-isl"><i class="wv-m"></i><span>3</span></div><div><b style="color:var(--ink);font-weight:500">Working.</b> The mark draws on the left; the right counts the sessions at work.</div></div>
+          <div class="it"><div class="c-isl"><i class="sq"></i><span>2</span></div><div><b style="color:var(--ink);font-weight:500">Needs you.</b> A square, and how many wait.</div></div>
+          <div class="it"><div class="c-isl"><i class="sq"></i><span class="cd">1:42</span></div><div><b style="color:var(--ink);font-weight:500">Counting down.</b> A removal the terminal denies when the time runs out.</div></div>
+          <div class="it"><div class="c-isl min"><i class="sq"></i></div><div><b style="color:var(--ink);font-weight:500">Minimal.</b> When another app shares the island: the square alone.</div></div>
+          <div class="it"><div class="c-isl" style="opacity:.62"><i class="sq" style="background:transparent;border:1.5px solid var(--paper)"></i><span style="font:500 12.5px -apple-system,sans-serif">14:20</span></div><div><b style="color:var(--ink);font-weight:500">Stale.</b> No word from the Mac for a minute: the time it last spoke, and no buttons.</div></div>
+        </div>
+        <figcaption>The island uses Ferry's marks in Apple's shape: <em>the mark drawing means working, a square means it needs you</em>, the same shapes as the session list. CODE-ISL-2, 4.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">18</span><b>Home Screen</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-home"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>9:41</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="c-isl"><i class="sq"></i><span class="cd">1:42</span></div>
+          <div class="c-wid" style="top:66px;left:20px;right:20px;height:166px">
+            <div class="ey"><span><svg viewBox="0 0 168 72" style="width:22px;height:10px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg></span><span class="asof">as of 14:20</span></div>
+            <div class="ln"><i class="mk need"></i><div><b>Intake form review</b><small>rm -rf &quot;$BUILD_DIR&quot;/* · 1:42 left</small></div><span class="tag">HUMAIN</span></div>
+            <div class="ln"><i class="mk work wv-s"></i><div><b>Linen sync on hotspot</b><small>Step 3 of 4 · make test-sync</small></div><span class="tag">Personal</span></div>
+            <div class="ln"><svg class="mk done ic"><use href="#i-check"/></svg><div><b>sim follow-up messages</b><small>Finished · 6 files</small></div><span class="tag">Personal</span></div>
+          </div>
+          <div class="c-appgrid" style="top:256px">
+            <div><i class="f"><svg viewBox="0 0 168 72" style="width:40px;height:17px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:10"/></svg></i>Ferry</div><div><i class="f"><svg viewBox="12 12 144 63" style="width:38px;height:17px;color:var(--ink)"><use href="#linen" class="mark" style="stroke-width:9"/></svg></i>Linen</div><div><i></i>Safari</div><div><i></i>Notes</div>
+          </div>
+          <div class="c-wid" style="top:368px;left:20px;width:156px;height:156px">
+            <div class="ey"><span>Needs you</span></div>
+            <div class="big">2</div>
+            <div style="font-size:11.5px;margin-top:6px;line-height:1.3">Next: Intake form review<br><span class="asof">as of 14:20</span></div>
+          </div>
+          <div class="c-wid" style="top:368px;right:20px;width:156px;height:156px">
+            <div class="ey"><span>New session</span></div>
+            <div class="btn ink" style="height:42px;margin-top:12px;border-radius:12px;font-size:13.5px">Personal</div>
+            <div class="btn line" style="height:42px;margin-top:8px;border-radius:12px;font-size:13.5px">HUMAIN</div>
+          </div>
+          <div class="c-appgrid" style="top:550px"><div><i></i>Mail</div><div><i></i>Calendar</div><div><i></i>Photos</div><div><i></i>Settings</div></div>
+          <div class="c-dock"><i></i><i></i><i></i><i></i></div>
+        </div></div>
+        <figcaption>The medium widget shows three sessions, <em>each with its age</em> ("as of 14:20"), refreshed whenever Ferry hears from the Mac. The small New session widget opens Ferry with the account already set. The island counts down the waiting removal. CODE-WID-1, CODE-ISL-2.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">19</span><b>Island, an approval</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div style="position:absolute;inset:0;background:var(--paper) var(--dots);background-size:44px 44px;opacity:.55"></div>
+          <div class="content" style="top:250px;opacity:.5"><div class="title">Notes</div><p class="para">Groceries, the Expo slides, call the garage about the spare wheel…</p></div>
+          <div class="c-islx">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:26px;height:11px;color:var(--paper)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>Intake form review<span class="sub">HUMAIN · iTerm</span><span class="ring">1:42</span></div>
+            <div class="cmd">rm -rf &quot;$BUILD_DIR&quot;/*</div>
+            <div class="foot" style="text-align:left;margin-top:4px">Clear the old build output before rebuilding</div>
+            <div class="btns"><span class="b">Deny</span><span class="b on">Allow once</span></div>
+            <div class="foot">Face ID first · also waiting in iTerm</div>
+          </div>
+        </div></div>
+        <figcaption>Press and hold the island. The buttons <em>wake Ferry without opening it</em> and answer over Ferry's link near the Mac (away from home they say the Mac is out of reach); the island then shows the outcome. Allow appears only because the whole command fits. CODE-ISL-3.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">20</span><b>Island, a question</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div style="position:absolute;inset:0;background:var(--paper) var(--dots);background-size:44px 44px;opacity:.55"></div>
+          <div class="c-islx">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:26px;height:11px;color:var(--paper)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>Linen sync on hotspot<span class="sub">Personal</span></div>
+            <div class="q">Which link should sync try first?</div>
+            <div class="btns three"><span class="b on">Peer-to-peer Wi-Fi</span><span class="b">The hotspot</span><span class="b">Race both</span></div>
+            <div class="foot">Other, and the option details, open in Ferry</div>
+          </div>
+        </div></div>
+        <figcaption>Up to three options fit as buttons; their descriptions and Other wait in Ferry, because Other is the phone's own words and needs Steer. CODE-ISL-3, CODE-ASK-4.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">21</span><b>Lock Screen</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>9:41</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div style="position:absolute;top:70px;left:0;right:0;text-align:center;color:var(--paper);font:600 15px -apple-system,sans-serif">Tue 10 Nov · 2 need you</div>
+          <div style="position:absolute;top:90px;left:0;right:0;text-align:center;color:var(--paper);font:200 92px/1 -apple-system,sans-serif;letter-spacing:-.02em">9:41</div>
+          <div class="c-lw"><div class="circ">2<small>waiting</small></div><div class="rect"><b>Next · 1:42</b>HUMAIN session<br>Approval · open to read</div></div>
+          <div class="c-la" style="top:470px">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:24px;height:10px;color:var(--tint-2)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>Claude Code on Hatim's MacBook Air<span style="margin-left:auto">now</span></div>
+            <div class="row1"><i class="mk need"></i><div><b>HUMAIN session</b><small>Approval · the command opens in Ferry</small></div><span>1:42</span></div>
+            <div class="row1"><i class="mk work wv-s" style="color:var(--paper)"></i><div><b>Linen sync on hotspot</b><small>Running make test-sync</small></div><span>18 m</span></div>
+            <div class="row1"><svg class="mk done ic" style="color:var(--paper)"><use href="#i-check"/></svg><div><b>sim follow-up messages</b><small>Finished · 6 files</small></div><span>14:02</span></div>
+            <div class="btns"><span>Deny</span><span class="on">Open in Ferry</span></div>
+          </div>
+        </div></div>
+        <figcaption>Above the clock, an inline line; under it a circular count and the next item. The Live Activity holds up to three sessions with the waiting one first. It lasts up to 8 hours, plus 4 on the Lock Screen, and <em>says when it last heard</em> once it goes stale. <em>No command ever shows here</em>, and HUMAIN's titles stay hidden on the Lock Screen, so client work is not readable from the desk; Allow lives where the whole command is. CODE-ISL-1, 4, 6, CODE-WID-2.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">22</span><b>A question, from the notification</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock" style="filter:brightness(.7)"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>9:41</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="c-noti" style="top:190px">
+            <div class="hd"><span class="app"><svg viewBox="0 0 168 72" style="width:16px;height:7px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg></span>FERRY · LINEN SYNC ON HOTSPOT<span style="margin-left:auto">2m ago</span></div>
+            <b>Which link should sync try first?</b>
+            <div class="s">Personal · Satr · question 1 of 2</div>
+          </div>
+          <div class="c-acts" style="top:318px">
+            <div>Peer-to-peer Wi-Fi</div>
+            <div>The hotspot</div>
+            <div>Race both</div>
+            <div>Other…<svg class="ic"><use href="#i-pen"/></svg></div>
+          </div>
+        </div></div>
+        <figcaption>Options are notification actions; <em>Other opens a typed reply</em> right there (Steer). Every answer here needs Face ID; only Deny never does. A question with two parts opens Ferry after the first answer. CODE-NOTE-5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">23</span><b>Reply when it finishes</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock" style="filter:brightness(.7)"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>9:41</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="c-noti" style="top:120px">
+            <div class="hd"><span class="app"><svg viewBox="0 0 168 72" style="width:16px;height:7px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg></span>FERRY · DONE<span style="margin-left:auto">now</span></div>
+            <b>Linen sync on hotspot finished</b>
+            <div class="s">All 41 sync tests pass. The peer link now retries three times before the hotspot route.</div>
+          </div>
+          <div class="c-reply">also log which route won<div class="send"><svg class="ic sm"><use href="#i-send"/></svg></div></div>
+          <div class="ioskb" style="height:300px">
+            <div class="sug"><div>"won"</div><div>wins</div><div>winner</div></div>
+            <div class="r"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
+            <div class="r" style="padding:0 20px"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+            <div class="r"><div class="k f">⇧</div><div style="width:8px"></div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div style="width:8px"></div><div class="k f">⌫</div></div>
+          </div>
+        </div></div>
+        <figcaption>A finished session takes the next instruction <em>straight from the notification</em>, without opening Ferry: after Face ID, the reply goes in as its next prompt (Steer), the same safe path as the composer. CODE-NOTE-5, CODE-SAY-1.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">24</span><b>Control Center</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock"></div><div class="c-cc"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>9:41</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div class="c-ccg">
+            <div><svg class="ic"><use href="#i-wifi"/></svg></div><div><svg class="ic"><use href="#i-moon"/></svg></div><div><svg class="ic"><use href="#i-sun"/></svg></div><div><svg class="ic"><use href="#i-vol"/></svg></div>
+            <div class="w2 f"><svg viewBox="0 0 168 72" style="width:30px;height:13px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:11"/></svg><span>New session<small>Personal</small></span></div>
+            <div class="w2 f"><svg viewBox="0 0 168 72" style="width:30px;height:13px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:11"/></svg><span>New session<small>HUMAIN</small></span></div>
+            <div class="w2"><i class="mk need" style="background:var(--paper);margin:0 4px"></i><span>Answer next<small>2 waiting</small></span></div>
+            <div class="w2"><i class="wv-m"></i><span>Watch sessions<small>On the island</small></span></div>
+          </div>
+          <p style="position:absolute;left:22px;right:22px;top:430px;color:var(--tint-2);font:13px -apple-system,sans-serif">The same four can sit on the Lock Screen or the Action button.</p>
+        </div></div>
+        <figcaption>Controls open Ferry exactly where they say: New session with the account set, or the oldest waiting card. <em>Watch sessions</em> starts the Live Activity without opening Ferry. CODE-CTL-1.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">25</span><b>StandBy, at the desk</b></div>
+        <div class="phone land"><div class="scr" data-chrome="nostatus">
+          <div class="c-standby">
+            <div class="pane">
+              <div style="display:flex;justify-content:space-between;font:600 11px -apple-system,sans-serif;letter-spacing:.06em;color:var(--tint-3)"><span>CLAUDE CODE</span><span>as of 14:20</span></div>
+              <div class="ln"><i class="mk need"></i><div>HUMAIN session</div><span>1:42</span></div>
+              <div class="ln"><i class="mk work wv-s" style="color:var(--paper)"></i><div>Linen sync on hotspot</div><span>18 m</span></div>
+              <div class="ln"><i class="mk work wv-s" style="color:var(--paper)"></i><div>Code section sketches</div><span>52 m</span></div>
+              <div class="ln"><svg class="mk done ic"><use href="#i-check"/></svg><div>sim follow-up messages</div><span>14:02</span></div>
+            </div>
+            <div class="pane" style="display:flex;flex-direction:column;justify-content:center;align-items:flex-start">
+              <div style="font:300 96px/1 var(--serif)">2</div>
+              <div style="font-size:16px;margin-top:6px">need you</div>
+              <div style="font-size:13px;color:var(--sage);margin-top:4px">Next: a HUMAIN approval</div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>On its side and charging next to the Mac, the phone becomes <em>a quiet session board</em>: the large widget in Night tokens. StandBy is a locked screen anyone at the desk can read, so HUMAIN's titles stay hidden here too. CODE-WID-2, CODE-ISL-6.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+
+
+  <!-- WHERE THE WORK IS -->
+  <section class="group">
+    <header><h2>Where the work is</h2><p>Hatim asked "status" 72 times in two and a half weeks, up to three times in four minutes. Ferry answers it before he asks, from what Claude Code already records, without spending a turn: the island, the Lock Screen, the session's header. One alert only when he asks for it.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">26</span><b>Progress on the island</b></div>
+        <div class="c-islstrip">
+          <div class="it"><div class="c-isl"><svg viewBox="0 0 20 20" style="width:20px;height:20px;transform:rotate(-90deg);flex:none"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(246,243,235,.25)" stroke-width="3" /><circle cx="10" cy="10" r="8" fill="none" stroke="var(--paper)" stroke-width="3" stroke-dasharray="18.85 50.27" /></svg><span>38%</span></div><div><b style="color:var(--ink);font-weight:500">Counted steps.</b> Three of eight steps of Claude's task list are done. A solid ring, the share of steps.</div></div>
+          <div class="it"><div class="c-isl"><svg viewBox="0 0 20 20" style="width:20px;height:20px;transform:rotate(-90deg);flex:none"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(246,243,235,.25)" stroke-width="3" stroke-dasharray="1.5 1.8"/><circle cx="10" cy="10" r="8" fill="none" stroke="var(--paper)" stroke-width="3" stroke-dasharray="30.16 50.27" opacity=.75/></svg><span>≈60%</span></div><div><b style="color:var(--ink);font-weight:500">Claude's estimate.</b> No task list, but Claude reported 60 percent. A dotted ring and ≈, so an estimate never looks counted.</div></div>
+          <div class="it"><div class="c-isl"><i class="wv-m"></i><span>41m</span></div><div><b style="color:var(--ink);font-weight:500">Nothing to count.</b> The mark draws and the time runs. No made-up percentage.</div></div>
+          <div class="it"><div class="c-isl min"><svg viewBox="0 0 20 20" style="width:20px;height:20px;transform:rotate(-90deg);flex:none"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(246,243,235,.25)" stroke-width="3" /><circle cx="10" cy="10" r="8" fill="none" stroke="var(--paper)" stroke-width="3" stroke-dasharray="18.85 50.27" /></svg></div><div><b style="color:var(--ink);font-weight:500">Minimal.</b> The ring alone when another app shares the island.</div></div>
+          <div class="it"><div class="c-isl"><svg class="ic" style="width:16px;height:16px;color:var(--paper)"><use href="#i-check"/></svg><span>Done</span></div><div><b style="color:var(--ink);font-weight:500">Finished.</b> Lights the screen once if Hatim asked to be told, then the activity ends.</div></div>
+        </div>
+        <figcaption>The shape tells you <em>where a number comes from</em>: a dotted ring is Claude's own count through Ferry's report tool, the usual case because current models keep no task list (spike S12); a solid ring counts a task list when a session has one; the drawing mark means there is nothing honest to count. CODE-PROG-1, 6, 8.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">27</span><b>Island, expanded</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div style="position:absolute;inset:0;background:var(--paper) var(--dots);background-size:44px 44px;opacity:.55"></div>
+          <div class="c-islx">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:26px;height:11px;color:var(--paper)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>Expo opener rebuild<span class="sub">HUMAIN</span><span style="margin-left:auto;font-weight:500">41 min</span></div>
+            <div class="q" style="margin-top:10px">Step 4 of 8 · Rebuild timeline.js</div>
+            <div class="c-bar dark"><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i></div>
+            <div class="ln2"><b>Since 23:05</b> · rewrote stage/warp.js; checked the frames at the key moments</div>
+            <div class="ln2"><b>Next you'll see</b> · first beat renders, in about half an hour (Claude's estimate)</div>
+            <div class="foot" style="text-align:left;margin-top:10px">Memory 30% · active 20 s ago · watchdog checked 10 s ago</div>
+            <div class="btns"><span class="b">Tell me when…</span><span class="b on">Status table</span></div>
+          </div>
+        </div></div>
+        <figcaption>Press and hold: the status you used to ask for, <em>already answered</em>. Where it is, what changed since you last looked, what you'll see next, and that it's alive. Status table opens the full table in Ferry. CODE-PROG-2, 3, 4, 5, 8.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">28</span><b>Lock Screen, the table</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div class="c-lock"></div>
+          <div class="status" dir="ltr" style="color:var(--paper)"><span>23:09</span><i class="isl" style="opacity:0"></i><span class="r"><svg class="ic xs"><use href="#i-wifi"/></svg><i class="bat"></i></span></div>
+          <div style="position:absolute;top:70px;left:0;right:0;text-align:center;color:var(--paper);font:600 15px -apple-system,sans-serif">Tue 10 Nov</div>
+          <div style="position:absolute;top:90px;left:0;right:0;text-align:center;color:var(--paper);font:200 92px/1 -apple-system,sans-serif;letter-spacing:-.02em">23:09</div>
+          <div class="c-la" style="top:330px">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:24px;height:10px;color:var(--tint-2)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>HUMAIN session<span style="margin-left:auto">as of 23:09</span></div>
+            <div style="display:flex;align-items:center;gap:10px;margin:10px 0 6px"><svg viewBox="0 0 20 20" style="width:30px;height:30px;transform:rotate(-90deg);flex:none"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(246,243,235,.25)" stroke-width="3" /><circle cx="10" cy="10" r="8" fill="none" stroke="var(--paper)" stroke-width="3" stroke-dasharray="18.85 50.27" /></svg><div style="font:600 15px -apple-system,sans-serif">Step 4 of 8<div style="font:400 12px -apple-system,sans-serif;color:var(--tint-3)">38% of steps · 41 min · active 20 s ago</div></div></div>
+            <div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>Step 2</span><em>9 min</em></div><div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>Step 3</span><em>4 min</em></div><div class="c-tr n"><i class="mk work wv-s"></i><span>Step 4</span><em>12 min · now</em></div><div class="c-tr x"><i class="mk stop"></i><span>Step 5</span><em></em></div><div class="c-tr x"><i class="mk stop"></i><span>Step 6</span><em></em></div>
+          </div>
+        </div></div>
+        <figcaption>The Live Activity is <em>the status table in small</em>: the steps around now, with done, now and next marks, the count and the time. It stays current through pushes the Mac sends, and says "as of" when they stop. This is the island's HUMAIN session seen from the Lock Screen: <em>counts and times only</em>, no title or step names, until the phone is in hand and open (Personal sessions show their names). CODE-PROG-9, CODE-ISL-4, 6.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">29</span><b>In the session</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions<span class="c-watch" style="margin-left:auto"><svg class="ic"><use href="#i-watch"/></svg>Watching</span></div>
+            <div class="tt"><b>Expo opener rebuild</b><span class="tag">HUMAIN</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>Riyadh Expo<svg class="ic xs"><use href="#i-branch"/></svg>opener-v4 · Background</div>
+            <div class="c-prog"><div class="c-bar "><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i></div><div class="c-progt"><b>Step 4 of 8</b>· 38% of steps · 41 min<span class="go">Status table</span></div></div>
+            <div class="c-since"><b>Since you looked at 23:05:</b> rewrote stage/warp.js; checked the frames at the key moments.</div>
+          </div>
+          <div class="c-conv" style="top:330px">
+            <div class="c-tool"><svg class="ic"><use href="#i-pen"/></svg>Edited stage/warp.js <em>· +41 −12</em></div>
+            <div class="c-tool"><svg class="ic"><use href="#i-eye"/></svg>Read 6 frames <em>· 17:12 chat, voice, route…</em></div>
+            <div class="c-say">The time map is in. Next I rebuild timeline.js, then the first short beat renders.</div>
+            <div class="c-working"><i class="wv-m"></i>Rebuilding timeline.js · 12 min</div>
+          </div>
+          <div class="c-compose">
+            <div class="c-chips"><span><b style="font:500 14px var(--mono)">/</b>Commands</span><span>Tell me when…</span><span>Ask Claude</span></div>
+            <div class="c-field">Reply to Claude<svg class="ic" style="margin-left:auto"><use href="#i-mic"/></svg><div class="send" style="margin-left:0"><svg class="ic"><use href="#i-send"/></svg></div></div>
+          </div>
+        </div></div>
+        <figcaption>The header carries <em>the bar and what changed since you last looked</em>, so opening a session answers "status" before the transcript. Ask Claude queues your own words, "status in a table", when counting is not enough. CODE-PROG-2, 3, 7.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">30</span><b>The status table</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:60px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Status · 23:09 · HUMAIN</span><span style="font:500 13px var(--sans);color:var(--head)">Done</span></div>
+            <h3 style="margin-top:4px">Expo opener rebuild</h3>
+            <div class="c-since" style="margin-top:8px"><b>Since 23:05:</b> rewrote stage/warp.js (the film's time map); checked the frames at the key moments.</div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Steps · 3 of 8 done</span></div>
+            <div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>Measure the new take</span><em>6 min</em></div><div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>Map each beat to a time</span><em>9 min</em></div><div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>Rewrite stage/warp.js</span><em>4 min</em></div><div class="c-tr n"><i class="mk work wv-s"></i><span>Rebuild timeline.js</span><em>12 min · now</em></div><div class="c-tr x"><i class="mk stop"></i><span>Render short beats</span><em></em></div><div class="c-tr x"><i class="mk stop"></i><span>Check the beats</span><em></em></div><div class="c-tr x"><i class="mk stop"></i><span>Full render</span><em></em></div><div class="c-tr x"><i class="mk stop"></i><span>Commit when green</span><em></em></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Lanes</span></div>
+            <div class="c-tr n"><i class="mk work wv-s"></i><span>lane-film</span><em>working · 12 min</em></div>
+            <div class="c-tr d"><svg class="mk done ic"><use href="#i-check"/></svg><span>lane-map3d</span><em>done · 22:31</em></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Health</span></div>
+            <div class="c-kv"><span>Working memory</span><b>30%</b></div>
+            <div class="c-kv"><span>Last activity</span><b>20 s ago</b></div>
+            <div class="c-kv"><span>Claude's notes</span><b>saved 11 min ago</b></div>
+            <div class="c-kv"><span>Watchdog</span><b>checked 10 s ago · every 30 s</b></div>
+            <div class="c-src">Steps from Claude's own reports · memory from the last request · next result and notes in Claude's own words</div>
+          </div>
+        </div></div>
+        <figcaption>Your usual ask, as a table that is always ready: <em>since you looked, steps with the time each took, lanes, health</em>, and a line saying where each number comes from. CODE-PROG-7.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">31</span><b>Tell me when</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="dim"></div>
+          <div class="sheet" style="top:330px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Tell me when · Expo opener rebuild</span></div>
+            <div class="c-kv" style="margin-top:8px;min-height:46px"><span>It needs me</span><i class="toggle on"></i></div>
+            <div class="c-kv" style="min-height:46px"><span>The first beat renders<br><small style="color:var(--quiet);font-size:11.5px">Claude's next visible result</small></span><i class="toggle on"></i></div>
+            <div class="c-kv" style="min-height:46px"><span>Each step finishes</span><i class="toggle"></i></div>
+            <div class="c-kv" style="min-height:46px"><span>It's done</span><i class="toggle on"></i></div>
+            <div class="c-kv" style="min-height:46px"><span>It goes quiet for 10 minutes</span><i class="toggle on"></i></div>
+            <p style="margin-top:10px;font-size:12.5px;color:var(--text)">One alert each, through the island. Everything else stays quiet.</p>
+          </div>
+        </div></div>
+        <figcaption>The only interruptions are the ones <em>you pick per session</em>, including the moment Claude said you'd first see something. "It needs me" is always on. CODE-PROG-11.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- WATCHDOG -->
+  <section class="group">
+    <header><h2>The watchdog</h2><p>When work turns long, Ferry Host starts watching it by itself, on the Mac, and keeps the island, the Lock Screen and the widgets current. It never answers anything; it watches, updates and tells you once when something is wrong.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">32</span><b>It starts by itself</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions<span class="c-watch" style="margin-left:auto"><svg class="ic"><use href="#i-watch"/></svg>Watching</span></div>
+            <div class="tt"><b>Expo opener rebuild</b><span class="tag">HUMAIN</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>Riyadh Expo<svg class="ic xs"><use href="#i-branch"/></svg>opener-v4 · Background</div>
+            <div class="c-prog"><div class="c-bar "><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="c-progt"><b>Step 1 of 8</b>· Measure the new take · 3 min</div></div>
+          </div>
+          <div class="c-toast" style="top:296px"><svg class="ic"><use href="#i-watch"/></svg><div><b>Long work, so Ferry is watching it.</b><br>Claude reported step 1 of 8 through Ferry. The island and the Lock Screen follow each step until it's done.<div style="margin-top:8px;display:flex;gap:14px;font-weight:500"><span>Tell me when…</span><span style="opacity:.75">Don't watch</span></div></div></div>
+          <div class="c-conv" style="top:440px">
+            <div class="c-tool"><svg class="ic"><use href="#i-check"/></svg>Reported progress <em>· step 1 of 8</em></div>
+            <div class="c-working"><i class="wv-m"></i>Measuring the new take · 3 min</div>
+          </div>
+          <div class="c-compose"><div class="c-field">Reply to Claude<svg class="ic" style="margin-left:auto"><use href="#i-mic"/></svg><div class="send" style="margin-left:0"><svg class="ic"><use href="#i-send"/></svg></div></div></div>
+        </div></div>
+        <figcaption>The turn passed three minutes and Claude reported its first step through Ferry's report tool (current models keep no task list, spike S12), so <em>watching started without being asked</em>. One quiet line says so, once, with Tell me when right there. CODE-WATCH-1.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">33</span><b>When it goes quiet</b></div>
+        <div class="phone"><div class="scr" data-chrome="nostatus">
+          <div style="position:absolute;inset:0;background:var(--paper) var(--dots);background-size:44px 44px;opacity:.55"></div>
+          <div class="c-islx">
+            <div class="hd"><svg viewBox="0 0 168 72" style="width:26px;height:11px;color:var(--paper)"><use href="#ferry" class="mark" style="stroke-width:12"/></svg>Expo opener rebuild<span class="sub">HUMAIN</span><span style="margin-left:auto;font-weight:500">1 h 02</span></div>
+            <div class="q" style="margin-top:10px">Quiet for 10 minutes</div>
+            <div class="c-bar dark"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i></div>
+            <div class="ln2"><b>Last thing it did</b> · started <span style="font-family:var(--mono)">node render.js --beats</span> at 23:52, and it is still running</div>
+            <div class="ln2"><b>Process</b> · alive · memory 64%</div>
+            <div class="foot" style="text-align:left;margin-top:10px">You asked to hear about quiet spells · watchdog checked 10 s ago</div>
+            <div class="btns"><span class="b">Keep waiting</span><span class="b on">Open the screen</span></div>
+          </div>
+        </div></div>
+        <figcaption>The one alert you asked for: the watchdog says <em>what it last did and whether the process is alive</em>, so a long render reads as a long render. Open the screen shows the Mac itself. CODE-WATCH-5.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">34</span><b>Watching long work</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0">
+          <div class="sheet" style="top:56px;background:var(--paper-2)">
+            <div class="grab"></div>
+            <div class="c-meta"><div class="title md" style="font-size:26px">Watching long work</div><span style="font:500 14px var(--sans);color:var(--head)">Done</span></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Start watching when</span></div>
+            <div class="c-kv" style="min-height:42px"><span>A turn runs past</span><b>3 min</b></div>
+            <div class="c-kv" style="min-height:42px"><span>Claude reports a plan of</span><b>3 steps or more</b></div>
+            <div class="c-kv" style="min-height:42px"><span>A plan is approved, or a background session gets work</span><i class="toggle sm on"></i></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">While watching</span></div>
+            <div class="c-kv" style="min-height:42px"><span>Check every</span><b>30 s</b></div>
+            <div class="c-kv" style="min-height:42px"><span>Quiet means no change for</span><b>10 min</b></div>
+            <div class="c-kv" style="min-height:42px"><span>Keep the Mac awake, on power</span><i class="toggle sm on"></i></div>
+            <div class="c-kv" style="min-height:50px"><span>Remind Claude to update its notes after 20 min<br><small style="color:var(--quiet);font-size:11.5px">Sends one line into the session · needs Steer</small></span><i class="toggle sm"></i></div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Updates reach this phone</span></div>
+            <div class="c-kv" style="min-height:42px"><span>Near the Mac</span><b>Ferry's link</b></div>
+            <div class="c-kv" style="min-height:50px"><span>Through Apple's push, anywhere<br><small style="color:var(--quiet);font-size:11.5px">Alerts are encrypted to this phone</small></span><b>Counts only</b></div>
+          </div>
+        </div></div>
+        <figcaption>Every rule in one place, with the reminder to Claude <em>off by default</em> because it puts words into the session. Away from home updates carry counts only unless you choose words. CODE-WATCH-3, 4, 6, 7, 9.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">35</span><b>On the Mac, Watching</b></div>
+        <div class="macdesk">
+          <div class="macbar"><b></b><span>Finder</span><div class="r"><span class="me"><svg viewBox="0 0 168 72" style="width:30px;height:13px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:9"/></svg></span><span>23:09</span></div></div>
+          <div class="wall">
+            <div class="menu c-wlist" style="right:40px">
+              <div class="hd"><svg class="mark" viewBox="0 0 168 72"><use href="#ferry"/></svg><b>Ferry</b></div>
+              <div class="st"><i class="dot"></i>Eight is connected</div>
+              <div class="sep"></div>
+              <div class="eyebrow">Watching · 2</div>
+              <div class="mi"><svg class="ic" style="width:15px;height:15px;color:var(--ink)"><use href="#i-watch"/></svg><div>Expo opener rebuild<small>Step 4 of 8 · checked 10 s ago · 41 updates</small></div></div>
+              <div class="mi"><svg class="ic" style="width:15px;height:15px;color:var(--ink)"><use href="#i-watch"/></svg><div>Linen sync on hotspot<small>Step 3 of 4 · checked 4 s ago · keeping the Mac awake</small></div></div>
+              <div class="sep"></div>
+              <div class="eyebrow">Claude Code</div>
+              <div class="mi"><span class="mk need" style="margin:0 3px 0 2px"></span>1 session needs you<span class="k">5 live</span></div>
+              <div class="sep"></div>
+              <div class="mi hl">Settings…<span class="k">⌘,</span></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>The Mac shows what is being watched, <em>when it last checked and what it is holding</em> (the Mac awake). The watchdog runs here, so it keeps going with the phone in a pocket or switched off. CODE-WATCH-2, 6.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- LINEN LOOP -->
+  <section class="group">
+    <header><h2>Claude shows you things</h2><p>Claude Code makes a sketch, a board or a note and opens it in Linen. Ferry notices, the iPhone opens it in Linen, and your answer goes back to the same session. Two separate apps, joined only by links and by Claude.</p></header>
+    <div class="flowwrap">
+    <svg class="flow" viewBox="0 0 1180 320" role="img" aria-label="A Claude Code session opens a file in Linen; Linen keeps it on the iPhone; Ferry sees the call and offers Open in Linen; from Linen on the iPhone, Send to session goes back through Ferry to the session, and the revision returns marked.">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+      <text class="t3" x="20" y="20">On the Mac</text><text class="t3" x="640" y="20">On the iPhone</text>
+      <rect class="box ink" x="20" y="34" width="250" height="104" rx="2"/>
+      <text class="t1 onink" x="40" y="68">Claude Code session</text>
+      <text class="t2 onink" x="40" y="92">writes the sketch, then calls</text>
+      <text class="mono" x="40" y="114" style="fill:var(--tint-2)">open_in_linen</text>
+      <rect class="box" x="340" y="34" width="230" height="104" rx="2"/>
+      <text class="t1" x="360" y="68">Linen on the Mac</text>
+      <text class="t2" x="360" y="92">opens it and keeps it</text>
+      <text class="t2" x="360" y="111">on the iPhone (its own link)</text>
+      <rect class="box" x="640" y="34" width="250" height="104" rx="2"/>
+      <text class="t1" x="660" y="68">Linen on the iPhone</text>
+      <text class="t2" x="660" y="92">has the file in half a second;</text>
+      <text class="t2" x="660" y="111">Send to session on a block</text>
+      <rect class="box" x="640" y="190" width="250" height="96" rx="2"/>
+      <text class="t1" x="660" y="224">Ferry: Code</text>
+      <text class="t2" x="660" y="248">"Showed you Ferry Code sketch"</text>
+      <text class="t2" x="660" y="267">Open in Linen · your reply</text>
+      <rect class="box" x="960" y="34" width="200" height="104" rx="2"/>
+      <text class="t1" x="980" y="68">You</text>
+      <text class="t2" x="980" y="92">read, point at a box,</text>
+      <text class="t2" x="980" y="111">say what to change</text>
+      <path class="ln" d="M270 86 H332" marker-end="url(#ah2)"/>
+      <path class="ln" d="M570 86 H632" marker-end="url(#ah2)"/>
+      <path class="ln" d="M890 86 H952" marker-end="url(#ah2)"/>
+      <path class="ln q" d="M145 138 V238 H632" marker-end="url(#ah2)"/>
+      <text class="t2" x="160" y="230">hook sees the Linen call</text>
+      <path class="ln" d="M765 190 V146" marker-end="url(#ah2)"/>
+      <text class="t3" x="772" y="174">linen://open</text>
+      <path class="ln" d="M1060 138 V250 H898" marker-end="url(#ah2)"/>
+      <text class="t3" x="912" y="242">ferry://code/reply</text>
+      <path class="ln" d="M640 272 H200 V146" marker-end="url(#ah2)"/>
+      <text class="t2" x="232" y="296">your reply goes into the same session</text>
+      <text class="t2" x="232" y="314">and the revision comes back marked</text>
+    </svg>
+    </div>
+    <div class="row zoom" style="margin-top:30px">
+      <figure>
+        <div class="cap"><span class="eyebrow">36</span><b>Claude showed you something</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions</div>
+            <div class="tt"><b>Code section sketches</b><span class="tag">Personal</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>ferry<svg class="ic xs"><use href="#i-branch"/></svg>code-mode · iTerm</div>
+            <div class="seg"><span class="on">Conversation</span><span>Terminal</span><span>Screen</span></div>
+          </div>
+          <div class="c-conv">
+            <div class="c-you"><small>You · 03:31</small>Start the sketches. I want to see well made sketches and studies.</div>
+            <div class="c-tool"><svg class="ic"><use href="#i-pen"/></svg>Wrote code-screens.src.html <em>· +1,240</em></div>
+            <div class="c-tool"><svg class="ic"><use href="#i-run"/></svg>Ran build_code_mock.py <em>· 18 phones</em></div>
+            <div class="c-shown"><svg viewBox="12 12 144 63" style="width:30px;height:13px;color:var(--head)"><use href="#linen" class="mark" style="stroke-width:8"/></svg><span>Showed you <b>Ferry Code sketch</b> in Linen</span><span class="go">Open in Linen</span></div>
+            <div class="c-say">It is open in Linen on your Mac and kept on your iPhone. Point at any screen and tell me what to change.</div>
+            <div class="c-grp" style="margin-top:12px"><span class="eyebrow">Shown in this session</span><span class="n">2</span></div>
+            <div class="c-tool"><svg viewBox="12 12 144 63" style="width:22px;height:10px;color:var(--quiet)"><use href="#linen" class="mark" style="stroke-width:8"/></svg>Ferry Code sketch <em>· 04:12</em></div>
+            <div class="c-tool"><svg viewBox="12 12 144 63" style="width:22px;height:10px;color:var(--quiet)"><use href="#linen" class="mark" style="stroke-width:8"/></svg>PRD-code.md <em>· 03:58</em></div>
+          </div>
+          <div class="c-compose">
+            <div class="c-chips"><span><b style="font:500 14px var(--mono)">/</b>Commands</span><span>Skip permissions<svg class="ic"><use href="#i-down"/></svg></span></div>
+            <div class="c-field">Reply to Claude<svg class="ic" style="margin-left:auto"><use href="#i-mic"/></svg><div class="send" style="margin-left:0"><svg class="ic"><use href="#i-send"/></svg></div></div>
+          </div>
+        </div></div>
+        <figcaption>When a session calls Linen, Ferry turns it into a line with <em>Open in Linen</em>, and keeps everything the session showed you in one strip. If you are not in Ferry, a quiet Shown notification does the same. CODE-LIN-1, 2, 3.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">37</span><b>In Linen, point and send</b></div>
+        <div class="phone"><div class="scr" data-chrome="plain">
+          <div class="l-top"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-back"/></svg><svg class="mark" viewBox="12 12 144 63"><use href="#linen" style="stroke-width:8"/></svg><div class="t">Ferry Code sketch<small>ferry/docs/design</small></div><svg class="ic" style="margin-left:auto"><use href="#i-share"/></svg></div>
+          <div class="l-page">
+            <div class="eyebrow">Screen sketch · Code v0.3</div>
+            <div style="font:300 34px/1.05 var(--serif);color:var(--ink);margin-top:6px">Ferry <span style="color:var(--sage)">Code</span></div>
+            <div class="l-blk sel" style="margin-top:14px"><div class="l-mini"><div class="ph"><i></i></div><div><div class="eyebrow">02</div><div style="font:300 19px var(--serif);color:var(--ink)">What still asks</div><p style="font-size:12px;color:var(--ink-2);margin-top:4px">The card gives Claude Code's reason and the terminal's countdown.</p></div></div></div>
+          </div>
+          <div class="sheet" style="top:440px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Send to session</span><span class="tag">Personal</span></div>
+            <div class="c-refchip" style="margin-top:10px">code-screens.html · 02 What still asks</div>
+            <div style="font-size:12.5px;color:var(--text)">Goes to <b style="font-weight:500;color:var(--head)">Code section sketches</b> through Ferry.</div>
+            <div class="c-field" style="margin-top:10px;background:var(--paper);color:var(--head)">Make the countdown bigger<svg class="ic" style="margin-left:auto"><use href="#i-mic"/></svg></div>
+            <div class="c-answers"><div class="c-row2"><div class="btn line">Copy reference</div><div class="btn ink">Send to session</div></div></div>
+          </div>
+        </div></div>
+        <figcaption>Linen's own iPhone app, with its mark. Select a screen or a block, say what to change, and <em>Send to session</em> hands Linen's reference to Ferry by link. Without Ferry, the same button copies the reference. CODE-LIN-4 (Linen side).</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">38</span><b>Back in the session</b></div>
+        <div class="phone"><div class="scr" data-chrome="band=0 mode=code">
+          <div class="c-head">
+            <div class="c-back"><svg class="ic"><use href="#i-back"/></svg>Sessions</div>
+            <div class="tt"><b>Code section sketches</b><span class="tag">Personal</span></div>
+            <div class="s"><svg class="ic xs"><use href="#i-folder"/></svg>ferry<svg class="ic xs"><use href="#i-branch"/></svg>code-mode · iTerm</div>
+            <div class="seg"><span class="on">Conversation</span><span>Terminal</span><span>Screen</span></div>
+          </div>
+          <div class="c-conv">
+            <div class="c-shown"><svg viewBox="12 12 144 63" style="width:30px;height:13px;color:var(--head)"><use href="#linen" class="mark" style="stroke-width:8"/></svg><span>Showed you <b>Ferry Code sketch</b></span><span class="go">Open in Linen</span></div>
+            <div class="c-say">Point at any screen and tell me what to change.</div>
+          </div>
+          <div class="c-compose">
+            <div class="c-refchip"><svg viewBox="12 12 144 63" style="width:22px;height:10px;color:var(--head)"><use href="#linen" class="mark" style="stroke-width:8"/></svg>code-screens.html · 02 What still asks<svg class="ic xs" style="margin-left:auto;color:var(--quiet)"><use href="#i-x"/></svg></div>
+            <div class="c-field" style="color:var(--head)">Make the countdown bigger and say which terminal it is in<div class="send"><svg class="ic"><use href="#i-send"/></svg></div></div>
+          </div>
+        </div></div>
+        <figcaption>Ferry finds the session that showed that file and opens its composer with <em>Linen's reference already attached</em>. Hatim finishes the sentence and sends it, under the same rule as any reply. CODE-LIN-4, CODE-SAY-1.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">39</span><b>The revision, marked</b></div>
+        <div class="phone"><div class="scr" data-chrome="plain">
+          <div class="l-top"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-back"/></svg><svg class="mark" viewBox="12 12 144 63"><use href="#linen" style="stroke-width:8"/></svg><div class="t">Ferry Code sketch<small>ferry/docs/design · just now</small></div><svg class="ic" style="margin-left:auto"><use href="#i-share"/></svg></div>
+          <div class="l-page">
+            <div class="eyebrow">Screen sketch · Code v0.3</div>
+            <div style="font:300 34px/1.05 var(--serif);color:var(--ink);margin-top:6px">Ferry <span style="color:var(--sage)">Code</span></div>
+            <div class="l-blk chg" style="margin-top:14px"><div class="l-mini"><div class="ph"><i></i></div><div><div class="eyebrow">02</div><div style="font:300 19px var(--serif);color:var(--ink)">What still asks</div><p style="font-size:12px;color:var(--ink-2);margin-top:4px">The countdown now reads large, and the card names iTerm as the terminal that asks.</p></div></div></div>
+            <div class="l-blk"><div class="l-mini"><div class="ph"><i></i></div><div><div class="eyebrow">03</div><div style="font:300 19px var(--serif);color:var(--ink)">Every slash command</div><p style="font-size:12px;color:var(--ink-2);margin-top:4px">Typing / opens the session's own list.</p></div></div></div>
+            <div class="l-blk chg"><div class="l-mini"><div class="ph"><i></i></div><div><div class="eyebrow">19</div><div style="font:300 19px var(--serif);color:var(--ink)">Island, an approval</div><p style="font-size:12px;color:var(--ink-2);margin-top:4px">The ring counts down in the same size.</p></div></div></div>
+          </div>
+          <div class="l-toast"><svg viewBox="12 12 144 63" style="width:26px;height:11px;color:var(--paper)"><use href="#linen" class="mark" style="stroke-width:8"/></svg>2 changes since you read<span style="margin-left:auto;opacity:.8">Next change</span></div>
+        </div></div>
+        <figcaption>Claude rewrites the file; Linen on the phone <em>keeps your place and marks what changed</em>, its own feature since 1.0. Ferry's line reads "Revised Ferry Code sketch · 2 changes". CODE-LIN-5.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- STATES -->
+  <section class="group">
+    <header><h2>States the main screens don't show</h2><p>Every one of these says what happened and what to do, in one place.</p></header>
+    <div class="row">
+      <figure>
+        <div class="cap"><span class="eyebrow">40</span><b>States</b></div>
+        <div class="c-states">
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-display"/></svg>Answer this one at the Mac</div><p>A tool that needs you in person, or a session started before Ferry connected to this account.</p><div class="act"><div class="btn line sm">Type at the Mac</div><div class="btn line sm">Screen</div></div></div>
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-lock"/></svg>The Mac is locked</div><p>This phone answers while the Mac is locked only with "Also while locked" on, in Ferry Host's settings.</p></div>
+          <div class="c-st"><div class="h"><i class="mk stop" style="margin:0"></i>Ferry Host isn't running</div><p>Sessions carry on exactly as without Ferry. Open Ferry Host on the Mac to see them here again.</p></div>
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-x"/></svg>Turned off for this phone</div><p>The Mac turned off Claude Code for Eight. Open cards were withdrawn; nothing was answered.</p></div>
+          <div class="c-st fail"><div class="h">Too late</div><p>The session moved on before your answer arrived. Nothing was applied.</p></div>
+          <div class="c-st fail"><div class="h">Reply not delivered</div><p>It never showed in the transcript, so it was not sent twice. <span class="mono">also log which route won</span></p><div class="act"><div class="btn ink sm">Send again</div></div></div>
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-bolt"/></svg>Started in Manual</div><p>HUMAIN did not accept skipping permissions, so this session asks before acting. The transcript reports <span class="mono">permission mode: default</span>.</p></div>
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-restart"/></svg>Still waiting at the Mac</div><p>Ferry stopped holding this after 10 minutes. The terminal still asks; answer it there.</p></div>
+          <div class="c-st"><div class="h"><svg class="ic sm"><use href="#i-check"/></svg>Always allow, once more</div><p>Always allow <span class="mono">git push</span> in client-portal? Claude won't ask again in this project.</p><div class="act"><div class="btn line sm">Cancel</div><div class="btn ink sm">Always allow</div></div></div>
+        </div>
+        <figcaption>Rust marks only the two that failed. Each state has <em>one sentence of what happened and one of what to do</em>, never a code. CODE-SET-4, 6, 7, 8, CODE-ASK-1, 3, CODE-SAY-1.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- NIGHT AND ARABIC -->
+  <section class="group">
+    <header><h2>Night and Arabic</h2><p>Night is built from the same tokens. Ferry's words turn to Arabic; Claude's words, commands and code stay as they are, in their own direction.</p></header>
+    <div class="row zoom">
+      <figure class="night-fig">
+        <div class="cap"><span class="eyebrow">41</span><b>Sessions at night</b></div>
+        <div class="phone night"><div class="scr" data-chrome="band=2 mode=code">
+          <div class="content">
+            <div class="c-lhead"><div class="title">Sessions</div><div class="btn ink sm"><svg class="ic sm"><use href="#i-plus"/></svg>New</div></div>
+            <div class="c-grp"><span class="eyebrow">Needs you</span><span class="n">2</span></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t">Intake form review</div><div class="w">Approval · <code>rm -rf &quot;$BUILD_DIR&quot;/*</code></div><div class="s">client-portal · main · iTerm</div></div><div class="r"><span class="tm">1:42 left</span><span class="tag">HUMAIN</span></div></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t">Linen sync on hotspot</div><div class="w">Question · Which link should sync try first?</div><div class="s">Satr · sync-p2p · Background</div></div><div class="r"><span class="tm">4 m</span><span class="tag">Personal</span></div></div>
+            <div class="c-grp"><span class="eyebrow">Working</span><span class="n">1</span></div>
+            <div class="c-ses"><i class="mk work wv-s"></i><div><div class="t">Code section sketches</div><div class="w">Editing code-screens.src.html</div><div class="s">ferry · code-mode · iTerm</div></div><div class="r"><span class="tm">52 m</span><span class="tag">Personal</span></div></div>
+            <div class="c-fold"><i class="mk fail" style="margin:0 3px"></i>Failed and stopped · 1<svg class="ic" style="margin-left:auto"><use href="#i-down"/></svg></div>
+          </div>
+        </div></div>
+        <figcaption>Failed and stopped stay folded at the end, as by day; the rust diamond is the one place rust appears. Marks, tags and the count chip all flip from tokens.</figcaption>
+      </figure>
+
+      <figure class="night-fig">
+        <div class="cap"><span class="eyebrow">42</span><b>An approval at night</b></div>
+        <div class="phone night"><div class="scr" data-chrome="band=2 mode=code">
+          <div class="dim" style="background:rgba(31,51,40,.6)"></div>
+          <div class="sheet" style="top:172px">
+            <div class="grab"></div>
+            <div class="c-meta"><span class="eyebrow">Approval · 2 waiting</span><span class="tag">HUMAIN</span></div>
+            <h3>Intake form review</h3>
+            <div class="c-where"><svg class="ic"><use href="#i-folder"/></svg>client-portal · main<span style="color:var(--quiet)">·</span><svg class="ic"><use href="#i-win"/></svg>iTerm</div>
+            <div class="c-what"><span class="eyebrow">Claude wants to remove files</span><p>Clear the old build output before rebuilding</p></div>
+            <div class="c-cmd">rm -rf &quot;$BUILD_DIR&quot;/*</div>
+            <div class="c-notice"><svg class="ic"><use href="#i-lock"/></svg><div>Why it still asks with permissions skipped: a glob under a shell variable. If BUILD_DIR is empty, this removes from the root.</div></div>
+            <div class="c-also"><svg class="ic"><use href="#i-restart"/></svg>The terminal blocks it in about <b style="font-weight:500;color:var(--head)">1:42</b> if nobody answers. Also waiting in iTerm; the first answer wins.</div>
+            <div class="c-answers">
+              <div class="c-stack"><div class="btn ink">Allow once</div><div class="btn line">Deny</div></div>
+              <div class="c-links"><span><svg class="ic"><use href="#i-pen"/></svg>Deny and tell Claude</span><span>Open the session</span></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>The command block sits on the deepest ground so it reads like the terminal it came from.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">43</span><b>الجلسات</b></div>
+        <div class="phone"><div class="scr" dir="rtl" data-chrome="band=2 mode=code lang=ar">
+          <div class="content">
+            <div class="c-lhead"><div class="title">الجلسات</div><div class="btn ink sm"><svg class="ic sm"><use href="#i-plus"/></svg>جديدة</div></div>
+            <div class="c-grp"><span class="eyebrow" style="letter-spacing:0">تحتاجك</span><span class="n">٢</span></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t" dir="auto">Intake form review</div><div class="w">موافقة · <code dir="ltr">rm -rf &quot;$BUILD_DIR&quot;/*</code></div><div class="s"><span dir="ltr">client-portal · main</span> · في الخلفية</div></div><div class="r"><span class="tm">باقي ١:٤٢</span><span class="tag">HUMAIN</span></div></div>
+            <div class="c-ses"><i class="mk need"></i><div><div class="t" dir="auto">Linen sync on hotspot</div><div class="w">سؤال · <span dir="ltr">Which link should sync try first?</span></div><div class="s"><span dir="ltr">Satr · sync-p2p</span> · في الخلفية</div></div><div class="r"><span class="tm">قبل ٤ د</span><span class="tag" style="letter-spacing:0">شخصي</span></div></div>
+            <div class="c-grp"><span class="eyebrow" style="letter-spacing:0">تعمل</span><span class="n">١</span></div>
+            <div class="c-ses"><i class="mk work wv-s"></i><div><div class="t" dir="auto">Code section sketches</div><div class="w">يعدّل <span dir="ltr">code-screens.src.html</span></div><div class="s"><span dir="ltr">ferry · code-mode</span> · iTerm</div></div><div class="r"><span class="tm">قبل ٥٢ د</span><span class="tag" style="letter-spacing:0">شخصي</span></div></div>
+            <div class="c-grp"><span class="eyebrow" style="letter-spacing:0">انتهت</span><span class="n">١</span></div>
+            <div class="c-ses"><svg class="mk done ic"><use href="#i-check"/></svg><div><div class="t" dir="auto">sim follow-up messages</div><div class="w">انتهت · تغيّرت ٦ ملفات</div><div class="s"><span dir="ltr">sim · main</span> · في الخلفية</div></div><div class="r"><span class="tm">١٤:٠٢</span><span class="tag" style="letter-spacing:0">شخصي</span></div></div>
+          </div>
+        </div></div>
+        <figcaption>Lists mirror; commands and paths keep their own left-to-right direction inside Arabic lines. A session title stays in the language Claude gave it.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- MAC -->
+  <section class="group">
+    <header><h2>On the Mac</h2><p>The Mac decides: the owner connects the hooks, grants each phone, and sees what the phone did.</p></header>
+    <div class="row zoom">
+      <figure>
+        <div class="cap"><span class="eyebrow">44</span><b>Menu</b></div>
+        <div class="macdesk">
+          <div class="macbar"><b></b><span>Finder</span><span>File</span><span>Edit</span><div class="r"><span class="me"><svg viewBox="0 0 168 72" style="width:30px;height:13px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:9"/></svg></span><span>9:41</span></div></div>
+          <div class="wall">
+            <div class="menu" style="right:40px">
+              <div class="hd"><svg class="mark" viewBox="0 0 168 72"><use href="#ferry"/></svg><b>Ferry</b></div>
+              <div class="st"><i class="dot"></i>Eight is connected</div>
+              <div class="sep"></div>
+              <div class="eyebrow">Claude Code</div>
+              <div class="mi"><span class="mk need" style="margin:0 3px 0 2px"></span>2 sessions need you<span class="k">5 live</span></div>
+              <div class="mi"><i class="mk stop" style="margin:0 3px 0 1px"></i>Hooks not connected<span class="k">Connect…</span></div>
+              <div class="mi" style="color:var(--quiet)">Personal, HUMAIN and Default share one file</div>
+              <div class="sep"></div>
+              <div class="mi">Pair a phone…</div>
+              <div class="mi">Pause control<span class="k">⌃⌥⌘P</span></div>
+              <div class="mi hl">Settings…<span class="k">⌘,</span></div>
+              <div class="mi">Quit Ferry Host</div>
+            </div>
+          </div>
+        </div>
+        <figcaption>One line for Claude Code in the menu: how many sessions need someone, and whether the hooks are connected. On this Mac the three accounts' settings are one file behind symlinks (spike S8), so there is one hook state, never one per account. CODE-HOST-1, CODE-SET-2.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">45</span><b>Settings, Claude Code</b></div>
+        <div class="macwin">
+          <div class="tb"><b></b><b></b><b></b><span style="margin-left:auto;margin-right:auto;font:500 13px var(--sans);color:var(--ink)">Ferry Host</span></div>
+          <div class="c-mtabs"><span>Phones</span><span>History</span><span class="on">Claude Code</span><span>General</span></div>
+          <div class="in">
+            <div class="c-acc"><div><div class="t">Claude Code 2.1.322</div><div class="s">/Users/hatim/.local/bin/claude</div></div><span></span><span class="c-state">Found</span></div>
+            <div class="c-acc"><div><div class="t">Hooks</div><div class="s"><span class="nw">~/.claude/settings.json</span><br><span class="nw">shared by Personal, HUMAIN and Default</span></div></div><span class="c-state"><i class="mk stop" style="margin:0"></i>Not connected</span><div class="btn ink sm">Connect…</div></div>
+            <div class="c-acc"><div><div class="t">Personal</div><div class="s"><span class="nw">CLAUDE_CONFIG_DIR=~/.claude-personal</span><br><span class="nw">claude --dangerously-skip-permissions --chrome</span></div></div><span></span><span class="c-state">Uses the shared file</span></div>
+            <div class="c-acc"><div><div class="t">HUMAIN</div><div class="s"><span class="nw">CLAUDE_CONFIG_DIR=~/.claude-humain</span><br><span class="nw">claude --dangerously-skip-permissions --chrome</span></div></div><span></span><span class="c-state">Uses the shared file</span></div>
+            <div class="c-acc" style="opacity:.6"><div><div class="t">Default</div><div class="s">~/.claude · 3 live sessions · read and answer only; add it as an account to start sessions here</div></div><span></span><span class="c-state">Watching</span></div>
+            <p style="margin-top:14px;font-size:13px;color:var(--ink-2)">Connect adds Ferry's entries next to your own hooks in <span class="c-mono">~/.claude/settings.json</span>, after a backup, writing through the links so they stay links. Connecting one account connects all three. Nothing else changes:</p>
+<div class="c-pre"><span class="k">"hooks": {</span>
+<span class="k">  "PermissionRequest": [ …your entries…,</span>
+<span class="add">    { "hooks": [{ "type": "command", "timeout": 900, "args": [],
+      "command": "/Users/hatim/Library/Application Support/
+                  Ferry Host/bin/ferry-hook" }] }</span><span class="k">  ],</span>
+<span class="add">  …the same with "async": true for PostToolUse, PermissionDenied,
+  Notification, SessionStart, TaskCreated, TaskCompleted,
+  Stop, StopFailure</span></div>
+          </div>
+        </div>
+        <figcaption>Each account is <em>its exact launch</em>, so sessions Ferry starts or resumes behave like the ones Hatim starts in iTerm. The plain <span class="c-mono">~/.claude</span> folder is found and watched too. Connect shows the exact lines first: a signed helper, kept outside the app so moving Ferry Host never breaks a session, that talks to Ferry Host over a private socket. Only the permission hook waits; the rest run in the background, so Ferry never slows a session. CODE-SET-1, 2, 7, 9, CODE-HOST-2.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">46</span><b>Allow, with Claude Code</b></div>
+        <div class="macwin" style="width:560px">
+          <div class="tb"><b></b><b></b><b></b></div>
+          <div class="in">
+            <div class="eyebrow">Eight wants to control this Mac</div>
+            <div class="bigcode" style="font-size:56px;margin-top:10px">418 207</div>
+            <div class="perms">
+              <div>Input<i class="toggle sm on"></i></div><div>Media<i class="toggle sm on"></i></div>
+              <div>Apps<i class="toggle sm on"></i></div><div>Screen<i class="toggle sm"></i></div>
+            </div>
+            <div class="eyebrow" style="margin-top:18px">Claude Code</div>
+            <div class="perms" style="margin-top:6px">
+              <div>Answer<i class="toggle sm on"></i></div><div>Steer<i class="toggle sm"></i></div>
+              <div>Terminal, needs Steer<i class="toggle sm"></i></div><div>Also while locked<i class="toggle sm"></i></div>
+            </div>
+            <p style="margin-top:12px;font-size:12.5px;color:var(--ink-2)">Answer lets this phone read every session and answer its prompts with the choices Claude Code offers. Steer lets it send its own words, change modes and start sessions; with permissions skipped, that is the same as typing commands here. Everything is kept in History.</p>
+            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><div class="btn line sm">Decline</div><div class="btn ink sm">Allow</div></div>
+          </div>
+        </div>
+        <figcaption>Claude Code is its own group on the Allow sheet, all <em>off until the owner turns them on</em> (shown with Answer on). Answer only picks among Claude Code's own choices; anything in the phone's own words is Steer, because with permissions skipped words are commands. CODE-SET-5, 6.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="cap"><span class="eyebrow">47</span><b>The pill tells the Mac</b></div>
+        <div class="macdesk" style="width:640px">
+          <div class="macbar"><b></b><span>iTerm2</span><span>Shell</span><span>Edit</span><div class="r"><span class="me"><svg viewBox="0 0 168 72" style="width:30px;height:13px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:9"/></svg></span><span>9:41</span></div></div>
+          <div class="wall" style="height:300px">
+            <div class="ctlpill"><svg viewBox="0 0 168 72" style="width:28px;height:12px;color:var(--ink)"><use href="#ferry" class="mark" style="stroke-width:9"/></svg>Eight allowed <span class="c-mono">rm -rf &quot;$BUILD_DIR&quot;/*</span><span class="k">client-portal</span></div>
+            <div style="position:absolute;left:60px;right:60px;top:80px;bottom:30px;background:var(--ink-2);border-radius:8px;box-shadow:0 18px 40px -16px rgba(31,51,40,.6);padding:16px 18px;font:11.5px/1.6 var(--mono);color:var(--paper);white-space:pre"><span style="color:var(--sage)">⏺</span> Bash(rm -rf &quot;$BUILD_DIR&quot;/*)
+  <span style="color:var(--sage)">⎿</span>  (No output)
+  <span style="color:var(--sage)">⎿</span>  Allowed by PermissionRequest hook
+
+<span style="color:var(--sage)">⏺</span> Build folder cleared. Rebuilding now.</div>
+          </div>
+        </div>
+        <figcaption>When the phone answers, the person at the Mac sees it twice: Claude Code's own line ("Allowed by PermissionRequest hook", seen in spike S1) and Ferry's pill for 3 s. CODE-HOST-3, 4.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="notes">
+    <div><h3>Decided 10 Nov, Hatim away</h3><ul><li><b>Name:</b> Code (الكود).</li><li><b>Bottom bar:</b> Code takes Layouts' place; Layouts in More, one tap to pin back (05).</li><li><b>Mac locked:</b> answering off by default, one switch per phone.</li><li><b>Lock-screen Allow:</b> only when the whole command fits, after Face ID.</li><li><b>Away, through Apple's push:</b> counts only once a push key is added; words per account by choice.</li><li><b>Linen:</b> the three asks are in Linen's PRD-2, section 16, for Linen's own review.</li><li>Each is his to change: PRD-code section 14.</li></ul></div>
+    <div><h3>Proven so far</h3><ul><li>S1: the terminal keeps its prompt while Ferry holds it; first answer wins.</li><li>S2: questions and plans answered from the hook; fail-open is silent; the helper costs under 2 ms.</li><li>S3: a reply guarded on the hook never lands in a dialog (12 of 12); the hook beats the dialog by 64 ms or more.</li><li>S4: Bring here by tty; the conversation continues under a new id.</li><li>S6: every command and model in 0.25 s, no prompt.</li><li>S7 (auto mode): the removal countdown reaches the hook; Deny from the phone ends it.</li><li>S8: the three accounts share one settings file; HUMAIN blocks only Remote Control.</li><li>S9: watching costs about 100 ms of CPU a poll; <span class="c-mono">--chrome</span> reaches background sessions.</li><li>S12: Claude reports its own steps through Ferry's tool; no task lists on current models.</li></ul></div>
+    <div><h3>Not proven yet</h3><ul><li>Answering from the island without opening Ferry (S10, needs the iPhone).</li><li>Linen on the iPhone opening a file and Send to session (S11, needs Linen 2.1).</li><li>Encrypted alerts and live progress pushed from the Mac through Apple (S13, needs your push key).</li><li>The countdown in skip mode on your own accounts, and a Personal start in a project folder (needs you).</li></ul></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var WEAVE = function (w, h, sw) {
+    var ls = [[15,24,33,24,0],[48,15,48,33,.12],[24,39,24,57,.12],[39,48,57,48,.24],[66,36,102,36,.3,1],[111,24,129,24,.36],[144,15,144,33,.48],[120,39,120,57,.48],[135,48,153,48,.6]];
+    return '<svg viewBox="0 0 168 72" style="width:' + w + 'px;height:' + h + 'px;display:block"><g class="mark weave">' + ls.map(function (l) {
+      return '<line pathLength="1"' + (l[5] ? ' class="long"' : '') + ' x1="' + l[0] + '" y1="' + l[1] + '" x2="' + l[2] + '" y2="' + l[3] + '" style="animation-delay:' + l[4] + 's;stroke-width:' + sw + '"/>';
+    }).join('') + '</g></svg>';
+  };
+  // Phone chrome and the working marks are drawn by build_code_mock.py, so the page works with scripts off.
+  var rows = document.querySelectorAll('.row');
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function apply(ap) {
+    var night = ap === 'night' || (ap === 'device' && mq && mq.matches);
+    document.body.classList.toggle('pg-night', night);
+    document.querySelectorAll('.phone:not(.night-fixed)').forEach(function (p) {
+      if (p.closest('.night-fig')) return;
+      p.classList.toggle('night', night);
+    });
+    document.querySelectorAll('.appear span').forEach(function (b) { b.classList.toggle('on', b.dataset.ap === ap); });
+    try { localStorage.setItem('ferry-code-ap', ap); } catch (e) {}
+  }
+  document.querySelectorAll('.appear span').forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.ap); }); });
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { var c = document.querySelector('.appear .on'); if (c && c.dataset.ap === 'device') apply('device'); });
+  var saved = 'paper';
+  try { saved = localStorage.getItem('ferry-code-ap') || 'paper'; } catch (e) {}
+  apply(saved);
+})();
+</script>
+</body>
+</html>
