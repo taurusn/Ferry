@@ -366,10 +366,22 @@ final class HostCore: @unchecked Sendable {
 
     func codeConnectedCount() -> Int { codePhones.withLock { $0 } }
 
+    /// Why this phone may not put its own words into a session right now, or nil when it may (CODE-SET-5, 6). Read
+    /// at the moment a queued reply would be typed, which can be minutes after the phone sent it (review rest R2).
+    func codeSteerRefusal(phoneID: String) -> String? {
+        if isLocked { return "The Mac locked before the reply could go, so it was not sent." }
+        guard let p = trust.all.first(where: { $0.id == phoneID }), !p.blocked,
+              p.permissions.normalizedForCode.contains(.codeSteer) else {
+            return "Steer was turned off for this phone at the Mac, so the reply was not sent."
+        }
+        return nil
+    }
+
     func codeChanged(waiting: Int, sessions: Int) { ui(.code(waiting: waiting, sessions: sessions)) }
 
     func codeAnswered(phoneName: String, text: String) {
-        HostLog.write("code \(phoneName) \(text)")
+        // The pill shows the command; the log keeps only the verb (review rest R4: nothing private in logs).
+        HostLog.write("code \(phoneName) \(text.prefix { $0 != " " })")
         ui(.codeAnswered(phoneName: phoneName, text: text))
     }
 

@@ -121,10 +121,43 @@ final class CodeModel {
     private(set) var controlNote: String?
     private var controlNoteClear: Task<Void, Never>?
     /// The composer has the keyboard, so the mode bar steps aside.
-    var composing = false
+    var composing = false {
+        // A Code field took the phone's keyboard: Ferry's Mac keyboard closes, or its hidden text view would take
+        // the typing back and send it to the Mac unseen.
+        didSet { if composing { closeMacKeyboard() } }
+    }
+    /// Keys on the bar while a session is open: the session view puts the keyboard where that session takes typing.
+    var keysRequest = 0
+    /// Closes Ferry's Mac keyboard; set by AppModel (a closure, since this model is built inside AppModel's init).
+    @ObservationIgnored var closeMacKeyboard: () -> Void = {}
 
     /// The open session's terminal (CODE-TERM-1 to 3), for the Terminal tab.
     let terminal = CodeTerminalModel()
+
+    // MARK: Commands and quick controls (lane rest: CODE-SAY-3, 4, CODE-CMD-1 to 6)
+
+    /// The open session's command list, as the Mac read it for its folder and account.
+    private(set) var commandList: CodeCommandList?
+    private(set) var commandsFailure: String?
+    private var commandsFor: CodeSessionRef?
+    /// The palette sheet is open; `paletteQuery` is what follows the `/`.
+    var paletteOpen = false
+    var paletteQuery = ""
+    /// The model or effort picker, or the mode picker, over the session (CODE-CMD-4).
+    var pickerOpen: QuickPicker?
+    enum QuickPicker: String, Identifiable { case model, effort, mode; var id: String { rawValue } }
+    /// A quick control or Bring here is on its way.
+    private(set) var controlBusy = false
+    /// A command only the terminal can draw: the session view opens its Terminal tab with this typed, not sent.
+    var terminalRequest: String?
+    /// Bring here was asked from the Terminal side: the session it continues as opens on its terminal.
+    var openTerminalNext = false
+    /// When this phone last looked at the open session, before this look (CODE-PROG-3); nil the first time.
+    private(set) var lastLooked: Date?
+    /// The status table is open over the session (CODE-PROG-7).
+    var statusOpen = false
+    /// Commands used from the palette, newest first (CODE-CMD-2's Recent).
+    private(set) var recentCommands: [String] = (UserDefaults.standard.stringArray(forKey: "codeRecentCommands") ?? [])
 
     /// The New session sheet (CODE-NEW-1 to 6).
     var newOpen = false
@@ -267,7 +300,7 @@ final class CodeModel {
         failures[ask.id] = nil
         sending.insert(ask.id)
         let tapped = Date()
-        ConnectionLog.write("code answer tap \(ask.id.prefix(8)) \(decision)")
+        ConnectionLog.write("code answer tap \(ask.id.prefix(8)) \(decision.logWord)")
         #if DEBUG
         if CodeFixture.active {
             Task { [weak self] in
@@ -343,12 +376,20 @@ final class CodeModel {
         if openRef != nil { stopFollowing() }
         clearSession()
         openRef = ref
+        lastLooked = (UserDefaults.standard.dictionary(forKey: "codeLastLooked")?["\(ref.account)/\(ref.sessionID)"] as? Double)
+            .map { Date(timeIntervalSince1970: $0) }
         openHint = hint
         readNewest()
     }
 
     /// Back to the list: the Mac stops streaming.
     func closeSession() {
+        if let r = openRef {
+            var d = UserDefaults.standard.dictionary(forKey: "codeLastLooked") ?? [:]
+            d["\(r.account)/\(r.sessionID)"] = Date().timeIntervalSince1970
+            if d.count > 200 { d = d.filter { ($0.value as? Double ?? 0) > Date().timeIntervalSince1970 - 30 * 86_400 } }
+            UserDefaults.standard.set(d, forKey: "codeLastLooked")
+        }
         stopFollowing()
         clearSession()
     }
@@ -372,6 +413,11 @@ final class CodeModel {
         queued = []
         controlNote = nil
         composing = false
+        paletteOpen = false
+        statusOpen = false
+        pickerOpen = nil
+        terminalRequest = nil
+        controlBusy = false
     }
 
     /// Code came on screen or went away (another mode, the app in the background): follow only while it shows.
@@ -512,9 +558,13 @@ final class CodeModel {
 
     // MARK: Replying, interrupting, stopping (CODE-SAY-1, 2)
 
-    func say() {
+    func say() { say(text: draft) }
+
+    /// Sends `raw` as the next prompt (a reply, or a slash command from the palette). The draft clears only when it
+    /// held that same text.
+    func say(text raw: String) {
         guard let ref = openRef, !saying else { return }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         saying = true
         sayFailure = nil
@@ -578,6 +628,8 @@ final class CodeModel {
 
     func openNew(_ tab: NewTab = .new) {
         newTab = tab
+        // Its fields take the phone's keyboard; Ferry's Mac keyboard would take the typing back.
+        closeMacKeyboard()
         newOpen = true
     }
 
@@ -641,7 +693,39 @@ final class CodeModel {
 // MARK: - Words shared by the list and the cards
 
 enum CodeWords {
+    /// Effort levels in words (CODE-SAY-3).
+    static func effortWord(_ e: String) -> String {
+        switch e {
+        case "low": String(localized: "Low")
+        case "medium": String(localized: "Medium")
+        case "high": String(localized: "High")
+        case "xhigh": String(localized: "Extra high")
+        case "max": String(localized: "Max")
+        default: e
+        }
+    }
+
+    /// One line under each mode in the mode picker.
+    static func modeDetail(_ m: String) -> String? {
+        switch m {
+        case "default": String(localized: "Claude asks before edits and commands.")
+        case "acceptEdits": String(localized: "Edits go ahead; commands still ask.")
+        case "plan": String(localized: "Claude plans first and changes nothing until you approve.")
+        case "auto": String(localized: "A classifier approves what is safe and asks for the rest.")
+        case "bypassPermissions": String(localized: "Runs commands without asking.")
+        default: nil
+        }
+    }
+
     /// "4 m", "2 h", "3 d": how long a session has been in its state.
+    /// "40 s", "12 min", "1 h 12 min": a span of time, for "Active 20 s ago" and "working 41 min" (CODE-PROG-2, 4).
+    static func span(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds))
+        if s < 60 { return String(localized: "\(s) s") }
+        if s < 3600 { return String(localized: "\(s / 60) min") }
+        return String(localized: "\(s / 3600) h \((s % 3600) / 60) min")
+    }
+
     static func age(_ since: Date, now: Date) -> String {
         let s = max(0, Int(now.timeIntervalSince(since)))
         if s < 60 { return String(localized: "now") }
@@ -822,6 +906,194 @@ extension CodeCare {
         case .auto: "--permission-mode auto"
         case .askFirst: "--permission-mode default"
         case .planFirst: "--permission-mode plan"
+        }
+    }
+}
+
+// MARK: - Commands, quick controls and Bring here (lane rest: CODE-SAY-3, 4, CODE-CMD-1 to 6)
+
+extension CodeModel {
+    /// The open session's list, read once per session (the Mac caches it per account and folder).
+    func loadCommands() {
+        guard let ref = openRef, commandsFor != ref || commandList == nil else { return }
+        commandsFor = ref
+        commandsFailure = nil
+        let gen = sessionGen
+        Task { [weak self] in
+            do {
+                let v = try await self?.run(.codeCommands(ref), timeout: 20)
+                guard let self, self.sessionGen == gen, case .codeCommands(let list)? = v else { return }
+                self.commandList = list
+            } catch {
+                guard let self, self.sessionGen == gen else { return }
+                self.commandsFor = nil
+                self.commandsFailure = CodeModel.message(error)
+            }
+        }
+    }
+
+    func openPalette(query: String = "") {
+        paletteQuery = query
+        closeMacKeyboard()
+        paletteOpen = true
+        loadCommands()
+    }
+
+    /// What choosing a command does (CODE-CMD-3 to 5). The palette asks first for the ones in `confirm`.
+    enum CommandAction: Equatable {
+        /// Sent as the next prompt, exactly as written.
+        case send(String)
+        /// A native picker (CODE-CMD-4).
+        case picker(QuickPicker)
+        /// The Resume tab of the New sheet (CODE-NEW-6).
+        case resume
+        /// A menu only the terminal draws: the Terminal tab opens with the command typed and not sent.
+        case terminal(String)
+    }
+
+    /// Commands that end, reset or move a session ask once more and say what changes (CODE-CMD-5).
+    static func confirmation(_ name: String) -> String? {
+        switch name {
+        case "clear", "reset", "new":
+            String(localized: "Starts a new conversation with empty context. This one is kept, and Resume finds it.")
+        case "exit", "quit":
+            String(localized: "Ends Ferry's own attachment to the session. A background session keeps running.")
+        case "stop":
+            String(localized: "Stops the session. Its conversation is kept.")
+        case "logout":
+            String(localized: "Signs this account out on the Mac. Its sessions stop working until you sign in again at the Mac.")
+        case "rewind", "checkpoint", "undo":
+            String(localized: "Rewinds the conversation or the code to an earlier point. You pick the point in the Terminal tab.")
+        case "cd":
+            String(localized: "Moves this session to another folder. Claude Code applies that folder's settings and hooks at once.")
+        case "remote-control", "rc":
+            String(localized: "Makes this session reachable from Remote Control on claude.ai.")
+        default: nil
+        }
+    }
+
+    /// Menus Claude Code draws only in the terminal when given no argument.
+    static let menuCommands: Set<String> = ["config", "settings", "mcp", "permissions", "hooks", "agents", "memory", "status",
+                                            "theme", "statusline", "ide", "login", "keybindings", "privacy-settings",
+                                            "release-notes", "tasks", "plugin", "rewind", "checkpoint", "undo", "output-style",
+                                            "context", "usage", "cost", "stats", "help", "doctor", "skills", "export", "copy"]
+
+    static func action(for c: CodeSlashCommand, argument: String?) -> CommandAction {
+        let arg = (argument ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = arg.isEmpty ? "/\(c.name)" : "/\(c.name) \(arg)"
+        switch c.name {
+        case "model" where arg.isEmpty: return .picker(.model)
+        case "effort" where arg.isEmpty: return .picker(.effort)
+        case "resume" where arg.isEmpty: return .resume
+        default: break
+        }
+        if c.source == .terminal || (arg.isEmpty && menuCommands.contains(c.name)) { return .terminal(text) }
+        return .send(text)
+    }
+
+    func noteRecent(_ name: String) {
+        var list = recentCommands.filter { $0 != name }
+        list.insert(name, at: 0)
+        recentCommands = Array(list.prefix(6))
+        UserDefaults.standard.set(recentCommands, forKey: "codeRecentCommands")
+    }
+
+    /// Runs a palette choice. The draft clears when it held the `/` query.
+    func perform(_ c: CodeSlashCommand, argument: String?) {
+        noteRecent(c.name)
+        paletteOpen = false
+        if draft.hasPrefix("/") { draft = "" }
+        switch Self.action(for: c, argument: argument) {
+        case .send(let text): say(text: text)
+        case .picker(let p): pickerOpen = p
+        case .resume: openNew(.resume)
+        case .terminal(let text): terminalRequest = text
+        }
+    }
+
+    /// Model, effort or mode for this session only, through the Mac (CODE-SAY-3).
+    func control(model: String? = nil, effort: String? = nil, mode: String? = nil) {
+        guard let ref = openRef, !controlBusy else { return }
+        controlBusy = true
+        sayFailure = nil
+        let gen = sessionGen
+        Task { [weak self] in
+            do {
+                let v = try await self?.run(.codeControl(CodeControl(session: ref, model: model, effort: effort, mode: mode)), timeout: 60)
+                guard let self, self.sessionGen == gen else { return }
+                self.controlBusy = false
+                if case .codeControlled(let r)? = v {
+                    if let said = r.said, !said.isEmpty {
+                        self.showControlNote(MacWords.local(said))
+                    } else if let m = r.mode {
+                        self.showControlNote(String(localized: "Now in \(CodeWords.mode(m)) for this session."))
+                    }
+                    if let m = r.mode { self.facts?.permissionMode = m }
+                }
+            } catch {
+                guard let self, self.sessionGen == gen else { return }
+                self.controlBusy = false
+                self.sayFailure = CodeModel.message(error)
+            }
+        }
+    }
+
+    /// A session living in iTerm goes to the background, and this view follows it there (CODE-SAY-4).
+    func bringHere() {
+        guard let ref = openRef, !controlBusy else { return }
+        controlBusy = true
+        sayFailure = nil
+        let gen = sessionGen
+        let hint = openHint
+        Task { [weak self] in
+            do {
+                let v = try await self?.run(.codeBringHere(ref), timeout: 60)
+                guard let self, self.sessionGen == gen else { return }
+                self.controlBusy = false
+                guard case .codeStarted(let s)? = v else { return }
+                let next = SessionHint(title: hint?.title ?? "", folder: hint?.folder ?? "", place: "Background", background: true)
+                if s.session != ref {
+                    self.closeSession()
+                    self.openSession(s.session, hint: next)
+                }
+                self.showControlNote(String(localized: "In the background now. Reply from here."))
+            } catch {
+                guard let self, self.sessionGen == gen else { return }
+                self.controlBusy = false
+                self.openTerminalNext = false
+                self.sayFailure = CodeModel.message(error)
+            }
+        }
+    }
+}
+
+// MARK: - Where the work is (lane rest: CODE-PROG-3, CODE-WATCH-1)
+
+extension CodeModel {
+    /// What happened since this phone last looked, from the conversation it has: files written, commands run, steps
+    /// finished, then the newest few tool lines (CODE-PROG-3).
+    var changesSinceLooked: [String] {
+        guard let since = lastLooked else { return [] }
+        let tools = entries.filter { $0.kind == .tool && $0.time > since }
+        let steps = (openInfo?.progress?.steps ?? []).filter { $0.at > since }
+        guard !tools.isEmpty || !steps.isEmpty else { return [] }
+        let edits = tools.filter { t in ["Edited", "Wrote", "Created"].contains { t.text.hasPrefix($0) } }.count
+        let runs = tools.filter { $0.text.hasPrefix("Ran") }.count
+        var head: [String] = []
+        if edits > 0 { head.append(String(localized: "\(edits) file changes")) }
+        if runs > 0 { head.append(String(localized: "\(runs) commands run")) }
+        if !steps.isEmpty { head.append(String(localized: "\(steps.count) steps finished")) }
+        var out = [String(localized: "Since \(CodeWords.clock(since)): \(head.joined(separator: ", "))")]
+        out += steps.suffix(3).map { "✓ " + $0.name }
+        out += tools.suffix(4).map { "· " + $0.text }
+        return out
+    }
+
+    /// Watch this session by hand, or stop (CODE-WATCH-1).
+    func watchSession(_ on: Bool) {
+        guard let ref = openRef else { return }
+        Task { [weak self] in
+            do { _ = try await self?.run(.codeWatchSession(ref, on), timeout: 10) } catch { self?.sayFailure = CodeModel.message(error) }
         }
     }
 }

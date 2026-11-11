@@ -76,6 +76,81 @@ struct WireCodeTests {
         #expect(CodeDecision.answers(["Something else?": "Red"]).needsSteer(offered: qs))
     }
 
+    @Test("Bring here, the command list and the quick controls: round trip and rules (lane rest)")
+    func controls() throws {
+        let ref = CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")
+        let all: [Command] = [.codeBringHere(ref), .codeCommands(ref),
+                              .codeControl(CodeControl(session: ref, model: "sonnet", effort: "high", mode: "plan"))]
+        for c in all {
+            #expect(try WireJSON.decode(CommandEnvelope.self, from: try WireJSON.encode(CommandEnvelope(id: 9, command: c))).command == c)
+            #expect(c.isCode && !c.codeLockable && !c.allowedWhileLocked)
+        }
+        #expect(!Command.codeCommands(ref).changesState && Command.codeCommands(ref).requiredPermission == .codeAnswer)
+        #expect(Command.codeBringHere(ref).changesState && Command.codeBringHere(ref).requiredPermission == .codeSteer)
+        #expect(Command.codeControl(CodeControl(session: ref)).requiredPermission == .codeSteer)
+        let list = CodeCommandList(commands: [CodeSlashCommand(name: "clear", aliases: ["reset", "new"], hint: "[name]",
+                                                                description: "Start a new conversation", source: .builtin)],
+                                   models: [CodeModelOption(value: "haiku", displayName: "Haiku 5.5", efforts: ["low", "high"])],
+                                   fromSession: true, at: Date(timeIntervalSince1970: 1_794_000_000))
+        for r in [Reply(id: 1, result: .success(.codeCommands(list))),
+                  Reply(id: 2, result: .success(.codeControlled(CodeControlled(said: "Set model to Haiku 5.5 for this session only", mode: "plan"))))] {
+            #expect(try WireJSON.decode(Reply.self, from: try WireJSON.encode(r)) == r)
+        }
+    }
+
+    @Test("progress rides on a session row, counts only what is counted, and an older Mac's row decodes")
+    func progress() throws {
+        var p = CodeProgress(step: "Wire the watchdog", done: 4, total: 8, nextVisible: "the island", reportedAt: Date(timeIntervalSince1970: 1_794_000_000),
+                             added: 2, steps: [CodeStep(name: "Read the PRD", at: Date(timeIntervalSince1970: 1_793_999_000))],
+                             contextTokens: 812_000, contextWindow: 1_000_000, watching: true, notice: "Quiet for 10 min")
+        #expect(p.counted! == (4, 8))
+        #expect(abs(p.contextShare! - 0.812) < 0.0001)
+        p.done = nil
+        p.tasksDone = 1; p.tasksTotal = 3
+        #expect(p.counted! == (1, 3))
+        p.tasksTotal = nil
+        #expect(p.counted == nil)
+        p.contextWindow = nil
+        #expect(p.contextShare == nil)
+        let row = CodeSessionInfo(account: "a", sessionID: "s", title: "t", folder: "/", branch: nil, kind: .background, place: "Background",
+                                  state: .working, since: Date(timeIntervalSince1970: 1_794_000_000), progress: p)
+        #expect(try WireJSON.decode(CodeSessionInfo.self, from: try WireJSON.encode(row)) == row)
+        // A row from a Mac without progress has no key at all.
+        var old = row
+        old.progress = nil
+        let json = String(decoding: try WireJSON.encode(old), as: UTF8.self)
+        #expect(!json.contains("progress"))
+        #expect(try WireJSON.decode(CodeSessionInfo.self, from: Data(json.utf8)).progress == nil)
+    }
+
+    @Test("palette matching like the terminal: start of a name or a word, aliases, : _ - ignored")
+    func matching() {
+        let clear = CodeSlashCommand(name: "clear", aliases: ["reset", "new"], description: "", source: .builtin)
+        let skill = CodeSlashCommand(name: "obsidian-world", description: "", source: .user)
+        let plugin = CodeSlashCommand(name: "vercel:deploy", description: "", source: .plugin)
+        #expect(clear.match("/new") > 0)
+        #expect(clear.match("cl") > clear.match("new"))
+        #expect(skill.match("world") > 0 && skill.match("obsidianw") > 0 && skill.match("orld") == 0)
+        #expect(plugin.match("deploy") > 0 && plugin.match("vercel") > 0 && plugin.match("ploy") == 0)
+        #expect(clear.match("") > 0)
+    }
+
+    @Test("an answer's log word never carries its words (review rest R4)")
+    func logWord() {
+        let secret = "deploy the staging keys"
+        let all: [CodeDecision] = [.allowOnce, .allowAlways, .allowAndAuto, .deny(note: nil), .deny(note: secret),
+                                   .answers(["Which colour?": secret]), .approvePlan(mode: nil), .approvePlan(mode: "auto"),
+                                   .keepPlanning(note: secret)]
+        for d in all {
+            #expect(!d.logWord.contains("deploy"))
+            #expect(!d.logWord.contains("colour"))
+        }
+        #expect(CodeDecision.deny(note: secret).logWord == "denyWithNote")
+        #expect(CodeDecision.answers(["a": "b", "c": "d"]).logWord == "answers(2)")
+        // The words the logs used before this fix carried the note itself.
+        #expect("\(CodeDecision.deny(note: secret))".contains("deploy"))
+    }
+
     @Test("the Claude Code grant: names on the wire, Terminal needs Steer, Steer needs Answer")
     func grant() throws {
         let p: Permissions = [.input, .codeAnswer, .codeSteer, .codeWhileLocked]

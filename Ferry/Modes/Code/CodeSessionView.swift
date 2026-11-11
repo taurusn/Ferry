@@ -13,11 +13,12 @@ struct CodeSessionView: View {
     @State private var opened: Set<String> = []
     @State private var confirmInterrupt = false
     @State private var confirmStop = false
+    @State private var confirmBring = false
     @State private var typeFailure: String?
     /// The reader is at (or the conversation does not reach past) the top: older entries load.
     @State private var nearTop = false
     @FocusState private var field: Bool
-    /// Conversation or Terminal (figure 09); the terminal is for background sessions only.
+    /// Conversation or Terminal (figure 09), for every session; a session in a terminal app explains its Terminal side.
     @State private var tab: SessionTab = .conversation
     @Environment(\.verticalSizeClass) private var vSize
     enum SessionTab: Hashable { case conversation, terminal }
@@ -53,13 +54,23 @@ struct CodeSessionView: View {
             if showsTerminal, let r = code.openRef {
                 CodeTerminalPane(ref: r, granted: grant.normalizedForCode.contains(.codeTerminal))
                     .padding(.top, vSize == .compact ? 4 : 8).padding(.bottom, 8)
+            } else if tab == .terminal, !background {
+                // A session living in a terminal app has no terminal Ferry can attach to until it runs in the
+                // background here (CODE-SAY-4): say so, and offer Bring here and Type at the Mac.
+                terminalAppPane.padding(.top, 12)
+                Spacer(minLength: 0)
+                bottomNotes.padding(.bottom, 8)
             } else {
                 conversation
                 bottom.padding(.top, 6).padding(.bottom, 8)
             }
         }
-        .onChange(of: code.openRef) { _, _ in tab = .conversation }
-        .onChange(of: background) { _, bg in if !bg { tab = .conversation } }
+        // A session brought here from the Terminal tab opens its terminal; any other change of session starts on
+        // the conversation.
+        .onChange(of: code.openRef) { _, _ in
+            tab = code.openTerminalNext ? .terminal : .conversation
+            code.openTerminalNext = false
+        }
         .sheet(isPresented: $factsOpen) {
             CodeFactsSheet(title: title, accountName: code.openRef.map { code.accountName($0.account) } ?? "",
                            ref: code.openRef, facts: code.facts, info: info, folder: folder, place: place)
@@ -81,7 +92,64 @@ struct CodeSessionView: View {
         } message: {
             Text("The session ends; its conversation is kept.")
         }
+        .confirmationDialog("Bring this session here?", isPresented: $confirmBring, titleVisibility: .visible) {
+            Button("Bring here") { code.bringHere() }
+            Button("Cancel", role: .cancel) { code.openTerminalNext = false }
+        } message: {
+            Text("Ferry sends /bg to its iTerm window. The conversation goes on in the background, where you can reply from here. The first time, macOS asks at the Mac whether Ferry Host may control iTerm.")
+        }
+        .sheet(isPresented: Bindable(model.code).paletteOpen) {
+            CodePaletteSheet()
+                .environment(\.palette, palette)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(palette.raised)
+                .presentationCornerRadius(14)
+        }
+        .sheet(isPresented: Bindable(model.code).statusOpen) {
+            CodeStatusSheet()
+                .environment(\.palette, palette)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(palette.raised)
+                .presentationCornerRadius(14)
+        }
+        .sheet(item: Bindable(model.code).pickerOpen) { kind in
+            CodeQuickPickerSheet(kind: kind)
+                .environment(\.palette, palette)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(palette.raised)
+                .presentationCornerRadius(14)
+        }
+        // A menu only the terminal draws: the Terminal tab with the command typed, not sent (CODE-CMD-4).
+        .onChange(of: code.terminalRequest) { _, req in
+            guard let req else { return }
+            code.terminalRequest = nil
+            field = false
+            if background, grant.normalizedForCode.contains(.codeTerminal) {
+                tab = .terminal
+                code.terminal.typeWhenOpen(req)
+            } else {
+                typeFailure = String(localized: "\(req) opens a menu only the terminal draws. Turn on Terminal for this phone at the Mac, or run it at the Mac.")
+            }
+        }
+        // Typing "/" first opens the palette, as the terminal's own menu does (CODE-CMD-2).
+        .onChange(of: code.draft) { old, new in
+            guard controls, new.hasPrefix("/"), !old.hasPrefix("/"), !code.paletteOpen else { return }
+            code.openPalette(query: new)
+        }
         .onChange(of: field) { _, on in code.composing = on }
+        // Keys on the bar: the keyboard goes where this session takes typing, never blind to the Mac's front app.
+        .onChange(of: code.keysRequest) { _, _ in keys() }
+        #if DEBUG
+        // Test runs only: `FERRY_CODE_FOCUS=1` puts the cursor in the composer, so the software keyboard shows.
+        .task {
+            guard CodeFixture.env["FERRY_CODE_FOCUS"] != nil else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            field = true
+        }
+        #endif
         .onDisappear { code.composing = false }
         #if DEBUG
         .onChange(of: code.entries.count) { _, _ in
@@ -127,7 +195,13 @@ struct CodeSessionView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 2)
-            if background { tabs.padding(.top, 10) }
+            // Where the work is, answered before the transcript (CODE-PROG-2 to 5, figure 19).
+            if let p = info?.progress, !showsTerminal {
+                CodeProgressHeader(progress: p, working: info?.state == .working || info?.state == .needsYou) { code.statusOpen = true }
+                    .padding(.top, 8)
+            }
+            // Every session has both sides; a session in a terminal app explains its Terminal side (Hatim, 20:2x).
+            tabs.padding(.top, 10)
         }
         .padding(.bottom, 6)
     }
@@ -461,6 +535,51 @@ struct CodeSessionView: View {
         }
     }
 
+    // MARK: Terminal side of a session living in a terminal app
+
+    private var terminalAppPane: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // One sentence says what this side offers: Bring here exists for iTerm only.
+            if place.lowercased().hasPrefix("iterm") {
+                CodeNotice(icon: "macwindow", text: Text("This session runs in \(MacWords.local(place)). Ferry shows a session's terminal once it runs in the background on the Mac. Bring it here to open it, or type at the Mac."))
+            } else {
+                CodeNotice(icon: "macwindow", text: Text("This session runs in \(MacWords.local(place)). Ferry shows a session's terminal once it runs in the background on the Mac, and only iTerm sessions can be brought there from the phone. Type at the Mac instead."))
+            }
+            if let ask = code.openAsk { waitingRow(ask) }
+            if controls, place.lowercased().hasPrefix("iterm") {
+                if grant.contains(.codeSteer) {
+                    Button { code.openTerminalNext = true; confirmBring = true } label: {
+                        HStack(spacing: 8) {
+                            if code.controlBusy { WeaveIndicator(color: palette.onAccent, lineWidth: 1.2).frame(width: 20) }
+                            else { Icon(name: "square.stack", size: 17) }
+                            Text("Bring here")
+                        }
+                    }
+                    .buttonStyle(LoomButtonStyle(kind: .fill, height: 52))
+                    .disabled(code.openAsk != nil || code.controlBusy)
+                } else {
+                    quietField(icon: "lock", text: Text("Bringing it here needs Steer. Turn it on at the Mac."))
+                }
+            }
+            Button { typeAtMac() } label: {
+                HStack(spacing: 8) {
+                    Icon(name: "keyboard", size: 17)
+                    Text("Type at the Mac")
+                }
+            }
+            .buttonStyle(LoomButtonStyle(kind: .line, height: 52))
+        }
+    }
+
+    /// Failures and notes under the Terminal side, as under the composer.
+    @ViewBuilder private var bottomNotes: some View {
+        if let f = code.sayFailure ?? typeFailure {
+            CodeFailLine(text: f)
+        } else if let n = code.controlNote {
+            CodeNotice(icon: "checkmark", text: Text(verbatim: n))
+        }
+    }
+
     // MARK: Bottom: the composer, or Type at the Mac (CODE-SAY-1, 2, 4)
 
     @ViewBuilder private var bottom: some View {
@@ -488,20 +607,46 @@ struct CodeSessionView: View {
         @Bindable var code = model.code
         let stopped = info?.state == .stopped
         return VStack(alignment: .leading, spacing: 8) {
-            if !stopped {
-                Menu {
-                    Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
-                    Button { confirmStop = true } label: { Label("Stop the session", systemImage: "power") }
-                } label: {
-                    HStack(spacing: 5) {
-                        Icon(name: "stop.circle", size: 14)
-                        Text("Interrupt or stop")
-                        Icon(name: "chevron.down", size: 11).foregroundStyle(palette.quiet)
+            // One row, as figure 08 draws it: Commands, how careful, the model, Interrupt or stop (CODE-SAY-2, 3).
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if controls, !stopped {
+                        chip(label: Text(verbatim: "/").font(.system(size: 14, weight: .semibold, design: .monospaced)), text: Text("Commands")) {
+                            field = false
+                            code.openPalette()
+                        }
+                        .accessibilityLabel("Commands")
+                        chip(label: nil, text: Text(verbatim: CodeWords.mode(code.facts?.permissionMode ?? info?.permissionMode ?? "default")), down: true) {
+                            field = false
+                            code.pickerOpen = .mode
+                        }
+                        .accessibilityLabel("How careful: \(CodeWords.mode(code.facts?.permissionMode ?? "default"))")
+                        if let m = modelID {
+                            chip(label: nil, text: Text(verbatim: CodeWords.modelName(m)), down: true) {
+                                field = false
+                                code.pickerOpen = .model
+                            }
+                            .accessibilityLabel("Model: \(CodeWords.modelName(m))")
+                        }
                     }
-                    .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
-                    .padding(.horizontal, 10).frame(height: 30).glass()
+                    if !stopped {
+                        Menu {
+                            Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
+                            Button { confirmStop = true } label: { Label("Stop the session", systemImage: "power") }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Icon(name: "stop.circle", size: 14)
+                                Text("Interrupt or stop")
+                                Icon(name: "chevron.down", size: 11).foregroundStyle(palette.quiet)
+                            }
+                            .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                            .padding(.horizontal, 10).frame(height: 30).glass()
+                        }
+                        .accessibilityLabel("Interrupt or stop the session")
+                    }
+                    if code.controlBusy { WeaveIndicator(lineWidth: 1.2).frame(width: 22) }
                 }
-                .accessibilityLabel("Interrupt or stop the session")
+                .padding(.vertical, 1)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Reply to Claude", text: $code.draft, axis: .vertical)
@@ -543,6 +688,29 @@ struct CodeSessionView: View {
     }
 
     /// While the session waits on you nothing is typed into it; a tap opens what it asks.
+    /// The Mac serves the palette and the quick controls (lane rest).
+    private var controls: Bool {
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return c?.supportsControls == true
+    }
+
+    private func chip(label: Text?, text: Text, down: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let label { label }
+                text.lineLimit(1)
+                if down { Icon(name: "chevron.down", size: 11).foregroundStyle(palette.quiet) }
+            }
+            .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+            .padding(.horizontal, 10).frame(height: 30).glass()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(code.controlBusy)
+    }
+
     private func waitingRow(_ ask: CodeAsk) -> some View {
         Button { field = false; code.open(ask.id) } label: {
             HStack(spacing: 10) {
@@ -569,8 +737,8 @@ struct CodeSessionView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A session living in iTerm or Terminal: no composer here (Bring here comes later); Type at the Mac brings that
-    /// window forward and opens Ferry's keyboard on the Pad.
+    /// A session living in iTerm or Terminal: no composer here. Type at the Mac brings that window forward and opens
+    /// Ferry's keyboard on the Pad; Bring here moves an iTerm session to the background, where the composer works.
     private var terminalApp: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let ask = code.openAsk { waitingRow(ask) }
@@ -579,15 +747,49 @@ struct CodeSessionView: View {
                 Text("Lives in \(MacWords.local(place))").font(Tok.sans(13.5)).foregroundStyle(palette.text)
                 Spacer()
             }
-            Button { typeAtMac() } label: {
-                HStack(spacing: 8) {
-                    Icon(name: "keyboard", size: 17)
-                    Text("Type at the Mac")
+            HStack(spacing: 8) {
+                Button { typeAtMac() } label: {
+                    HStack(spacing: 8) {
+                        Icon(name: "keyboard", size: 17)
+                        Text("Type at the Mac")
+                    }
+                }
+                .buttonStyle(LoomButtonStyle(kind: .line, height: 52))
+                // Bring here (CODE-SAY-4): iTerm only, with Steer, and only while nothing waits on you.
+                if controls, place.lowercased().hasPrefix("iterm"), grant.contains(.codeSteer) {
+                    Button { confirmBring = true } label: {
+                        HStack(spacing: 8) {
+                            if code.controlBusy { WeaveIndicator(color: palette.onAccent, lineWidth: 1.2).frame(width: 20) }
+                            else { Icon(name: "square.stack", size: 17) }
+                            Text("Bring here")
+                        }
+                    }
+                    .buttonStyle(LoomButtonStyle(kind: .fill, height: 52))
+                    .disabled(code.openAsk != nil || code.controlBusy)
                 }
             }
-            .buttonStyle(LoomButtonStyle(kind: .line, height: 52))
         }
     }
+
+    /// Keys pressed on the bar while this session is open: its terminal's keyboard on the Terminal tab, the reply
+    /// field when it can reply, Type at the Mac for a session in a terminal app; Ferry's Mac keyboard (which shows
+    /// what it types) only when the session takes no typing here.
+    private func keys() {
+        if showsTerminal, term.isOpen {
+            term.canvas?.toggleKeyboard()
+        } else if !background {
+            typeAtMac()
+        } else if let ask = code.openAsk {
+            code.open(ask.id)
+        } else if grant.contains(.codeSteer), c?.state != .locked {
+            if tab != .conversation { withAnimation(Tok.feedback) { tab = .conversation } }
+            field = true
+        } else {
+            model.keyboardOpen = true
+        }
+    }
+
+    private var term: CodeTerminalModel { code.terminal }
 
     private func typeAtMac() {
         field = false

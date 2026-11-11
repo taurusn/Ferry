@@ -110,7 +110,7 @@ final class CommandRouter: @unchecked Sendable {
         case .takeOver:
             done(.success(.done))
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeFolders,
-             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose:
+             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands, .codeControl, .codeWatchSession:
             done(.failure(CommandFailure(.failed, "Handled by the session.")))
         }
     }

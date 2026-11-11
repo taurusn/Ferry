@@ -28,6 +28,7 @@ struct KeyboardBridge: UIViewRepresentable {
 
     static func dismantleUIView(_ v: FerryTextView, coordinator: ()) {
         v.resignFirstResponder()
+        AppModel.shared.typedEcho = ""
     }
 
     // MARK: Follow focus (PRD KEY-4)
@@ -94,6 +95,7 @@ final class FerryTextView: UITextView, UITextViewDelegate {
     func resetShadow(epoch: UInt32) {
         shadow.reset(epoch: epoch)
         if !text.isEmpty, markedTextRange == nil { text = "" }
+        echo()
     }
 
     /// After a Return or Tab the Mac's caret has moved on; start fresh locally.
@@ -102,7 +104,13 @@ final class FerryTextView: UITextView, UITextViewDelegate {
         text = ""
     }
 
+    /// What this view holds is what the Mac received since the last reset: shown above the Mac keys.
+    private func echo() {
+        if AppModel.shared.typedEcho != text { AppModel.shared.typedEcho = text }
+    }
+
     func textViewDidChange(_ textView: UITextView) {
+        defer { echo() }
         guard !inDelete, markedTextRange == nil else { return }
         let edits = shadow.update(to: text)
         for e in edits { connection?.send(e.inputEvent) }
@@ -119,6 +127,7 @@ final class FerryTextView: UITextView, UITextViewDelegate {
         let removed = max(1, before - text.count)
         for _ in 0..<removed { connection?.tap(KeyCode.delete) }
         shadow.adopt(text)
+        echo()
     }
 }
 
@@ -162,10 +171,16 @@ struct KeyAccessory: View {
                             model.keyboardOpen = false
                         }
                     } label: {
-                        Text("Typing into ").font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.text)
-                            + Text(f.appName).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head)
-                            + Text(f.label.isEmpty ? "" : " · \(f.label)").font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.text)
+                        if let e = echoText {
+                            echoLine(app: f.appName, e)
+                        } else {
+                            Text("Typing into ").font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.text)
+                                + Text(f.appName).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head)
+                                + Text(f.label.isEmpty ? "" : " · \(f.label)").font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.text)
+                        }
                     }
+                } else if let e = echoText {
+                    echoLine(app: model.connection?.frontApp?.name, e)
                 } else if let app = model.connection?.frontApp {
                     Text("Typing into \(app.name)").font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.text)
                 }
@@ -221,6 +236,30 @@ struct KeyAccessory: View {
         .scrollDismissesKeyboard(.never)
         // Mac keys stay in keyboard order in every language.
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// What was typed since the last Return, so typing at the Mac is never blind. Only for a field the Mac reported:
+    /// it never reports a password field (FocusWatcher), so a password is never shown here.
+    private var echoText: String? {
+        let t = model.typedEcho.trimmingCharacters(in: .newlines)
+        guard !t.isEmpty else { return nil }
+        #if DEBUG
+        if CodeFixture.active { return t }
+        #endif
+        return model.connection?.focus != nil ? t : nil
+    }
+
+    /// `iTerm  please rerun the tests▏`: the newest characters stay in view.
+    private func echoLine(app: String?, _ text: String) -> some View {
+        HStack(spacing: 7) {
+            if let app { Text(verbatim: app).font(Tok.sans(12.5, fixed: true)).foregroundStyle(palette.quiet).lineLimit(1).layoutPriority(1) }
+            Text(verbatim: text).font(Tok.sans(14.5, fixed: true)).foregroundStyle(palette.head)
+                .lineLimit(1).truncationMode(.head)
+            Rectangle().fill(palette.head).frame(width: 1.5, height: 17)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Typed at the Mac: \(text)"))
     }
 
     private func cap(_ label: String, active: Bool, wide: Bool = false, locked: Bool = false) -> some View {

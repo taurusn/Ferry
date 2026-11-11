@@ -15,3 +15,4 @@ spikes/*/out/
 spikes/code-ws/
 __pycache__/
 docs/design/.edit/
+spikes/**/out/

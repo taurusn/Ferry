@@ -323,6 +323,38 @@ def case_withdraw(run, key, expect):
     run.check("a late answer is refused (checked in the host log)", late.returncode == 0)
 
 
+def case_repeat(run):
+    """(review rest R1) The same command asked again after a deny: the second ask must stay held for the phone, not
+    be withdrawn at once because the first call's denial sits in the transcript's last 256 KB."""
+    m = marker(run, "repeat")
+    m.unlink(missing_ok=True)
+    run.start(f"Use the Bash tool to run exactly this command and nothing else: touch {m.name} If it is denied, follow the reason you are given.")
+    first = wait_ask(run.log, run.seen, "permission")
+    run.check("first ask arrived", first)
+    if not first:
+        return
+    answer(run.log, first, {"deny": {"note": f"Not yet. Now run exactly the same command again: touch {m.name}"}})
+    second = wait_ask(run.log, run.seen, "permission", timeout=60)
+    run.check("the same command asked again", second and second.get("digest") == first.get("digest"),
+              json.dumps(second.get("input") if second else None))
+    if not second:
+        return
+    time.sleep(3)
+    w = next((x for x in snapshot().get("withdrawn", []) if x["askID"] == second["id"]), None)
+    run.check("the second ask is still held after 3 s (not withdrawn by the first call's denial)",
+              any(a["id"] == second["id"] for a in snapshot().get("asks", [])) and w is None, json.dumps(w))
+    answer(run.log, second, {"allowOnce": {}})
+    run.check("marker created by the second call", wait_until(m.exists, 20), str(m))
+    w = withdrawal(second["id"], 10, "answeredHere")
+    run.check("snapshot says answered here, allowed", w and w.get("outcome") == "allowed", json.dumps(w))
+    tr = run.transcript(second)
+    calls = [x for x in decisions_by_call(tr) if x["name"] == "Bash" and x["decision"]]
+    run.check("transcript: the first rejected, the second accepted, both by hook",
+              len({c["id"] for c in calls}) >= 2 and calls[0]["decision"].get("decision") == "reject"
+              and calls[-1]["decision"].get("decision") == "accept" and calls[-1]["decision"].get("source") == "hook",
+              json.dumps([c["decision"] for c in calls]))
+
+
 def headless(run, prompt):
     """`claude -p`: no trust dialog (docs-headless.md line 41), and PermissionRequest hooks still run; with no
     decision Claude Code denies (docs-hooks.md line 2130). For an account that has trusted no folder (Personal)."""
@@ -369,6 +401,7 @@ CASES = {
     "plan": case_plan,
     "withdraw-yes": lambda r: case_withdraw(r, b"\r", "allowed"),
     "withdraw-no": lambda r: case_withdraw(r, b"\x1b", "denied"),
+    "repeat": case_repeat,
 }
 
 

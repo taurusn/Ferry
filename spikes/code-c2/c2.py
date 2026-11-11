@@ -426,6 +426,63 @@ def case_c(run):
               and order.count("reply") == 1, order)
 
 
+TEST_PHONE = "iPhone 17 Pro"
+
+
+def case_revoke(run):
+    """(review rest R2) A reply queued behind Claude's question is not typed once the phone's Steer is turned off.
+    Two replies wait behind one ask: the phone's (code-say-as, its grant checked again before typing) and a control
+    with no phone (code-say, the path every reply took before the fix). Steer is turned off, then the ask is answered:
+    the control goes, the phone's never does."""
+    m = WS / "revoke.txt"
+    m.unlink(missing_ok=True)
+    subprocess.run([str(HOSTCTL), f"code-grant:{TEST_PHONE}:answer,steer"], check=True, capture_output=True)
+    run.log(f"GRANT {TEST_PHONE}: answer,steer")
+    try:
+        r, st = run.new(f"Use the Bash tool to run exactly this command and nothing else: touch {m.name} Then reply with one word: done.",
+                        "askFirst", name="ferry-rest-revoke")
+        run.check("started", st, json.dumps(r)[:200])
+        if not st:
+            return
+        sid = st["session"]["sessionID"]
+        ask = wait_until(lambda: next((a for a in snapshot().get("asks", []) if a.get("sessionID") == sid), None), 60, 0.1)
+        run.check("Ferry holds the Bash ask", ask, json.dumps(ask)[:200] if ask else "")
+        if not ask:
+            return
+        tp = transcript(HUMAIN, sid)
+        phone_text = "Then also reply with the word MANGO."
+        control_text = "Then also reply with the word KIWI."
+        rs = hook(run.log, "code-say-as", f"{TEST_PHONE}|" + json.dumps({"session": ref(HUMAIN, sid), "text": phone_text}, separators=(",", ":")), timeout=30)
+        run.check("the phone's reply came back queued", (rs or {}).get("value", {}).get("codeSaid", {}).get("_0") == "queued", json.dumps(rs))
+        rc = hook(run.log, "code-say", {"session": ref(HUMAIN, sid), "text": control_text}, timeout=30)
+        run.check("the control reply came back queued", (rc or {}).get("value", {}).get("codeSaid", {}).get("_0") == "queued", json.dumps(rc))
+        t_revoke = time.monotonic()
+        subprocess.run([str(HOSTCTL), f"code-grant:{TEST_PHONE}:answer"], check=True, capture_output=True)
+        run.log(f"REVOKE {TEST_PHONE}: Steer off (answer only)")
+        refused = wait_until(lambda: "not sent: the phone may no longer steer" in hostlog_since(run.logmark), 10, 0.1)
+        run.result["refused_after_seconds"] = round(time.monotonic() - t_revoke, 2)
+        run.check("the phone's reply was let go within 1.5 s of the revoke", refused and time.monotonic() - t_revoke <= 1.5,
+                  f"{run.result['refused_after_seconds']}s")
+        payload = json.dumps({"askID": ask["id"], "digest": ask["digest"], "decision": {"allowOnce": {}}}, separators=(",", ":"))
+        subprocess.run([str(HOSTCTL), "code-answer:" + payload], check=True, capture_output=True)
+        run.log("ANSWER allowOnce through code-answer")
+        run.check("revoke.txt created after the answer", wait_until(m.exists, 30), str(m))
+        ctl = wait_until(lambda: [p for p in prompts(tp) if p[1] and " ".join(p[1].split()) == control_text], 60)
+        run.check("the control reply (no phone check) went once the ask was answered", ctl and len(ctl) == 1, json.dumps(ctl))
+        said = wait_until(lambda: [t for t in assistant_texts(tp) if "KIWI" in t.upper()], 60)
+        run.check("Claude answered the control", said, said)
+        time.sleep(5)
+        mango = [p for p in prompts(tp) if p[1] and "MANGO" in p[1]] + [l for l in lines(tp) if l.get("type") == "queue-operation" and "MANGO" in json.dumps(l)]
+        run.check("the phone's reply never reached the session", not mango, json.dumps(mango)[:300])
+        log = hostlog_since(run.logmark)
+        run.check("host log: the phone's reply refused, the control delivered",
+                  "not sent: the phone may no longer steer" in log and "delivered" in log,
+                  [l for l in log.splitlines() if "code say" in l or "code note" in l][-8:])
+    finally:
+        subprocess.run([str(HOSTCTL), f"code-grant:{TEST_PHONE}:"], check=True, capture_output=True)
+        run.log(f"GRANT {TEST_PHONE}: off")
+
+
 def case_d(run):
     """(d) Interrupt, then stop, on a background session; the transcript and the live list show each."""
     # A standalone long sleep is blocked by Claude Code itself (seen 14:41); ten short ones keep the turn busy.
@@ -625,7 +682,7 @@ def wait_host(log):
     return False
 
 
-CASES = {"home": case_home, "latest": case_latest, "bigread": case_bigread, "a": case_a, "f": case_f, "b": case_b, "c": case_c, "d": case_d, "e": case_e, "folders": case_folders, "g": case_g}
+CASES = {"revoke": case_revoke, "home": case_home, "latest": case_latest, "bigread": case_bigread, "a": case_a, "f": case_f, "b": case_b, "c": case_c, "d": case_d, "e": case_e, "folders": case_folders, "g": case_g}
 
 
 def main():

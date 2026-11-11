@@ -48,6 +48,10 @@ struct WireCommandsTests {
         .codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
         .codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), size: CodeTermSize(cols: 58, rows: 30))),
         .codeTermResize(id: 3, size: CodeTermSize(cols: 120, rows: 24)), .codeTermClose(id: 3),
+        .codeBringHere(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
+        .codeCommands(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
+        .codeControl(CodeControl(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), model: "haiku")),
+        .codeWatchSession(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), true),
     ]
 
     static func caseName(_ c: Command) -> String {
@@ -100,10 +104,14 @@ struct WireCommandsTests {
         case .codeTermOpen: "codeTermOpen"
         case .codeTermResize: "codeTermResize"
         case .codeTermClose: "codeTermClose"
+        case .codeBringHere: "codeBringHere"
+        case .codeCommands: "codeCommands"
+        case .codeControl: "codeControl"
+        case .codeWatchSession: "codeWatchSession"
         }
     }
 
-    static let commandCaseCount = 48
+    static let commandCaseCount = 52
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -154,6 +162,10 @@ struct WireCommandsTests {
             (.codeNew(CodeNewSession(account: "a", folder: "f", prompt: "p", care: .auto)), .codeSteer), (.codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
             (.codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "a", sessionID: "s"), size: CodeTermSize(cols: 80, rows: 24))), .codeTerminal),
             (.codeTermResize(id: 1, size: CodeTermSize(cols: 80, rows: 24)), .codeTerminal), (.codeTermClose(id: 1), .codeTerminal),
+            (.codeBringHere(CodeSessionRef(account: "a", sessionID: "s")), .codeSteer),
+            (.codeCommands(CodeSessionRef(account: "a", sessionID: "s")), .codeAnswer),
+            (.codeControl(CodeControl(session: CodeSessionRef(account: "a", sessionID: "s"), mode: "plan")), .codeSteer),
+            (.codeWatchSession(CodeSessionRef(account: "a", sessionID: "s"), true), .codeAnswer),
         ]
         #expect(Set(expected.map { Self.caseName($0.0) }).count == Self.commandCaseCount)
         for (c, p) in expected { #expect(c.requiredPermission == p, "\(c)") }
@@ -220,6 +232,9 @@ struct WireCommandsTests {
         .codeFolders([CodeFolder(path: "/Users/x/p", account: "~/.claude-humain", lastUsed: Date(timeIntervalSince1970: 1_794_000_000), trusted: true)]),
         .codeHistory([CodePastSession(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), title: "Fix", folder: "/Users/x/p", lastPrompt: nil, lastActive: Date(timeIntervalSince1970: 1_794_000_000), running: false)]),
         .codeTermOpened(CodeTermOpened(id: 7, backgroundID: "6cb90cb2", size: CodeTermSize(cols: 58, rows: 30))),
+        .codeCommands(CodeCommandList(commands: [CodeSlashCommand(name: "compact", hint: "[instructions]", description: "Free up context", source: .builtin)],
+                                      fromSession: false, at: Date(timeIntervalSince1970: 1_794_000_000))),
+        .codeControlled(CodeControlled(said: "Set model to Haiku 5.5 for this session only")),
     ]
 
     static func valueName(_ v: ReplyValue) -> String {
@@ -244,12 +259,14 @@ struct WireCommandsTests {
         case .codeFolders: "codeFolders"
         case .codeHistory: "codeHistory"
         case .codeTermOpened: "codeTermOpened"
+        case .codeCommands: "codeCommands"
+        case .codeControlled: "codeControlled"
         }
     }
 
     @Test("every reply value and every failure kind round trips")
     func replies() throws {
-        #expect(Set(Self.values.map(Self.valueName)).count == 20)
+        #expect(Set(Self.values.map(Self.valueName)).count == 22)
         for (i, v) in Self.values.enumerated() {
             let r = Reply(id: UInt32(i), result: .success(v))
             #expect(try WireJSON.decode(Reply.self, from: WireJSON.encode(r)) == r, "\(v)")

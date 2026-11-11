@@ -80,13 +80,23 @@ public enum Command: Codable, Sendable, Equatable {
     case codeTermResize(id: UInt32, size: CodeTermSize)
     /// Leaving the terminal detaches; the session keeps running (CODE-TERM-3, spike S3).
     case codeTermClose(id: UInt32)
+    // Lane rest (PRD-code CODE-SAY-3, 4, CODE-CMD-1 to 6). Sent only to a Mac whose welcome lists `codeControlsFeature`.
+    /// A session living in an iTerm window goes to the background (`/bg` written to its iTerm session by tty); the
+    /// reply is the background session it continues as (CODE-SAY-4, spike S4).
+    case codeBringHere(CodeSessionRef)
+    /// Everything after the `/` for this session's folder and account (CODE-CMD-1).
+    case codeCommands(CodeSessionRef)
+    /// Model, effort or permission mode for this session only (CODE-SAY-3, CODE-CMD-4).
+    case codeControl(CodeControl)
+    /// Watch this session by hand, or stop (CODE-WATCH-1). Sent only to a Mac whose welcome lists `codeProgressFeature`.
+    case codeWatchSession(CodeSessionRef, Bool)
 
     /// Commands that change something on the Mac; the phone never resends these after a reconnect.
     public var changesState: Bool {
         switch self {
         case .getVolume, .listOutputDevices, .nowPlaying, .listRunningApps, .listInstalledApps, .appIcon, .systemStatus,
              .listShortcuts, .copyFromMac, .requestKeyframe, .codeWatch, .codeRead, .codeFollow, .codeFolders, .codeHistory,
-             .codeTermResize, .codeTermClose:
+             .codeTermResize, .codeTermClose, .codeCommands, .codeWatchSession:
             false
         default:
             true
@@ -97,7 +107,8 @@ public enum Command: Codable, Sendable, Equatable {
     public var isCode: Bool {
         switch self {
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeFolders,
-             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose: true
+             .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands,
+             .codeControl, .codeWatchSession: true
         default: false
         }
     }
@@ -138,9 +149,10 @@ public enum Command: Codable, Sendable, Equatable {
         case .openBulk: .files
         case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
         // Steer is checked by the Mac against the ask itself (CodeDecision.needsSteer with its questions).
-        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory: .codeAnswer
-        // The phone's own words or a session started or stopped: Steer, which also needs Answer (normalizedForCode).
-        case .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeResume: .codeSteer
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory, .codeCommands, .codeWatchSession: .codeAnswer
+        // The phone's own words or a session started, stopped, moved or switched: Steer, which also needs Answer
+        // (normalizedForCode).
+        case .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
         // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
         case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
         }
@@ -305,6 +317,8 @@ public enum ReplyValue: Codable, Sendable, Equatable {
     case codeFolders([CodeFolder])
     case codeHistory([CodePastSession])
     case codeTermOpened(CodeTermOpened)
+    case codeCommands(CodeCommandList)
+    case codeControlled(CodeControlled)
 }
 
 public struct Reply: Codable, Sendable, Equatable {

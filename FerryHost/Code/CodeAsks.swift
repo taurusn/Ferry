@@ -213,17 +213,19 @@ enum CodeAsks {
         return (try? JSONSerialization.data(withJSONObject: out, options: [.withoutEscapingSlashes])) ?? Data()
     }
 
-    /// What the pill and the history say: "allowed git push", "answered a question".
-    static func phrase(_ d: CodeDecision, ask: CodeAsk) -> String {
+    /// What the pill says: "allowed git push", "answered a question". History passes `target: false` and keeps only
+    /// the verb, because it records the input as a digest, never its text (CODE-HOST-4; review rest R4).
+    static func phrase(_ d: CodeDecision, ask: CodeAsk, target named: Bool = true) -> String {
         let target: String = {
-            if let i = ask.input, i.kind == .command { return String(i.text.prefix(40)) }
-            if let p = ask.input?.path { return (p as NSString).lastPathComponent }
-            return ask.tool
+            guard named else { return "" }
+            if let i = ask.input, i.kind == .command { return " " + String(i.text.prefix(40)) }
+            if let p = ask.input?.path { return " " + (p as NSString).lastPathComponent }
+            return " " + ask.tool
         }()
         switch d {
-        case .allowOnce, .allowAndAuto: return "allowed \(target)"
-        case .allowAlways: return "always allowed \(target)"
-        case .deny: return "denied \(target)"
+        case .allowOnce, .allowAndAuto: return "allowed\(target)"
+        case .allowAlways: return "always allowed\(target)"
+        case .deny: return "denied\(target)"
         case .answers: return "answered a question"
         case .approvePlan: return "approved a plan"
         case .keepPlanning: return "sent a plan back"

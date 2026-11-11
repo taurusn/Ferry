@@ -12,6 +12,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,8 +86,53 @@ static int write_all(int fd, const char *p, size_t n) {
     return 1;
 }
 
+/* MCP mode (lane rest, CODE-PROG-6): `ferry-hook <socket> mcp` is the stdio command of Ferry's `report_progress` MCP
+ * server. It checks the peer as for hooks, sends one header line, then relays stdin to Ferry Host and Ferry Host's
+ * answers to stdout until either side ends; Ferry Host speaks the protocol. No Ferry Host: it exits at once and Claude
+ * Code lists the server as failed, while the session carries on. */
+static int relay(int fd) {
+    char header[2300], config[2048];
+    json_escape(getenv("CLAUDE_CONFIG_DIR"), config, sizeof config);
+    int hn = snprintf(header, sizeof header, "{\"v\":1,\"mode\":\"mcp\",\"config\":\"%s\",\"ppid\":%d}\n", config, (int)getppid());
+    if (hn <= 0 || (size_t)hn >= sizeof header || !write_all(fd, header, (size_t)hn)) return 0;
+    struct pollfd p[2] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
+    int inOpen = 1;
+    for (;;) {
+        p[0].fd = inOpen ? 0 : -1;
+        p[0].revents = p[1].revents = 0;
+        int r = poll(p, 2, -1);
+        if (r < 0) { if (errno == EINTR) continue; return 0; }
+        if (inOpen && (p[0].revents & (POLLIN | POLLHUP))) {
+            ssize_t n = read(0, buf, sizeof buf);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) { inOpen = 0; shutdown(fd, SHUT_WR); }
+            else if (!write_all(fd, buf, (size_t)n)) return 0;
+        }
+        if (p[1].revents & (POLLIN | POLLHUP | POLLERR)) {
+            ssize_t n = read(fd, buf, sizeof buf);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return 0;
+            if (!write_all(1, buf, (size_t)n)) return 0;
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) return 0;
+    if (strcmp(argv[2], "mcp") == 0) {
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) return 0;
+        struct sockaddr_un addr;
+        memset(&addr, 0, sizeof addr);
+        addr.sun_family = AF_UNIX;
+        if (strlen(argv[1]) >= sizeof addr.sun_path) return 0;
+        strncpy(addr.sun_path, argv[1], sizeof addr.sun_path - 1);
+        int one = 1;
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+        if (connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) return 0;
+        if (!peer_is_ferry_host(fd)) return 0;
+        return relay(fd);
+    }
     int async = strcmp(argv[2], "async") == 0;
 
     size_t n = 0;

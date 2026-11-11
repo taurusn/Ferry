@@ -8,7 +8,7 @@ import FerryKit
 /// only, for 30 days, newest 2,000 at most. Inputs are kept as digests, never their text.
 final class CodeHistory: Sendable {
     enum Kind: String, Codable, Sendable {
-        case answer, reply, start, resume, stop, interrupt, terminal
+        case answer, reply, start, resume, stop, interrupt, terminal, bring, control, watch
     }
 
     struct Entry: Codable, Sendable, Identifiable, Equatable {

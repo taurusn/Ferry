@@ -177,7 +177,7 @@ final class ControlSession: @unchecked Sendable {
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
-            features: oneShot ? nil : [codeFeature, codeTerminalFeature])
+            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature])
         channel.send(.welcome, json: welcome)
         if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
         send(event: .typingEpoch(core.currentEpoch))
@@ -377,7 +377,7 @@ final class ControlSession: @unchecked Sendable {
                 self?.reply(env.id, result)
                 self?.logCode(.answer, account: ask?.account ?? "", session: ask?.sessionID, tool: ask?.tool,
                               digest: String((ask?.digest ?? answer.digest).prefix(12)),
-                              what: ask.map { CodeAsks.phrase(answer.decision, ask: $0) } ?? "answered", result)
+                              what: ask.map { CodeAsks.phrase(answer.decision, ask: $0, target: false) } ?? "answered", result)
             }
         // C2 (PRD-code 6.4 to 6.6). Each runs off this queue; a reply waits for the transcript (up to about 30 s).
         case .codeRead(let ref, let before, let limit):
@@ -387,7 +387,8 @@ final class ControlSession: @unchecked Sendable {
             let ok = core.code.follow(ref, for: ObjectIdentifier(self)) { [weak self] delta in self?.sendCodeEntries(delta) }
             reply(env.id, ok ? .success(.done) : .failure(CommandFailure(.notFound, "That account is not on this Mac.")))
         case .codeSay(let say):
-            core.code.say(say) { [weak self] r in
+            let core = core, phoneID = phone.id
+            core.code.say(say, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
                 self?.reply(env.id, r)
                 let what: String
                 if case .success(.codeSaid(.queued)) = r { what = "sent a reply, held until Claude's question is answered" } else { what = "sent a reply" }
@@ -427,6 +428,29 @@ final class ControlSession: @unchecked Sendable {
         case .codeHistory(let account, let query):
             let service = core.code
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.history(account, query: query)) }
+        // Lane rest: Bring here, the command list, the quick controls (CODE-SAY-3, 4, CODE-CMD-1 to 6).
+        case .codeBringHere(let ref):
+            core.code.bringHere(ref) { [weak self] r in
+                self?.reply(env.id, r)
+                self?.logCode(.bring, account: ref.account, session: ref.sessionID, what: "brought the session here", r)
+            }
+        case .codeCommands(let ref):
+            let service = core.code
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.commands(ref)) }
+        case .codeControl(let c):
+            let core = core, phoneID = phone.id
+            core.code.control(c, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
+                self?.reply(env.id, r)
+                var what: [String] = []
+                if let m = c.model { what.append("model \(m)") }
+                if let e = c.effort { what.append("effort \(e)") }
+                if let m = c.mode { what.append("mode \(m)") }
+                self?.logCode(.control, account: c.session.account, session: c.session.sessionID,
+                              what: "switched \(what.joined(separator: ", ")) for the session", r)
+            }
+        case .codeWatchSession(let ref, let on):
+            core.code.watchSession(ref, on)
+            reply(env.id, .success(.done))
         // C3: the terminal (PRD-code 6.7). One per phone; a new open ends the old one.
         case .codeTermOpen(let o):
             openTerminal(o, requestID: env.id)
@@ -509,7 +533,7 @@ final class ControlSession: @unchecked Sendable {
         case .codeAnswer(let a):
             let ask = core.code.heldAsk(a.askID)
             logCode(.answer, account: ask?.account ?? "", session: ask?.sessionID, tool: ask?.tool, digest: String(a.digest.prefix(12)),
-                    what: ask.map { CodeAsks.phrase(a.decision, ask: $0) } ?? "answered", .failure(f))
+                    what: ask.map { CodeAsks.phrase(a.decision, ask: $0, target: false) } ?? "answered", .failure(f))
         case .codeSay(let x): logCode(.reply, account: x.session.account, session: x.session.sessionID, digest: CodeHistory.digest(x.text), what: "sent a reply", .failure(f))
         case .codeInterrupt(let r): logCode(.interrupt, account: r.account, session: r.sessionID, what: "interrupted the turn", .failure(f))
         case .codeStop(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "stopped the session", .failure(f))
@@ -517,6 +541,8 @@ final class ControlSession: @unchecked Sendable {
                                       what: "started a session in \((n.folder as NSString).lastPathComponent)", .failure(f))
         case .codeResume(let r): logCode(.resume, account: r.account, session: r.sessionID, what: "resumed the session", .failure(f))
         case .codeTermOpen(let o): logCode(.terminal, account: o.session.account, session: o.session.sessionID, what: "opened the terminal", .failure(f))
+        case .codeBringHere(let r): logCode(.bring, account: r.account, session: r.sessionID, what: "brought the session here", .failure(f))
+        case .codeControl(let c): logCode(.control, account: c.session.account, session: c.session.sessionID, what: "switched the session's settings", .failure(f))
         default: break
         }
     }

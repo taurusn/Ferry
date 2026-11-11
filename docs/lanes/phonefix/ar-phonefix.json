@@ -1,0 +1,7 @@
+{
+"Bring here works for sessions in iTerm. For %@, type at the Mac.": "النقل إلى هنا يعمل لجلسات iTerm. في %@، اكتب على الـ Mac.",
+"Bringing it here needs Steer. Turn it on at the Mac.": "نقلها إلى هنا يحتاج إذن التوجيه. شغّله من الـ Mac.",
+"This session runs in %@. Ferry shows a session's terminal once it runs in the background on the Mac, and only iTerm sessions can be brought there from the phone. Type at the Mac instead.": "هذه الجلسة تعمل في %@. يعرض Ferry طرفية الجلسة حين تعمل في الخلفية على الـ Mac، ولا تُنقل إلى هنا من الهاتف إلا جلسات iTerm. اكتب على الـ Mac بدلاً من ذلك.",
+"This session runs in %@. Ferry shows a session's terminal once it runs in the background on the Mac. Bring it here to open it, or type at the Mac.": "هذه الجلسة تعمل في %@. يعرض Ferry طرفية الجلسة حين تعمل في الخلفية على الـ Mac. انقلها إلى هنا لتفتحها، أو اكتب على الـ Mac.",
+"Typed at the Mac: %@": "ما كُتب على الـ Mac: %@"
+}

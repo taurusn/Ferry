@@ -5,10 +5,17 @@ import FerryKit
 /// `claude attach <id>` in a pseudo-terminal Ferry Host owns (CODE-SAY-1, spike S3). A thread drains its output from
 /// the first byte until Ferry lets go, whatever it is: a reader that stalls makes attach stop reading keys (S3).
 /// Letting go hangs up the terminal; the session keeps running (S3: attaching posts no turn).
+///
+/// Spawned like the phone's terminal (`PhoneTerminal.spawn`), so attach sees SIGHUP and a detach is a clean hang-up,
+/// not a SIGKILL after 2.5 s (C3 finding). The descriptor closes once, after the reader has stopped and under the
+/// write lock, so a key can never reach a descriptor number the system has handed to something else (review rest R3).
 final class AttachTerminal: @unchecked Sendable {
     let pid: pid_t
     private let fd: Int32
     private let lock = NSLock()
+    /// Held while writing and while closing the descriptor.
+    private let writeLock = NSLock()
+    private var fdOpen = true
     private var total = 0
     private var firstOutput: Date?
     private var lastOutput = Date.distantPast
@@ -16,36 +23,17 @@ final class AttachTerminal: @unchecked Sendable {
     private var stopping = false
     private let started = Date()
 
-    init?(claude: String, id: String, env: [String: String]) {
-        let args = [claude, "attach", id]
-        // Everything the child needs is built before the fork; after it the child only closes files and execs.
-        let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: args.count + 1)
-        for (i, a) in args.enumerated() { argv[i] = strdup(a) }
-        argv[args.count] = nil
-        let pairs = env.map { "\($0.key)=\($0.value)" }
-        let envp = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: pairs.count + 1)
-        for (i, p) in pairs.enumerated() { envp[i] = strdup(p) }
-        envp[pairs.count] = nil
-        defer {
-            for i in 0..<args.count { free(argv[i]) }
-            argv.deallocate()
-            for i in 0..<pairs.count { free(envp[i]) }
-            envp.deallocate()
+    /// Every read, in order, on the reader's thread (the quick controls read the screen through it).
+    private let onOutput: (@Sendable (Data) -> Void)?
+
+    init?(claude: String, id: String, env: [String: String], size: CodeTermSize = CodeTermSize(cols: 120, rows: 40),
+          onOutput: (@Sendable (Data) -> Void)? = nil) {
+        guard let (child, master) = PhoneTerminal.spawn([claude, "attach", id], env: env, size: size) else {
+            return nil
         }
-        let maxFD = min(getdtablesize(), 4096)
-        var ws = winsize(ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0)
-        var master: Int32 = -1
-        let child = forkpty(&master, nil, nil, &ws)
-        if child == 0 {
-            // Ferry Host's own files (sockets, the hook listener) never reach attach.
-            var f: Int32 = 3
-            while f < maxFD { close(f); f += 1 }
-            execve(argv[0], argv, envp)
-            _exit(127)
-        }
-        guard child > 0, master >= 0 else { return nil }
         pid = child
         fd = master
+        self.onOutput = onOutput
         let t = Thread { [self] in drain() }
         t.name = "ferry.host.code.attach"
         t.start()
@@ -71,6 +59,7 @@ final class AttachTerminal: @unchecked Sendable {
                 if firstOutput == nil { firstOutput = now }
                 lastOutput = now
                 lock.unlock()
+                onOutput?(Data(buf[0..<n]))
             } else if n < 0, errno == EINTR || errno == EAGAIN {
                 continue
             } else {
@@ -79,8 +68,19 @@ final class AttachTerminal: @unchecked Sendable {
         }
         lock.lock()
         ended = true
+        let stop = stopping
         lock.unlock()
-        close(fd)
+        // Attach gone by itself: the descriptor stays open (writes fail on it) until `detach`, which closes it.
+        if stop { closeFD() }
+    }
+
+    private func closeFD() {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        if fdOpen {
+            fdOpen = false
+            Darwin.close(fd)
+        }
     }
 
     var bytesRead: Int { lock.lock(); defer { lock.unlock() }; return total }
@@ -107,14 +107,21 @@ final class AttachTerminal: @unchecked Sendable {
     /// Writes all of `data`, in small pieces so a long paste never overfills the terminal's input queue at once.
     @discardableResult
     func write(_ data: Data) -> Bool {
-        guard !isEnded else { return false }
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard fdOpen, !isEnded else { return false }
         var ok = true
         data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             var off = 0
+            var spins = 0
             while off < raw.count {
                 let n = Darwin.write(fd, base + off, min(1024, raw.count - off))
-                if n < 0 { if errno == EINTR || errno == EAGAIN { usleep(5_000); continue }; ok = false; return }
+                if n < 0 {
+                    if errno == EINTR || errno == EAGAIN, spins < 400 { spins += 1; usleep(5_000); continue }
+                    ok = false
+                    return
+                }
                 off += n
             }
         }
@@ -136,7 +143,10 @@ final class AttachTerminal: @unchecked Sendable {
         }
         lock.lock()
         stopping = true
+        let done = ended
         lock.unlock()
+        // The reader closes it on its way out; if it already left, close it here.
+        if done { closeFD() }
     }
 }
 
@@ -194,6 +204,8 @@ final class CodeRunner: @unchecked Sendable {
         var place: @Sendable (CodeSessionRef, Int32) -> String
         var changed: @Sendable (String) -> Void
         var note: @Sendable (CodeSessionRef, CodeEntry) -> Void
+        /// The session's working folder as the list knows it.
+        var folder: @Sendable (CodeSessionRef) -> String? = { _ in nil }
     }
 
     private let context: @Sendable () -> Context
@@ -246,7 +258,12 @@ final class CodeRunner: @unchecked Sendable {
 
     // MARK: Reply (CODE-SAY-1)
 
-    func say(_ s: CodeSay, done: @escaping Done) {
+    /// Whether the phone may still put its words into a session right now: nil when it may, else why not. A reply
+    /// can wait up to 10 minutes behind Claude's question; a grant turned off or a Mac locked meanwhile must stop it
+    /// (CODE-SET-5: revoking stops anything using it; CODE-SET-6: Steer needs the Mac unlocked; review rest R2).
+    typealias Allowed = @Sendable () -> String?
+
+    func say(_ s: CodeSay, allowed: @escaping Allowed = { nil }, done: @escaping Done) {
         let key = "\(s.session.account)/\(s.session.sessionID)"
         lock.lock()
         let lane = lanes[key] ?? DispatchQueue(label: "ferry.host.code.say", qos: .userInitiated, target: work)
@@ -257,14 +274,14 @@ final class CodeRunner: @unchecked Sendable {
         // An earlier reply to this session still waits: this one waits behind it, and the phone hears so at once.
         if ahead > 0 { done(.success(.codeSaid(.queued))) }
         lane.async { [self] in
-            runSay(s, replied: ahead > 0, done: done)
+            runSay(s, replied: ahead > 0, allowed: allowed, done: done)
             lock.lock()
             pending[key, default: 1] -= 1
             lock.unlock()
         }
     }
 
-    private func runSay(_ s: CodeSay, replied alreadyReplied: Bool, done: @escaping Done) {
+    private func runSay(_ s: CodeSay, replied alreadyReplied: Bool, allowed: Allowed, done: @escaping Done) {
         let ctx = context()
         let ref = s.session
         var replied = alreadyReplied
@@ -304,8 +321,15 @@ final class CodeRunner: @unchecked Sendable {
             if Self.waiting(e) { return false }
             return !ctx.holds(ref)
         }
+        /// Nil to go on; a failure when the phone may no longer steer.
+        func stillAllowed() -> CommandFailure? {
+            guard let why = allowed() else { return nil }
+            HostLog.write("\(tag) not sent: the phone may no longer steer")
+            return CommandFailure(.notPermitted, why)
+        }
         func waitClear() -> Bool {
             while Date() < deadline {
+                if stillAllowed() != nil { return false }
                 if clear() { return true }
                 if queuedAt == nil {
                     queuedAt = Date()
@@ -319,6 +343,7 @@ final class CodeRunner: @unchecked Sendable {
 
         while true {
             guard waitClear() else {
+                if let f = stillAllowed() { return finish(.failure(f)) }
                 return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
             }
             if term == nil {
@@ -333,6 +358,7 @@ final class CodeRunner: @unchecked Sendable {
             if url == nil { url = Transcripts.find(sessionID: ref.sessionID, in: account) }
             if mark == nil { mark = url.map(Self.size) }
             if ctx.holds(ref) { continue }
+            if let f = stillAllowed() { return finish(.failure(f)) }
             // The reply whole, as one bracketed paste; then the guard again; then Enter.
             t.write("\u{1b}[200~" + text + "\u{1b}[201~")
             Thread.sleep(forTimeInterval: 0.15)
@@ -341,12 +367,21 @@ final class CodeRunner: @unchecked Sendable {
                 // line and send the reply again whole.
                 HostLog.write("\(tag) ask arrived after the paste; Enter held back")
                 guard waitClear() else {
+                    if let f = stillAllowed() {
+                        // The paste waits on the line unsent: take it back off before letting go.
+                        t.write(String(repeating: "\u{15}\u{7f}", count: text.filter { $0 == "\n" }.count) + "\u{15}")
+                        return finish(.failure(f))
+                    }
                     return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
                 }
                 let lines = text.filter { $0 == "\n" }.count
                 t.write(String(repeating: "\u{15}\u{7f}", count: lines) + "\u{15}")
                 Thread.sleep(forTimeInterval: 0.2)
                 continue
+            }
+            if let f = stillAllowed() {
+                t.write(String(repeating: "\u{15}\u{7f}", count: text.filter { $0 == "\n" }.count) + "\u{15}")
+                return finish(.failure(f))
             }
             t.write("\r")
             HostLog.write("\(tag) sent\(queuedAt == nil ? "" : String(format: " after %.1fs in the queue", Date().timeIntervalSince(queuedAt!)))")
@@ -595,7 +630,11 @@ final class CodeRunner: @unchecked Sendable {
         // The phone waits 60 s for codeNew and codeResume: every wait here ends by 50 s.
         let deadline = t0.addingTimeInterval(50)
         let (code, out, err) = CodeLaunch.run(claude, args, env: env, cwd: folder, timeout: 30)
-        let shown = args.map { $0.count > 40 ? String($0.prefix(40)) + "\u{2026}" : $0 }.joined(separator: " ")
+        // Flags only: the prompt and the name are the owner's words and stay out of the log (review rest R4).
+        var shownArgs = args
+        if resumed == nil, !shownArgs.isEmpty { shownArgs[shownArgs.count - 1] = "<prompt>" }
+        if let i = shownArgs.firstIndex(of: "--name"), i + 1 < shownArgs.count { shownArgs[i + 1] = "<name>" }
+        let shown = shownArgs.joined(separator: " ")
         HostLog.write(String(format: "code start %@ in %@: exit=%d %.1fs out=%@ err=%@", account.name, ClaudeEnvironment.tilde(URL(fileURLWithPath: folder)),
                              code, Date().timeIntervalSince(t0), Self.oneLine(out), Self.oneLine(err)) + " args=\(shown)")
         if (out + err).contains("Workspace not trusted") {

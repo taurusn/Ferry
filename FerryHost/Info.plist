@@ -17,7 +17,7 @@
 	<key>NSHumanReadableCopyright</key><string>Hatim Alshehri</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Ferry Host lets your phone find this Mac on the local network.</string>
 	<key>NSBonjourServices</key><array><string>_ferry._tcp</string></array>
-	<key>NSAppleEventsUsageDescription</key><string>Ferry Host uses this to restart or shut down the Mac and to show what Music and Spotify are playing, when your phone asks.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Ferry Host uses this to restart or shut down the Mac, to show what Music and Spotify are playing, and to move a Claude Code session from an iTerm window to the background, when your phone asks.</string>
 	<key>ATSApplicationFontsPath</key><string>.</string>
 </dict>
 </plist>

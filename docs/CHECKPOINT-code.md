@@ -78,8 +78,35 @@ One fresh lane, brief `docs/lanes/c4/BRIEF.md`, log `docs/lanes/c4/LOG.md`; Hati
 
 **C4 closed on the simulator; its iPhone half is Hatim's.** Nothing committed. Test sessions stopped and removed; `~/Desktop/.ferry-c4` removed. The test phone keeps Follow focus off (so no test tap can type into his front app).
 
-## Next step
+## Next step (rewritten 20:25 by lane rest)
+Hatim, at the Mac: (1) plug in Eight and run the install command in Stretch 5; (2) Settings, Claude Code, Progress tool, Add… if he wants Claude to report progress; (3) the 15-minute check `docs/lanes/c4/IPHONE-CHECKLIST.md`, now with the palette, the chips, Bring here and the status table; (4) his APNs key (.p8) for lock-screen alerts and the island (spikes S10, S13); (5) commit go for the lane rest work (nothing committed since `456cc34`).
+
+## Next step (17:40, before lane rest)
 Hatim, at the Mac, in this order: (1) Ferry Host, Settings, Phones, his iPhone: Claude Code see and answer, steer (terminal if wanted); (2) the 15-minute check `docs/lanes/c4/IPHONE-CHECKLIST.md`; (3) his APNs key (.p8) for lock-screen alerts (spike S13); (4) commit go for the Ferry Code work (C1 to C4, nothing committed). If Ferry is not yet on Eight: plug it in and run `xcrun devicectl device install app --device 00008130-000E719C2E3A001C build/DerivedData/Build/Products/Debug-iphoneos/Ferry.app`. Personal's sign-in ends 11-12 to 11-15 (`claude auth login` under Personal).
 
 ## On Hatim's iPhone (2026-11-10 18:04)
 Ferry with C1 to C4 installed on Eight at 17:58; his four Claude Code switches on; a real HUMAIN question answered from his phone (Ferry Host log 18:04:54 `answered by iPhone`, transcript `accept, source: hook`, reply "ANSWER Yes"). Still open on the device: the rest of `docs/lanes/c4/IPHONE-CHECKLIST.md`.
+
+## Stretch 5: lane rest, what needed no one's hands (18:08 to 20:25)
+One fresh lane, brief `docs/lanes/rest/BRIEF.md`, log `docs/lanes/rest/LOG.md`; the home line dropped 18:40 to 19:19 and about 19:25 to 19:40.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Review of C1 to C4, P0 and P1 fixed and proven | **Done**: no P0; R1 (a repeated ask withdrawn at once) and R2 (a queued reply typed after Steer was revoked or the Mac locked) fixed and proven; R3, R4, R5, R6 fixed; R7 to R13 (P3) open | `docs/reviews/code-c4-review.md`; `spikes/code-rest/watch/run.sh`; `c1.py humain` 8 cases incl. `repeat`; `c2.py` revoke, c, b, d, a, f, e; `mac_term.py`; race 31/31 |
+| 2 | Bring here, slash command palette, quick controls | **Done, Mac side proven on real sessions; phone checked on the fixture** | `spikes/code-rest/bring.py`, `controls.py`; shots `build/code-rest/shots/01` to `08`, `30`, `33`, `34` |
+| 3 | Where the work is and the watchdog, without push | **Done**, the MCP tool proven on a real session; 10-minute paths not exercised | `spikes/code-rest/progress.py`; shots `10` to `13`, `31`, `32`, `20` (Mac Settings) |
+| 4 | Anything else marked L | Not reached (see below) | |
+
+**Installed (20:23):** Ferry Host (Debug, no test hooks) in /Applications and open. **Ferry on Eight: built, not installed** (devicectl: no device at 20:24): `xcrun devicectl device install app --device 00008130-000E719C2E3A001C build/DerivedData/Build/Products/Debug-iphoneos/Ferry.app`. Nothing committed.
+
+**His clicks:** (1) Ferry Host, Settings, Claude Code, **Progress tool, Add…** (the MCP server per account and one CLAUDE.md line naming `mcp__ferry__report_progress`); (2) the first **Bring here** makes macOS ask at the Mac whether Ferry Host may control iTerm.
+
+**Left, and why:** pushes through Apple (alerts, Live Activity, island, Lock Screen, CODE-WATCH-4, CODE-PROG-8, 9, 11, 12) need his APNs key; the watchdog's reminder to Claude (CODE-WATCH-7) not built; the Linen loop needs Linen 2.1; widgets, controls and the island need the device; the phone screens of items 2 and 3 were not tapped against the live Mac. Not reached from item 4: CODE-ASK-7's Trust in the terminal from the phone, CODE-NEW-1's effort and worktree on New, CODE-HOST-3's pill check, CODE-SET-4's "Answer this one at the Mac" for policy-blocked sessions.
+
+## Lane phonefix: Hatim's two iPhone bugs (20:27 to 20:58)
+Keys inside a Code session now types where the session takes typing (reply, terminal, or Type at the Mac) instead of blind into the Mac; Code fields close the Mac keyboard; the Mac key row echoes what was typed. The switcher shows for every session; a terminal-app session's Terminal side offers Bring here (iTerm) and Type at the Mac. Log `docs/lanes/phonefix/LOG.md`, PRD-code Appendix C "Lane phonefix". Ferry for iPhone built; install on Eight: see that LOG's CHECKPOINT. Nothing committed.
+
+**APNs key (2026-11-11 10:36):** "Ferry code" key ND8QW9Q7QF (team 2U8YZJV343, APNs Sandbox & Production plus DeviceCheck) is at `~/Library/Application Support/Ferry Host/apns/AuthKey_ND8QW9Q7QF.p8` (600). Spike S13 is unblocked. Details are in `docs/lanes/apns/KEY.md`.
+
+## Push key in place (2026-11-11 10:37)
+APNs key ND8QW9Q7QF (team 2U8YZJV343, Sandbox and Production, team scoped; Hatim also ticked DeviceCheck) at `~/Library/Application Support/Ferry Host/apns/AuthKey_ND8QW9Q7QF.p8` (600 in a 700 folder; never in git or the vault; `docs/lanes/apns/KEY.md`). Items above that wait on the key are unblocked: **next is the push path** (CODE-NOTE-2 alerts encrypted to the phone with a notification service extension, CODE-PROG-12 Live Activity updates, spike S13), then the Dynamic Island and widgets (S10, with the iPhone in hand). Also open: commit go for the work after `456cc34`; Progress tool Add… in Ferry Host; the on-iPhone checklist `docs/lanes/c4/IPHONE-CHECKLIST.md`.

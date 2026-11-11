@@ -82,13 +82,15 @@ public struct CodeSessionInfo: Codable, Sendable, Equatable, Identifiable {
     /// The permission mode the transcript last recorded: default, auto, acceptEdits, plan, bypassPermissions.
     public var permissionMode: String?
     public var model: String?
+    /// Where the work is (CODE-PROG-1 to 6) and the watchdog's word on it (CODE-WATCH-1 to 9); nil from older Macs.
+    public var progress: CodeProgress?
 
     public init(account: String, sessionID: String, title: String, folder: String, branch: String?, kind: Kind, place: String,
                 state: CodeSessionState, waitingFor: String? = nil, latest: String? = nil, since: Date,
-                permissionMode: String? = nil, model: String? = nil) {
+                permissionMode: String? = nil, model: String? = nil, progress: CodeProgress? = nil) {
         self.account = account; self.sessionID = sessionID; self.title = title; self.folder = folder; self.branch = branch
         self.kind = kind; self.place = place; self.state = state; self.waitingFor = waitingFor; self.latest = latest
-        self.since = since; self.permissionMode = permissionMode; self.model = model
+        self.since = since; self.permissionMode = permissionMode; self.model = model; self.progress = progress
     }
 }
 
@@ -277,6 +279,20 @@ public enum CodeDecision: Codable, Sendable, Equatable {
     case approvePlan(mode: String?)
     /// ExitPlanMode: send it back with a note (Steer).
     case keepPlanning(note: String)
+
+    /// The answer's kind for logs, without its words: a note, an Other answer or a plan note never reaches a log
+    /// (review rest R4).
+    public var logWord: String {
+        switch self {
+        case .allowOnce: "allowOnce"
+        case .allowAlways: "allowAlways"
+        case .allowAndAuto: "allowAndAuto"
+        case .deny(let note): (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "deny" : "denyWithNote"
+        case .answers(let map): "answers(\(map.count))"
+        case .approvePlan(let mode): "approvePlan(\(mode ?? "as is"))"
+        case .keepPlanning: "keepPlanning"
+        }
+    }
 
     /// Whether this answer puts the phone's own words or settings into the session (CODE-SET-5).
     public func needsSteer(offered questions: [CodeQuestion] = []) -> Bool {

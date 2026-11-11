@@ -240,6 +240,13 @@ struct ModeBar: View {
             }
             Rectangle().fill(palette.line).frame(width: vertical ? nil : 1, height: vertical ? 1 : nil).padding(vertical ? .horizontal : .vertical, 8)
             item(icon: "keyboard", label: String(localized: "Keys"), on: model.keyboardOpen) {
+                // In an open Code session the keyboard is for the session: its reply, its terminal, or its terminal
+                // app at the Mac; the session view decides which (Hatim, 2026-11-10: typing there went to the Mac
+                // unseen).
+                if model.mode == .code, model.code.openRef != nil, !model.keyboardOpen {
+                    model.code.keysRequest += 1
+                    return
+                }
                 model.keyboardOpen.toggle()
                 if !model.keyboardOpen, let f = model.connection?.focus { KeyboardBridge.userClosed(f) }
             }

@@ -718,6 +718,14 @@ final class MacConnection {
             if !supportsTerminal {
                 throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for the terminal. Update it on the Mac."))
             }
+        case .codeWatchSession:
+            if !(supportsCode && welcome?.features?.contains(codeProgressFeature) == true) {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
+            }
+        case .codeBringHere, .codeCommands, .codeControl:
+            if !supportsControls {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
+            }
         default: break
         }
         // A Claude Code send during a reconnect waits up to 5 s for the session to come back before it fails, so a
@@ -804,6 +812,8 @@ final class MacConnection {
 
     /// The Mac serves the terminal (its welcome lists `codeTerminalFeature`).
     var supportsTerminal: Bool { supportsCode && welcome?.features?.contains(codeTerminalFeature) == true }
+    /// Bring here, the command list and the quick controls (lane rest, `codeControlsFeature`).
+    var supportsControls: Bool { supportsCode && welcome?.features?.contains(codeControlsFeature) == true }
 
     var canSendInput: Bool { state == .connected && !paused && controlledBy == nil && permissions.contains(.input) }
 }

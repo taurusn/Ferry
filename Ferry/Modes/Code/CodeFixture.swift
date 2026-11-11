@@ -61,6 +61,26 @@ enum CodeFixture {
         if let n = env["FERRY_CODE_NEW"] {
             model.openNew(n == "resume" ? .resume : .new)
         }
+        if env["FERRY_CODE_STATUS"] != nil {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                model.statusOpen = true
+            }
+        }
+        // Lane rest: `PALETTE=<query>` opens the command palette, `PICKER=model|effort|mode` a quick picker.
+        if let q = env["FERRY_CODE_PALETTE"] {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                model.openPalette(query: q == "-" ? "" : q)
+            }
+        }
+        if let p = env["FERRY_CODE_PICKER"], let kind = CodeModel.QuickPicker(rawValue: p) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                model.loadCommands()
+                model.pickerOpen = kind
+            }
+        }
         if let s = env["FERRY_CODE_ARRIVE"], let seconds = Double(s) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(seconds))
@@ -165,7 +185,17 @@ enum CodeFixture {
             CodeSessionInfo(account: personal, sessionID: "s-tests", title: "Sync retry on hotspot",
                             folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", kind: .background, place: "Background",
                             state: .working, latest: "Running make test-sync", since: now.addingTimeInterval(-11 * 60),
-                            permissionMode: "bypassPermissions", model: "claude-opus-5-5"),
+                            permissionMode: "bypassPermissions", model: "claude-opus-5-5",
+                            progress: CodeProgress(step: "Rerun the sync tests on the hotspot", done: 4, total: 6,
+                                                   nextVisible: "a green test run you can try on both phones", estimate: "about 10 min",
+                                                   reportedAt: now.addingTimeInterval(-90), added: 1,
+                                                   steps: [CodeStep(name: "Read the link code", at: now.addingTimeInterval(-10 * 60)),
+                                                           CodeStep(name: "Found the single try", at: now.addingTimeInterval(-8 * 60)),
+                                                           CodeStep(name: "Retry three times", at: now.addingTimeInterval(-5 * 60)),
+                                                           CodeStep(name: "Log the winning route", at: now.addingTimeInterval(-3 * 60))],
+                                                   lastActivity: now.addingTimeInterval(-20), contextTokens: 412_000, contextWindow: 1_000_000,
+                                                   workingSince: now.addingTimeInterval(-11 * 60), watching: true,
+                                                   watchReason: "Claude reported progress", keepingAwake: true)),
             CodeSessionInfo(account: personal, sessionID: "s-sim", title: "sim follow-up messages",
                             folder: "/Users/hatim/Desktop/sim", branch: "main", kind: .background, place: "Background",
                             state: .done, latest: "Finished", since: now.addingTimeInterval(-40 * 60)),
@@ -255,12 +285,58 @@ extension CodeFixture {
             let mode = new.care == .auto ? "default" : new.care.permissionMode
             return .codeStarted(CodeStarted(session: CodeSessionRef(account: new.account, sessionID: "s-new"), backgroundID: "b7f3c2",
                                             permissionMode: mode))
+        case .codeCommands:
+            return .codeCommands(fixtureCommands(now: now))
+        case .codeControl(let c):
+            try? await Task.sleep(for: .milliseconds(900))
+            if let m = c.model {
+                let name = fixtureCommands(now: now).models.first { $0.value == m }?.displayName ?? m
+                return .codeControlled(CodeControlled(said: "Set model to \(name) for this session only" + (c.effort.map { " with \($0) effort" } ?? "")))
+            }
+            if let e = c.effort { return .codeControlled(CodeControlled(said: "Kept model as Opus 5.5 with \(e) effort for this session only")) }
+            return .codeControlled(CodeControlled(mode: c.mode))
+        case .codeWatchSession:
+            return .done
+        case .codeBringHere(let ref):
+            try? await Task.sleep(for: .milliseconds(1100))
+            return .codeStarted(CodeStarted(session: CodeSessionRef(account: ref.account, sessionID: "s-tests"), backgroundID: "9b9dd83f"))
         case .codeResume(let ref):
             try? await Task.sleep(for: .milliseconds(700))
             return .codeStarted(CodeStarted(session: ref, backgroundID: "c19e04", permissionMode: "bypassPermissions"))
         default:
             throw CommandFailure(.unsupported, "Not in the fixture.")
         }
+    }
+
+    /// The palette's list as a HUMAIN session in a trusted folder reports it (spike S6), cut short.
+    static func fixtureCommands(now: Date) -> CodeCommandList {
+        let b: [CodeSlashCommand] = [
+            .init(name: "compact", hint: "<optional custom summarization instructions>", description: "Free up context by summarizing the conversation so far", source: .builtin),
+            .init(name: "clear", aliases: ["reset", "new"], hint: "[name]", description: "Start a new session with empty context; previous session stays available in /resume", source: .builtin),
+            .init(name: "model", hint: "<model>", description: "Set the AI model for Claude Code", source: .builtin),
+            .init(name: "effort", hint: "<low|medium|high|xhigh|max|auto>", description: "Set effort level for model usage", source: .builtin),
+            .init(name: "context", description: "Show current context usage", source: .builtin),
+            .init(name: "mcp", hint: "[reconnect|enable|disable [<server>|all]]", description: "Manage MCP servers", source: .builtin),
+            .init(name: "config", aliases: ["settings"], hint: "key=value", description: "Set a setting by key", source: .builtin),
+            .init(name: "rename", aliases: ["name"], hint: "[name]", description: "Rename the current conversation", source: .builtin),
+            .init(name: "code-review", aliases: ["review"], hint: "[low|medium|high|xhigh|max] [--fix] [<pr#>|<branch>|<path>]", description: "Review the current diff, or a PR number/branch/path target", source: .builtin),
+            .init(name: "obsidian-world", description: "Load your identity, values, priorities, and current state in one shot", source: .user),
+            .init(name: "loom-study", description: "Run a full Loom client study on any Saudi business from its website", source: .user),
+            .init(name: "vercel:deploy", description: "Deploy the current project to Vercel", source: .plugin),
+            .init(name: "resume", hint: "[session]", description: "Resume a conversation by ID or name, or open the session picker", source: .terminal),
+            .init(name: "rewind", aliases: ["checkpoint", "undo"], description: "Rewind the conversation and/or code to a previous point", source: .terminal),
+            .init(name: "exit", aliases: ["quit"], description: "Exit the CLI", source: .terminal),
+            .init(name: "background", aliases: ["bg"], hint: "[prompt]", description: "Detach the current session to run as a background agent", source: .terminal),
+        ]
+        let efforts = ["low", "medium", "high", "xhigh", "max"]
+        let models: [CodeModelOption] = [
+            .init(value: "default", displayName: "Default (recommended)", description: "Opus 5.5 · Best for everyday, complex tasks", efforts: efforts),
+            .init(value: "opus", displayName: "Opus 5.5", description: "For complex work and everyday tasks", efforts: efforts),
+            .init(value: "fable", displayName: "Fable 5.2", description: "For your toughest challenges", efforts: efforts),
+            .init(value: "sonnet", displayName: "Sonnet 5.5", description: "Most efficient for simpler tasks", efforts: efforts),
+            .init(value: "haiku", displayName: "Haiku 5.5", description: "Fastest for quick answers", efforts: efforts),
+        ]
+        return CodeCommandList(commands: b, models: models, fromSession: true, at: now)
     }
 
     @MainActor static var lastPrompt = "Start the C3 terminal view."

@@ -28,14 +28,24 @@ enum TestHooks {
                     host.stopSessions()
                 case let c where c.hasPrefix("render-settings:"):
                     // Lane c4: Settings drawn offscreen to a PNG, so no window opens on the owner's screen.
-                    let url = URL(fileURLWithPath: String(c.dropFirst(16)))
-                    // The section exactly as Settings lays it out (its scroll view would clip an offscreen render).
-                    let r = ImageRenderer(content: CodeHistorySection().environment(host).padding(40).frame(width: 680).background(Tok.paper))
-                    r.scale = 2
-                    if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                       let png = rep.representation(using: .png, properties: [:]) {
-                        try? png.write(to: url)
-                        HostLog.write("test rendered settings to \(url.path)")
+                    // `render-settings:code:<png>` draws the Claude Code section instead (lane rest: the progress tool row),
+                    // after reading Claude Code as Settings does when it opens.
+                    let code = c.dropFirst(16).hasPrefix("code:")
+                    let target = URL(fileURLWithPath: String(c.dropFirst(code ? 21 : 16)))
+                    if code { host.refreshCode() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (code ? 4 : 0)) {
+                        MainActor.assumeIsolated {
+                            // The section exactly as Settings lays it out (its scroll view would clip an offscreen render).
+                            let content = code ? AnyView(CodeSettingsSection(previewFile: .constant(nil)).environment(host))
+                                               : AnyView(CodeHistorySection().environment(host))
+                            let r = ImageRenderer(content: content.padding(40).frame(width: 680).background(Tok.paper))
+                            r.scale = 2
+                            if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                               let png = rep.representation(using: .png, properties: [:]) {
+                                try? png.write(to: target)
+                                HostLog.write("test rendered settings to \(target.path)")
+                            }
+                        }
                     }
                 default:
                     if !code(command) { HostLog.write("test hook unknown: \(command)") }
@@ -123,6 +133,17 @@ enum TestHooks {
         case "code-say":
             guard let s = decode(CodeSay.self) else { return true }
             service.say(s, done: record)
+        case "code-say-as":
+            // `code-say-as:<phone name>|<CodeSay>`: as a phone's reply, with that phone's Steer and the lock checked
+            // again before it is typed (review rest R2).
+            guard let bar = arg.firstIndex(of: "|"),
+                  let s = try? JSONDecoder().decode(CodeSay.self, from: Data(arg[arg.index(after: bar)...].utf8)),
+                  let phone = HostController.shared.phones.first(where: { $0.name == String(arg[..<bar]) }) else {
+                HostLog.write("test code-say-as: bad argument")
+                return true
+            }
+            let phoneID = phone.id
+            service.say(s, allowed: { core.codeSteerRefusal(phoneID: phoneID) }, done: record)
         case "code-interrupt":
             guard let r = decode(CodeSessionRef.self) else { return true }
             service.interrupt(r, done: record)
@@ -149,6 +170,20 @@ enum TestHooks {
             DispatchQueue.global().async { record(service.folders(arg)) }
         case "code-history":
             DispatchQueue.global().async { record(service.history(arg, query: nil)) }
+        // Lane rest: `code-bring:<ref>`, `code-commands:<ref>`, `code-control:<CodeControl>`.
+        case "code-bring":
+            guard let r = decode(CodeSessionRef.self) else { return true }
+            service.bringHere(r, done: record)
+        case "code-commands":
+            guard let r = decode(CodeSessionRef.self) else { return true }
+            DispatchQueue.global().async { record(service.commands(r)) }
+        case "code-control":
+            guard let c = decode(CodeControl.self) else { return true }
+            service.control(c, done: record)
+        case "code-watch":
+            guard let r = decode(CodeSessionRef.self) else { return true }
+            service.watchSession(r, true)
+            record(.success(.done))
         default:
             return false
         }

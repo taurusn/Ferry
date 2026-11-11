@@ -200,7 +200,8 @@ struct CodeView: View {
         let ask = s.state == .needsYou ? code.ask(forSession: s) : nil
         let body = rowBody(title: s.title, mark: s.state, ask: ask, latest: s.latest ?? s.waitingFor,
                            folder: s.folder, branch: s.branch, place: s.place,
-                           time: timeWord(s, ask: ask, now: now), account: s.account)
+                           time: timeWord(s, ask: ask, now: now), account: s.account,
+                           progress: s.state == .working || s.state == .needsYou ? s.progress : nil)
         // Any row opens its session; a needs-you row opens its card on top first (CODE-READ-1).
         Button { code.openFromList(s) } label: { body }
             .buttonStyle(.plain)
@@ -224,7 +225,7 @@ struct CodeView: View {
     }
 
     private func rowBody(title: String, mark: CodeSessionState, ask: CodeAsk?, latest: String?, folder: String,
-                         branch: String?, place: String, time: String, account: String) -> some View {
+                         branch: String?, place: String, time: String, account: String, progress: CodeProgress? = nil) -> some View {
         HStack(alignment: .top, spacing: 10) {
             CodeMark(state: mark).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
@@ -236,6 +237,13 @@ struct CodeView: View {
                 }
                 Text(verbatim: [CodeWords.ltr([CodeWords.folderName(folder), branch].compactMap { $0 }.joined(separator: " · ")), MacWords.local(place)].joined(separator: " · "))
                     .font(Tok.sans(12)).foregroundStyle(palette.quiet).lineLimit(1).truncationMode(.middle)
+                // Where the work is, in the row (CODE-PROG-10): a thin segmented bar and "4/8", only when counted.
+                if let p = progress {
+                    if let c = p.counted { CodeStepsBar(done: c.done, total: c.total, claudes: p.done != nil).padding(.top, 4) }
+                    if let n = p.notice {
+                        Text(verbatim: MacWords.local(n)).font(Tok.sans(12, medium: true)).foregroundStyle(p.alarm ? Tok.rust : palette.text)
+                    }
+                }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 6) {

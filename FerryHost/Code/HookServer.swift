@@ -69,9 +69,13 @@ final class HookServer: @unchecked Sendable {
     /// Debug test runs may accept an unsigned helper (spike harness); release builds never do.
     private let requirement: SecRequirement?
 
-    init(path: String, onCall: @escaping @Sendable (HookCall) -> Void) {
+    /// Ferry's MCP server (`ferry-hook <socket> mcp`, lane rest): a long-lived connection after the header line.
+    private let onMCP: @Sendable (MCPConnection) -> Void
+
+    init(path: String, onCall: @escaping @Sendable (HookCall) -> Void, onMCP: @escaping @Sendable (MCPConnection) -> Void = { $0.close() }) {
         self.path = path
         self.onCall = onCall
+        self.onMCP = onMCP
         var req: SecRequirement?
         SecRequirementCreateWithString(
             "identifier \"com.hatim.ferry.hook\" and anchor apple generic and certificate leaf[subject.OU] = \"2U8YZJV343\"" as CFString,
@@ -138,6 +142,22 @@ final class HookServer: @unchecked Sendable {
         let cap = (1 << 20) + 4096
         var data = Data()
         var buf = [UInt8](repeating: 0, count: 65536)
+        // The header line first: an MCP connection stays open and is handed over as it is.
+        while data.count < cap, data.firstIndex(of: 0x0A) == nil {
+            let r = read(fd, &buf, buf.count)
+            if r < 0, errno == EINTR { continue }
+            if r <= 0 { break }
+            data.append(buf, count: r)
+        }
+        if let nl = data.firstIndex(of: 0x0A),
+           let header = try? JSONSerialization.jsonObject(with: data[data.startIndex..<nl]) as? [String: Any],
+           header["mode"] as? String == "mcp" {
+            var none = timeval(tv_sec: 0, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, socklen_t(MemoryLayout<timeval>.size))
+            onMCP(MCPConnection(fd: fd, config: header["config"] as? String ?? "", claudePID: Int32(header["ppid"] as? Int ?? 0),
+                                leftover: Data(data[data.index(after: nl)...])))
+            return
+        }
         while data.count < cap {
             let r = read(fd, &buf, buf.count)
             if r < 0, errno == EINTR { continue }
@@ -166,5 +186,66 @@ final class HookServer: @unchecked Sendable {
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: tokenData] as CFDictionary, [], &code) == errSecSuccess,
               let code, let requirement else { return false }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+    }
+}
+
+/// One MCP client (a Claude Code session running Ferry's `report_progress` server through the helper): newline-delimited
+/// JSON-RPC both ways. A thread reads requests and hands each to `handle`; replies are written under a lock.
+final class MCPConnection: @unchecked Sendable {
+    let config: String
+    let claudePID: Int32
+    private let fd: Int32
+    private let lock = NSLock()
+    private var closed = false
+    private var pending: Data
+
+    init(fd: Int32, config: String, claudePID: Int32, leftover: Data) {
+        self.fd = fd; self.config = config; self.claudePID = claudePID; self.pending = leftover
+    }
+
+    /// Reads requests until the client goes; `handle` returns the reply object for a request with an id.
+    func run(_ handle: @escaping @Sendable ([String: Any]) -> [String: Any]?) {
+        let t = Thread { [self] in
+            var buf = [UInt8](repeating: 0, count: 65536)
+            while true {
+                while let nl = pending.firstIndex(of: 0x0A) {
+                    let line = Data(pending[pending.startIndex..<nl])
+                    pending = Data(pending[pending.index(after: nl)...])
+                    guard let req = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { continue }
+                    if let reply = handle(req) { send(reply) }
+                }
+                if pending.count > (1 << 20) { break }
+                let r = read(fd, &buf, buf.count)
+                if r < 0, errno == EINTR { continue }
+                if r <= 0 { break }
+                pending.append(buf, count: r)
+            }
+            close()
+        }
+        t.name = "ferry.host.code.mcp"
+        t.start()
+    }
+
+    func send(_ obj: [String: Any]) {
+        guard var data = try? JSONSerialization.data(withJSONObject: obj, options: [.withoutEscapingSlashes]) else { return }
+        data.append(0x0A)
+        lock.lock(); defer { lock.unlock() }
+        guard !closed else { return }
+        data.withUnsafeBytes { raw in
+            var off = 0
+            while off < raw.count {
+                let w = write(fd, raw.baseAddress! + off, raw.count - off)
+                if w < 0, errno == EINTR { continue }
+                if w <= 0 { break }
+                off += w
+            }
+        }
+    }
+
+    func close() {
+        lock.lock(); defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+        Darwin.close(fd)
     }
 }

@@ -240,6 +240,17 @@ final class HostController {
         }
     }
 
+    /// Ferry's progress tool and the CLAUDE.md line, with the owner's click (CODE-PROG-6).
+    func addProgressTool() {
+        do {
+            try core?.code.addProgressTool()
+            notice = "Ferry's progress tool is added. New sessions report where the work is; running ones pick it up when restarted."
+        } catch {
+            notice = error.localizedDescription
+        }
+        refreshCode()
+    }
+
     func removeCode(_ file: URL) {
         do {
             try core?.code.remove(file: file) {

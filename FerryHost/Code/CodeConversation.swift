@@ -540,7 +540,15 @@ final class CodeFollows: @unchecked Sendable {
 enum Transcripts {
     static func projects(_ a: ClaudeAccount) -> URL { a.projects.resolvingSymlinksInPath() }
 
+    static func isSessionID(_ s: String) -> Bool {
+        guard let first = s.unicodeScalars.first, s.count <= 128, CharacterSet.alphanumerics.contains(first) else { return false }
+        return s.unicodeScalars.allSatisfy { ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" || $0 == "_" }
+    }
+
     static func find(sessionID: String, in a: ClaudeAccount) -> URL? {
+        // A session id comes from the phone: letters, digits and dashes only, so it can never name a path outside
+        // the account's projects or read as a flag when resumed (review rest R5).
+        guard isSessionID(sessionID) else { return nil }
         let fm = FileManager.default
         let name = "\(sessionID).jsonl"
         guard let dirs = try? fm.contentsOfDirectory(at: projects(a), includingPropertiesForKeys: nil) else { return nil }

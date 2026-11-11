@@ -56,12 +56,17 @@ final class CodeService: @unchecked Sendable {
     private let conversations = ConversationCache()
     private var follows: CodeFollows!
     private var actions: CodeRunner!
+    private var controls: CodeControls!
+    /// Where the work is and the watchdog (lane rest, PRD-code 6.12, 6.13).
+    private let watchdog = CodeWatchdog(directory: HookInstaller.support)
+    private var lastReview = Date.distantPast
 
     init() {
         follows = CodeFollows(backgroundID: { [unowned self] ref in
             self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.bgID }
         }, running: { [unowned self] ref, step in self.followedStep(ref, step) })
         actions = CodeRunner(context: { [unowned self] in self.runnerContext() })
+        controls = CodeControls(context: { [unowned self] in self.runnerContext() })
     }
 
     // MARK: Start
@@ -69,7 +74,9 @@ final class CodeService: @unchecked Sendable {
     func start() {
         refreshEnvironment()
         queue.async { [self] in
-            let s = HookServer(path: HookInstaller.socketPath.path) { [weak self] call in self?.queue.async { self?.handle(call) } }
+            let s = HookServer(path: HookInstaller.socketPath.path, onCall: { [weak self] call in self?.queue.async { self?.handle(call) } },
+                               onMCP: { [weak self] conn in self?.serveMCP(conn) })
+            watchdog.ended = { [weak self] key, line in self?.watchEnded(key, line) }
             do { try s.start(); server = s } catch { HostLog.write("code hook socket failed: \(error)") }
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + 0.25, repeating: 0.25, leeway: .milliseconds(50))
@@ -121,6 +128,15 @@ final class CodeService: @unchecked Sendable {
         }
     }
 
+    /// Ferry's progress tool per account (CODE-PROG-6), for Settings.
+    func progressStates() -> [ProgressInstaller.State] { ProgressInstaller.states(queue.sync { env.accounts }) }
+    func progressPreview() -> String { ProgressInstaller.preview(queue.sync { env.accounts }) }
+    /// The owner's click in Settings: the server and the CLAUDE.md line for every account.
+    func addProgressTool() throws {
+        let e = queue.sync { env }
+        try ProgressInstaller.add(e.accounts, env: e)
+    }
+
     func connect(file: URL, done: (@Sendable () -> Void)? = nil) throws {
         try HookInstaller.connect(file: file)
         refreshEnvironment(done: done)
@@ -152,6 +168,12 @@ final class CodeService: @unchecked Sendable {
         case "PermissionRequest":
             hold(call, hook: hook, account: account)
             return
+        case "TaskCreated", "TaskCompleted":
+            watchdog.task("\(account.id)/\(session)", created: event == "TaskCreated")
+            publish()
+        case "StopFailure", "Notification":
+            watchdog.event("\(account.id)/\(session)", event, hook)
+            publish()
         case "PostToolUse", "PermissionDenied":
             // A held call that ran (or was blocked by auto mode) was answered elsewhere; the transcript names the
             // outcome, so these only make the watch look now.
@@ -291,7 +313,7 @@ final class CodeService: @unchecked Sendable {
             }
             addWithdrawal(CodeWithdrawal(askID: a.askID, reason: .answeredHere, outcome: outcome, by: asker.phoneName, at: Date()))
             if let w = h.watch { confirms[a.askID] = Confirm(watch: w, phone: asker.phoneName, until: Date().addingTimeInterval(15)) }
-            HostLog.write("code ask \(a.askID.prefix(8)) answered by \(asker.phoneName): \(a.decision) reached=\(reached)")
+            HostLog.write("code ask \(a.askID.prefix(8)) answered by \(asker.phoneName): \(a.decision.logWord) reached=\(reached)")
             core?.codeAnswered(phoneName: asker.phoneName, text: CodeAsks.phrase(a.decision, ask: h.ask))
             publish()
             return .success(.done)
@@ -334,7 +356,7 @@ final class CodeService: @unchecked Sendable {
         let now = Date()
         // Held asks: did the terminal answer, the countdown run out, or the session go away? (CODE-ASK-2, 3)
         for (id, h) in holds {
-            if let r = h.watch?.poll(), case let .answered(accepted, source, countdown, _) = r {
+            if let r = h.watch?.poll(bareCounts: true), case let .answered(accepted, source, countdown, _) = r {
                 if countdown { resolveHold(id, reason: .countdownBlocked, outcome: .denied) }
                 else { resolveHold(id, reason: .answeredOnMac, outcome: accepted ? .allowed : .denied) }
                 _ = source
@@ -358,6 +380,111 @@ final class CodeService: @unchecked Sendable {
             }
         }
         readListsIfDue(now)
+        // The watchdog looks every 30 s as well as on every list read (CODE-WATCH-3).
+        if now.timeIntervalSince(lastReview) > 30 { review(now) }
+    }
+
+    private func review(_ now: Date = Date()) {
+        lastReview = now
+        if watchdog.review(liveForWatchdog(), now: now) { publish() }
+    }
+
+    private func liveForWatchdog() -> [CodeWatchdog.Live] {
+        tracks.map { CodeWatchdog.Live(key: $0.key, info: $0.value.info, summary: $0.value.summary, pid: $0.value.pid) }
+    }
+
+    /// One line in History when a watch ends (CODE-WATCH-8).
+    private func watchEnded(_ key: String, _ line: String) {
+        guard let core else { return }
+        let parts = key.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        let account = env.accounts.first { $0.id == String(parts.first ?? "") }?.name ?? String(parts.first ?? "")
+        core.codeHistory.add(CodeHistory.Entry(id: UUID(), at: Date(), phoneID: "", phoneName: "Ferry Host", kind: .watch, account: account,
+                                               sessionID: parts.count > 1 ? String(parts[1]) : nil, title: tracks[key]?.info.title,
+                                               tool: nil, digest: nil, decision: "watched: \(line)", ok: true, note: nil))
+    }
+
+    /// Watch this session by hand, or stop (CODE-WATCH-1).
+    func watchSession(_ ref: CodeSessionRef, _ on: Bool) {
+        queue.async { [self] in
+            watchdog.setByHand("\(ref.account)/\(ref.sessionID)", on)
+            review()
+            publish()
+        }
+    }
+
+    // MARK: Ferry's MCP server: report_progress (CODE-PROG-6, spike S12)
+
+    nonisolated(unsafe) static let progressTool: [String: Any] = [
+        "name": "report_progress",
+        "description": "Tell Hatim's phone where this work stands, so he does not have to ask. Call it when a step finishes or the plan changes, not more than once a minute. Ferry shows it as your own count, apart from anything it counts itself.",
+        "inputSchema": [
+            "type": "object",
+            "properties": [
+                "step": ["type": "string", "description": "The step you are on now, in a few words"],
+                "finished": ["type": "string", "description": "The step you just finished, in a few words, if one did"],
+                "done": ["type": "integer", "description": "Steps finished so far"],
+                "total": ["type": "integer", "description": "Steps planned in all, as you see them now"],
+                "next_visible": ["type": "string", "description": "The next thing Hatim will be able to see or try"],
+                "estimate": ["type": "string", "description": "Your estimate of the time left, if you have one"],
+            ],
+            "required": ["step", "done", "total"],
+        ] as [String: Any],
+    ]
+
+    private func serveMCP(_ conn: MCPConnection) {
+        conn.run { [weak self] req in
+            guard let self else { return nil }
+            let id = req["id"]
+            func ok(_ result: [String: Any]) -> [String: Any]? { id.map { ["jsonrpc": "2.0", "id": $0, "result": result] } }
+            switch req["method"] as? String {
+            case "initialize":
+                let version = (req["params"] as? [String: Any])?["protocolVersion"] as? String ?? "2025-06-18"
+                return ok(["protocolVersion": version, "capabilities": ["tools": [String: Any]()], "serverInfo": ["name": "ferry", "version": "1.0"]])
+            case "tools/list":
+                return ok(["tools": [Self.progressTool]])
+            case "tools/call":
+                let params = req["params"] as? [String: Any] ?? [:]
+                guard params["name"] as? String == "report_progress" else {
+                    return id.map { ["jsonrpc": "2.0", "id": $0, "error": ["code": -32602, "message": "Unknown tool"]] }
+                }
+                let text = self.progressCall(conn, params["arguments"] as? [String: Any] ?? [:])
+                return ok(["content": [["type": "text", "text": text]]])
+            case "ping":
+                return ok([:])
+            default:
+                return id.map { ["jsonrpc": "2.0", "id": $0, "error": ["code": -32601, "message": "No such method"]] }
+            }
+        }
+    }
+
+    /// Finds the session by the Claude Code process that runs the server, then records the report. Off the queue.
+    private func progressCall(_ conn: MCPConnection, _ args: [String: Any]) -> String {
+        let pid = conn.claudePID
+        var key = queue.sync { tracks.first { $0.value.pid == pid }?.key }
+        if key == nil {
+            let e = queue.sync { env }
+            let candidates = e.account(forConfig: conn.config).map { [$0] } ?? e.accounts
+            for a in candidates {
+                if let row = CodeRunner.agents(a, env: e, all: false)?.first(where: { ($0["pid"] as? Int).map(Int32.init) == pid }),
+                   let sid = row["sessionId"] as? String {
+                    key = "\(a.id)/\(sid)"
+                    queue.async { [self] in dirty.insert(a.id) }
+                    break
+                }
+            }
+        }
+        guard let key else {
+            HostLog.write("code progress from pid \(pid): no session found")
+            return "Ferry could not tell which session this is, so nothing was shown."
+        }
+        let text = queue.sync { () -> String in
+            let t = watchdog.report(key, args)
+            review()
+            publish()
+            return t
+        }
+        HostLog.write("code progress \(key.split(separator: "/").last?.prefix(8) ?? "") \(args["done"] ?? "?")/\(args["total"] ?? "?")")
+        return text
     }
 
     /// CODE-LIST-1's rhythm: at once after a hook event; every 4 s while a phone shows Code (accounts with live
@@ -376,8 +503,10 @@ final class CodeService: @unchecked Sendable {
             var due = dirty.contains(a.id) && now.timeIntervalSince(last) > 0.3
             if watching { due = due || now.timeIntervalSince(last) > (live ? 4 : 20) }
             else if connected > 0 { due = due || now.timeIntervalSince(last) > 20 }
-            // Nobody to show it to: no read at all, however busy the sessions are (CODE-LIST-1, "never otherwise").
-            guard due, connected > 0 else { continue }
+            // A running watchdog reads every 20 s too (CODE-LIST-1); with nobody to show it to and nothing watched,
+            // no read at all, however busy the sessions are ("never otherwise").
+            if watchdog.anyWatch, connected == 0 { due = due || now.timeIntervalSince(last) > 20 }
+            guard due, connected > 0 || watchdog.anyWatch else { continue }
             dirty.remove(a.id)
             reading.insert(a.id)
             lastRead[a.id] = now
@@ -430,6 +559,7 @@ final class CodeService: @unchecked Sendable {
         for key in tracks.keys where key.hasPrefix(account.id + "/") && !seen.contains(key) {
             if !holds.values.contains(where: { "\($0.ask.account)/\($0.ask.sessionID)" == key }) { tracks[key] = nil }
         }
+        review()
         publish()
     }
 
@@ -492,7 +622,8 @@ final class CodeService: @unchecked Sendable {
                     self.publish()
                 }
             },
-            note: { [unowned self] ref, entry in self.follows.addNote(ref, entry) })
+            note: { [unowned self] ref, entry in self.follows.addNote(ref, entry) },
+            folder: { [unowned self] ref in self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.info.folder } })
     }
 
     /// A followed session started a tool call: a working row names it at once (the list itself is read every 4 s).
@@ -563,12 +694,21 @@ final class CodeService: @unchecked Sendable {
         return true
     }
 
-    func say(_ s: CodeSay, done: @escaping CodeRunner.Done) { actions.say(s, done: done) }
+    func say(_ s: CodeSay, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
+        actions.say(s, allowed: allowed, done: done)
+    }
     func interrupt(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.interrupt(ref, done: done) }
     func stop(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.stop(ref, done: done) }
     func start(_ n: CodeNewSession, done: @escaping CodeRunner.Done) { actions.start(n, done: done) }
     func resume(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.resume(ref, done: done) }
     func folders(_ account: String) -> Result<ReplyValue, CommandFailure> { actions.folders(account) }
+    // Lane rest: Bring here, the command list, the quick controls (CODE-SAY-3, 4, CODE-CMD-1 to 6).
+    func bringHere(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { controls.bringHere(ref, done: done) }
+    /// Call off the service's queue.
+    func commands(_ ref: CodeSessionRef) -> Result<ReplyValue, CommandFailure> { controls.commands(ref) }
+    func control(_ c: CodeControl, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
+        controls.control(c, allowed: allowed, done: done)
+    }
     func history(_ account: String, query: String?) -> Result<ReplyValue, CommandFailure> { actions.history(account, query: query) }
 
     // MARK: Publishing
@@ -597,7 +737,11 @@ final class CodeService: @unchecked Sendable {
             return CodeStatus(hooks: .connected, claudeVersion: env.version, accounts: accounts)
         }()
         let asks = order.compactMap { holds[$0]?.ask }
-        let sessions = tracks.values.map(\.info).sorted { $0.since > $1.since }
+        let sessions = tracks.map { (key, t) -> CodeSessionInfo in
+            var info = t.info
+            info.progress = watchdog.progress(for: CodeWatchdog.Live(key: key, info: t.info, summary: t.summary, pid: t.pid))
+            return info
+        }.sorted { $0.since > $1.since }
         let cutoff = Date().addingTimeInterval(-60)
         return CodeSnapshot(status: status, sessions: sessions, asks: asks, withdrawn: withdrawn.filter { $0.at > cutoff }, at: Date())
     }

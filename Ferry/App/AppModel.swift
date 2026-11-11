@@ -126,6 +126,9 @@ final class AppModel {
     let code = CodeModel()
     var mode: Mode = .pad
     var keyboardOpen = false
+    /// What Ferry's keyboard has typed into the Mac since the last Return, Tab or reset, shown above the Mac keys so
+    /// typing at the Mac is never blind (Hatim, 2026-11-10: "I can't see the text I'm writing").
+    var typedEcho = ""
     var showMore = false
     var showMacs = false
     var notice: String?
@@ -145,6 +148,9 @@ final class AppModel {
 
     private init() {
         macs = store.load()
+        code.closeMacKeyboard = { [weak self] in
+            if self?.keyboardOpen == true { self?.keyboardOpen = false }
+        }
         #if DEBUG
         // Test runs only: Code screens from a seeded snapshot, with no Mac connection at all.
         if CodeFixture.active {

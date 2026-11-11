@@ -38,6 +38,13 @@ final class CodeTerminalModel {
     @ObservationIgnored private var resizeTask: Task<Void, Never>?
     /// The tab is on screen: the terminal stays open only while it is.
     @ObservationIgnored private var wanted = false
+    /// A command typed into the terminal once it opens, not sent (CODE-CMD-4: menus only the terminal draws).
+    @ObservationIgnored private var pendingType: String?
+
+    /// Types `text` (no Enter) as soon as the terminal is open; at once if it already is.
+    func typeWhenOpen(_ text: String) {
+        if phase == .open { type(text) } else { pendingType = text }
+    }
 
     var isOpen: Bool { phase == .open }
 
@@ -129,6 +136,14 @@ final class CodeTerminalModel {
                 for m in held where m.id == o.id { self.apply(m) }
                 if self.size != o.size { self.sendResize() }
                 if let f = TerminalInput.focus(true, modes: self.emulator.modes) { self.send(f) }
+                if let p = self.pendingType {
+                    self.pendingType = nil
+                    // Let attach draw its prompt first.
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .milliseconds(600))
+                        self?.type(p)
+                    }
+                }
             } catch {
                 guard let self, g == self.gen else { return }
                 self.phase = .failed(CodeModel.message(error))

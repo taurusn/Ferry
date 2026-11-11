@@ -514,6 +514,7 @@ struct CodeSettingsSection: View {
                 }
                 Text("Answering from a phone also needs \"Claude Code\" turned on for that phone above.")
                     .font(Tok.sans(12)).foregroundStyle(Tok.sage).padding(.top, 6)
+                CodeProgressRow()
             } else {
                 Text("Reading Claude Code…").font(Tok.sans(12.5)).foregroundStyle(Tok.sage).padding(.top, 6)
             }
@@ -522,6 +523,67 @@ struct CodeSettingsSection: View {
 
     static func list(_ names: [String]) -> String {
         names.count <= 1 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+}
+
+/// Ferry's progress tool (CODE-PROG-6): where each account stands, and Add… with the exact changes first.
+struct CodeProgressRow: View {
+    @Environment(HostController.self) private var host
+    @State private var previewOpen = false
+
+    var body: some View {
+        let states = host.core?.code.progressStates() ?? []
+        let all = !states.isEmpty && states.allSatisfy { $0.server && $0.line }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Progress tool").font(Tok.sans(14)).foregroundStyle(Tok.ink2)
+                    Text("Claude reports where long work is, so the phone shows it without asking.").font(Tok.sans(12)).foregroundStyle(Tok.sage)
+                }
+                Spacer()
+                Text(all ? "Added" : states.contains { $0.server || $0.line } ? "Partly added" : "Not added")
+                    .font(Tok.sans(12.5, medium: true)).foregroundStyle(Tok.ink)
+                if !all {
+                    Button("Add…") { previewOpen = true }.buttonStyle(LoomButtonStyle(kind: .ink, small: true))
+                }
+            }
+            ForEach(states, id: \.account) { s in
+                Text("\(s.account): \(s.server ? "server added" : "no server") · \(s.line ? "line in CLAUDE.md" : "no line")")
+                    .font(Tok.sans(12)).foregroundStyle(Tok.sage)
+            }
+        }
+        .padding(.vertical, 10)
+        .sheet(isPresented: $previewOpen) {
+            CodeProgressPreview { previewOpen = false }.environment(host)
+        }
+    }
+}
+
+struct CodeProgressPreview: View {
+    @Environment(HostController.self) private var host
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add the progress tool").font(Tok.serif(26)).foregroundStyle(Tok.ink)
+            Text("Ferry adds its report_progress server to each account through Claude Code's own command, and one line at the end of each account's CLAUDE.md, after a backup. The server is Ferry's signed helper talking to Ferry Host over its own socket; no port is opened. If Ferry Host is not running, Claude Code lists the server as failed and the session carries on.")
+                .font(Tok.sans(13)).foregroundStyle(Tok.ink2).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(host.core?.code.progressPreview() ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(Tok.ink2)
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .background(RoundedRectangle(cornerRadius: Tok.corner).fill(Tok.paper2))
+            .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(Tok.rule))
+            HStack {
+                Spacer()
+                Button("Cancel", action: close).buttonStyle(LoomButtonStyle(kind: .line, small: true))
+                Button("Add") { host.addProgressTool(); close() }.buttonStyle(LoomButtonStyle(kind: .ink, small: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+        .frame(width: 640, height: 480)
+        .background(Tok.paper)
     }
 }
 

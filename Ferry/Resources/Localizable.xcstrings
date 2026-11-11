@@ -208,6 +208,16 @@
         }
       }
     },
+    "%@ opens a menu only the terminal draws. Turn on Terminal for this phone at the Mac, or run it at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ يفتح قائمة لا ترسمها إلا الطرفية. فعّل الطرفية لهذا الهاتف على الـ Mac، أو شغّله على الـ Mac."
+          }
+        }
+      }
+    },
     "%@ ran here last. Change it any time." : {
       "localizations" : {
         "ar" : {
@@ -280,12 +290,32 @@
         }
       }
     },
+    "%lld commands run" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld أوامر نُفذت"
+          }
+        }
+      }
+    },
     "%lld d" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld ي"
+          }
+        }
+      }
+    },
+    "%lld file changes" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld تعديلات على الملفات"
           }
         }
       }
@@ -300,7 +330,33 @@
         }
       }
     },
+    "%lld h %lld min" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld س %lld د"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld h %2$lld min"
+          }
+        }
+      }
+    },
     "%lld m" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld د"
+          }
+        }
+      }
+    },
+    "%lld min" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -330,6 +386,22 @@
         }
       }
     },
+    "%lld of %lld tasks" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld من %lld مهام"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld tasks"
+          }
+        }
+      }
+    },
     "%lld of %lld waiting" : {
       "localizations" : {
         "ar" : {
@@ -342,6 +414,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of %2$lld waiting"
+          }
+        }
+      }
+    },
+    "%lld s" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ث"
           }
         }
       }
@@ -362,6 +444,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld خطوات"
+          }
+        }
+      }
+    },
+    "%lld steps finished" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld خطوات انتهت"
           }
         }
       }
@@ -412,6 +504,16 @@
         }
       }
     },
+    "%lldk tokens in context" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ألف رمز في السياق"
+          }
+        }
+      }
+    },
     "+" : {
       "localizations" : {
         "ar" : {
@@ -428,6 +530,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "+%lld"
+          }
+        }
+      }
+    },
+    "+%lld steps" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld خطوات"
+          }
+        }
+      }
+    },
+    "/%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/%@"
           }
         }
       }
@@ -458,6 +580,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الـ Mac الذي لم تقرنه بعد يحتاج رمزه مرة واحدة: افتح «إقران هاتف» من قائمة Ferry على الـ Mac ثم امسحه. بعد الإقران يتذكر Ferry عناوين الـ Mac، ومنها عنوان Tailscale، ويجربها حين لا يجده Bonjour."
+          }
+        }
+      }
+    },
+    "A classifier approves what is safe and asks for the rest." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مصنّف يوافق على الآمن ويسأل عن الباقي."
           }
         }
       }
@@ -538,6 +670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "افتراضي الحساب"
+          }
+        }
+      }
+    },
+    "Active %@ ago" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نشِط قبل %@"
           }
         }
       }
@@ -912,6 +1054,16 @@
         }
       }
     },
+    "Ask Claude for a status table" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اطلب من Claude جدول الحالة"
+          }
+        }
+      }
+    },
     "Ask each time" : {
       "localizations" : {
         "ar" : {
@@ -958,6 +1110,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يسأل قبل أن يشغّل أمرًا أو يعدّل ملفًا."
+          }
+        }
+      }
+    },
+    "Asks first" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل أولاً"
+          }
+        }
+      }
+    },
+    "Asks for text" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يطلب نصاً"
           }
         }
       }
@@ -1042,6 +1214,16 @@
         }
       }
     },
+    "Back to the commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رجوع إلى الأوامر"
+          }
+        }
+      }
+    },
     "Background" : {
       "localizations" : {
         "ar" : {
@@ -1112,12 +1294,52 @@
         }
       }
     },
+    "Bring here" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقلها إلى هنا"
+          }
+        }
+      }
+    },
+    "Bring here works for sessions in iTerm. For %@, type at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النقل إلى هنا يعمل لجلسات iTerm. في %@، اكتب على الـ Mac."
+          }
+        }
+      }
+    },
     "Bring the %@ window to the front with the pad, then type." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "اجلب نافذة %@ إلى الأمام باللوحة، ثم اكتب."
+          }
+        }
+      }
+    },
+    "Bring this session here?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تنقل هذه الجلسة إلى هنا؟"
+          }
+        }
+      }
+    },
+    "Bringing it here needs Steer. Turn it on at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقلها إلى هنا يحتاج إذن التوجيه. شغّله من الـ Mac."
           }
         }
       }
@@ -1332,6 +1554,16 @@
         }
       }
     },
+    "Claude Code hit an API error" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "واجه Claude Code خطأ في الواجهة البرمجية"
+          }
+        }
+      }
+    },
     "Claude Code is off for this phone" : {
       "localizations" : {
         "ar" : {
@@ -1348,6 +1580,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code مطفأ لهذا الهاتف. شغّله من إعدادات Ferry Host."
+          }
+        }
+      }
+    },
+    "Claude Code may know commands Ferry does not list" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يعرف Claude Code أوامر لا يعرضها Ferry"
           }
         }
       }
@@ -1412,6 +1654,26 @@
         }
       }
     },
+    "Claude Code's own commands only: this account has not trusted the folder, so Ferry did not start Claude Code there to read its skills." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أوامر Claude Code الأساسية فقط: هذا الحساب لم يثق بالمجلد بعد، فلم يشغّل Ferry ‏Claude Code فيه ليقرأ مهاراته."
+          }
+        }
+      }
+    },
+    "Claude asks before edits and commands." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude قبل التعديلات والأوامر."
+          }
+        }
+      }
+    },
     "Claude did not stop. Try again, or stop the session." : {
       "localizations" : {
         "ar" : {
@@ -1438,6 +1700,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude يسأل"
+          }
+        }
+      }
+    },
+    "Claude plans first and changes nothing until you approve." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يخطط Claude أولاً ولا يغيّر شيئاً حتى توافق."
+          }
+        }
+      }
+    },
+    "Claude reported progress" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أبلغ Claude عن تقدّمه"
           }
         }
       }
@@ -1538,6 +1820,42 @@
         }
       }
     },
+    "Claude's count: %lld of %lld steps" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عدّ Claude: ‏%lld من %lld خطوات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Claude's count: %1$lld of %2$lld steps"
+          }
+        }
+      }
+    },
+    "Claude's estimate: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تقدير Claude: ‏%@"
+          }
+        }
+      }
+    },
+    "Claude's report" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تقرير Claude"
+          }
+        }
+      }
+    },
     "Clear the search" : {
       "localizations" : {
         "ar" : {
@@ -1618,6 +1936,16 @@
         }
       }
     },
+    "Commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الأوامر"
+          }
+        }
+      }
+    },
     "Connect Claude Code in Ferry Host's settings on the Mac." : {
       "localizations" : {
         "ar" : {
@@ -1654,6 +1982,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اتصل بالـ Mac لترى ما يُسمح لهذا الهاتف به."
+          }
+        }
+      }
+    },
+    "Context" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "السياق"
           }
         }
       }
@@ -2088,12 +2426,42 @@
         }
       }
     },
+    "Edits go ahead; commands still ask." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التعديلات تمضي، والأوامر ما زالت تسأل."
+          }
+        }
+      }
+    },
     "Effort" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "الجهد"
+          }
+        }
+      }
+    },
+    "Effort…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الجهد…"
+          }
+        }
+      }
+    },
+    "Ends Ferry's own attachment to the session. A background session keeps running." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ينهي اتصال Ferry بالجلسة فقط. الجلسة في الخلفية تستمر."
           }
         }
       }
@@ -2138,6 +2506,16 @@
         }
       }
     },
+    "Everything else" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل ما سواه"
+          }
+        }
+      }
+    },
     "Exit button" : {
       "localizations" : {
         "ar" : {
@@ -2154,6 +2532,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الخروج من التخطيط"
+          }
+        }
+      }
+    },
+    "Extra high" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عالٍ جداً"
           }
         }
       }
@@ -2208,6 +2596,16 @@
         }
       }
     },
+    "Ferry Host keeps an eye on it at the Mac and says once if it goes quiet or stops." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يراقبها Ferry Host على الـ Mac وينبّه مرة واحدة إن هدأت أو توقفت."
+          }
+        }
+      }
+    },
     "Ferry Host needs to be running on the Mac." : {
       "localizations" : {
         "ar" : {
@@ -2244,6 +2642,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ferry Host على هذا الـ Mac أقدم من أن يدعم الطرفية. حدّثه على الـ Mac."
+          }
+        }
+      }
+    },
+    "Ferry Host on this Mac is too old for this. Update it on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إصدار Ferry Host على هذا الـ Mac أقدم من هذا. حدّثه على الـ Mac."
           }
         }
       }
@@ -2322,6 +2730,16 @@
         }
       }
     },
+    "Ferry sends /bg to its iTerm window. The conversation goes on in the background, where you can reply from here. The first time, macOS asks at the Mac whether Ferry Host may control iTerm." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يرسل Ferry ‏/bg إلى نافذة iTerm الخاصة بها. تستمر المحادثة في الخلفية وتستطيع الرد عليها من هنا. في المرة الأولى يسأل macOS على الـ Mac إن كان مسموحاً لـ Ferry Host أن يتحكم في iTerm."
+          }
+        }
+      }
+    },
     "Ferry's helper is missing on the Mac. Connect Claude Code again in Ferry Host's settings." : {
       "localizations" : {
         "ar" : {
@@ -2392,6 +2810,16 @@
         }
       }
     },
+    "First look at this session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أول نظرة على هذه الجلسة."
+          }
+        }
+      }
+    },
     "Five modes fit beside Keys. Hold and drag to reorder." : {
       "localizations" : {
         "ar" : {
@@ -2438,6 +2866,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لـ Tailscale أو الشبكات المحجوبة"
+          }
+        }
+      }
+    },
+    "For this session only, as Shift+Tab sets it in the terminal. Claude Code offers only the modes this session allows." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لهذه الجلسة فقط، كما يضبطه Shift+Tab في الطرفية. يعرض Claude Code الأوضاع التي تسمح بها هذه الجلسة فقط."
+          }
+        }
+      }
+    },
+    "For this session only. The account's default for new sessions stays as it is." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لهذه الجلسة فقط. يبقى الافتراضي للجلسات الجديدة في الحساب كما هو."
           }
         }
       }
@@ -2522,6 +2970,16 @@
         }
       }
     },
+    "Health" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "السلامة"
+          }
+        }
+      }
+    },
     "Hide" : {
       "localizations" : {
         "ar" : {
@@ -2562,6 +3020,16 @@
         }
       }
     },
+    "High" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عالٍ"
+          }
+        }
+      }
+    },
     "Home" : {
       "localizations" : {
         "ar" : {
@@ -2578,6 +3046,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مدى الحذر"
+          }
+        }
+      }
+    },
+    "How careful: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مدى الحذر: %@"
+          }
+        }
+      }
+    },
+    "How hard the model thinks, for this session only." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مقدار تفكير النموذج، لهذه الجلسة فقط."
           }
         }
       }
@@ -2648,6 +3136,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "في قائمة Ferry: إقران هاتف."
+          }
+        }
+      }
+    },
+    "In the background now. Reply from here." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في الخلفية الآن. رُدّ من هنا."
           }
         }
       }
@@ -2892,6 +3390,16 @@
         }
       }
     },
+    "Last activity" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آخر نشاط"
+          }
+        }
+      }
+    },
     "Layout" : {
       "localizations" : {
         "ar" : {
@@ -3073,6 +3581,26 @@
         }
       }
     },
+    "Low" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "منخفض"
+          }
+        }
+      }
+    },
+    "Mac kept awake" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac مُبقى مستيقظاً"
+          }
+        }
+      }
+    },
     "Mac: %1$@, %2$@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3120,12 +3648,42 @@
         }
       }
     },
+    "Makes this session reachable from Remote Control on claude.ai." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يجعل هذه الجلسة متاحة من Remote Control على claude.ai."
+          }
+        }
+      }
+    },
+    "Max" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الأقصى"
+          }
+        }
+      }
+    },
     "Media" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "الوسائط"
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوسط"
           }
         }
       }
@@ -3150,12 +3708,32 @@
         }
       }
     },
+    "Model and effort" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النموذج والجهد"
+          }
+        }
+      }
+    },
     "Model, permission mode, folder and session ID" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "النموذج ووضع الأذونات والمجلد ومعرّف الجلسة"
+          }
+        }
+      }
+    },
+    "Model: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "النموذج: %@"
           }
         }
       }
@@ -3196,6 +3774,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "حرّك إصبعًا واحدًا لتحريك المؤشر. اضغط للنقر."
+          }
+        }
+      }
+    },
+    "Moves this session to another folder. Claude Code applies that folder's settings and hooks at once." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ينقل هذه الجلسة إلى مجلد آخر. يطبّق Claude Code إعدادات ذلك المجلد وخطافاته فوراً."
           }
         }
       }
@@ -3320,6 +3908,16 @@
         }
       }
     },
+    "Next" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التالي"
+          }
+        }
+      }
+    },
     "Next click" : {
       "localizations" : {
         "ar" : {
@@ -3380,6 +3978,16 @@
         }
       }
     },
+    "Next you'll see: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ستراه بعد ذلك: %@"
+          }
+        }
+      }
+    },
     "Next: %@." : {
       "localizations" : {
         "ar" : {
@@ -3416,6 +4024,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لا عنوان لهذا الـ Mac."
+          }
+        }
+      }
+    },
+    "No change since %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تغيير منذ %@"
+          }
+        }
+      }
+    },
+    "No count: Claude has not reported steps and the session keeps no task list." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا عدّ: لم يبلّغ Claude عن خطوات، والجلسة بلا قائمة مهام."
           }
         }
       }
@@ -3630,6 +4258,26 @@
         }
       }
     },
+    "Now" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الآن"
+          }
+        }
+      }
+    },
+    "Now in %@ for this session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الآن على %@ لهذه الجلسة."
+          }
+        }
+      }
+    },
     "Now playing in %@" : {
       "localizations" : {
         "ar" : {
@@ -3651,6 +4299,7 @@
       }
     },
     "On" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -3841,6 +4490,16 @@
         }
       }
     },
+    "Opens the status table" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح جدول الحالة"
+          }
+        }
+      }
+    },
     "Opens what Claude is asking" : {
       "localizations" : {
         "ar" : {
@@ -4007,6 +4666,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الصق في %@ بدل الكتابة"
+          }
+        }
+      }
+    },
+    "Paused at a usage limit" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوقفة عند حد الاستخدام"
           }
         }
       }
@@ -4192,6 +4861,16 @@
         }
       }
     },
+    "Plugins and MCP" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإضافات وMCP"
+          }
+        }
+      }
+    },
     "Point at the code on your Mac" : {
       "localizations" : {
         "ar" : {
@@ -4272,6 +4951,16 @@
         }
       }
     },
+    "Project" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المشروع"
+          }
+        }
+      }
+    },
     "Quality" : {
       "localizations" : {
         "ar" : {
@@ -4304,6 +4993,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Question %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Quiet for 10 min" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هادئة منذ ١٠ دقائق"
           }
         }
       }
@@ -4464,6 +5163,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يقرأ الجلسات على الـ Mac"
+          }
+        }
+      }
+    },
+    "Reading this session's commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قراءة أوامر هذه الجلسة"
+          }
+        }
+      }
+    },
+    "Reading this session's models" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قراءة نماذج هذه الجلسة"
           }
         }
       }
@@ -4668,6 +5387,16 @@
         }
       }
     },
+    "Rewinds the conversation or the code to an earlier point. You pick the point in the Terminal tab." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعيد المحادثة أو الكود إلى نقطة سابقة. تختار النقطة في تبويب الطرفية."
+          }
+        }
+      }
+    },
     "Rewrites history on the remote" : {
       "localizations" : {
         "ar" : {
@@ -4704,6 +5433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "زمن الذهاب والعودة"
+          }
+        }
+      }
+    },
+    "Run /%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شغّل /%@"
           }
         }
       }
@@ -4794,6 +5533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يشغّل الأوامر دون أن يسأل، كما يفعل تشغيلك لحساب %@."
+          }
+        }
+      }
+    },
+    "Runs commands without asking." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ينفذ الأوامر دون استئذان."
           }
         }
       }
@@ -4948,6 +5697,16 @@
         }
       }
     },
+    "Search %lld commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابحث في %lld أمراً"
+          }
+        }
+      }
+    },
     "Search folders, or type a path" : {
       "localizations" : {
         "ar" : {
@@ -5028,6 +5787,16 @@
         }
       }
     },
+    "Send /%@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أرسل /%@"
+          }
+        }
+      }
+    },
     "Send a file" : {
       "localizations" : {
         "ar" : {
@@ -5054,6 +5823,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أرسل الإجابات"
+          }
+        }
+      }
+    },
+    "Send as typed" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أرسله كما كُتب"
           }
         }
       }
@@ -5124,6 +5903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أُرسل. ننتظر أن يتابع Claude Code."
+          }
+        }
+      }
+    },
+    "Session" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الجلسة"
           }
         }
       }
@@ -5288,6 +6077,42 @@
         }
       }
     },
+    "Signs this account out on the Mac. Its sessions stop working until you sign in again at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسجّل خروج هذا الحساب على الـ Mac. تتوقف جلساته حتى تسجّل الدخول من جديد على الـ Mac."
+          }
+        }
+      }
+    },
+    "Since %@: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "منذ %@: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Since %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Since you looked" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "منذ آخر نظرة"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "ar" : {
@@ -5394,6 +6219,16 @@
         }
       }
     },
+    "Starts a new conversation with empty context. This one is kept, and Resume finds it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يبدأ محادثة جديدة بسياق فارغ. تُحفظ هذه المحادثة ويجدها الاستئناف."
+          }
+        }
+      }
+    },
     "Starts as %@" : {
       "localizations" : {
         "ar" : {
@@ -5404,12 +6239,62 @@
         }
       }
     },
+    "Status" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحالة"
+          }
+        }
+      }
+    },
+    "Status in a table, please: where it is, what changed, what is next, anything stuck." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status in a table, please: where it is, what changed, what is next, anything stuck."
+          }
+        }
+      }
+    },
     "Steer" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "التوجيه"
+          }
+        }
+      }
+    },
+    "Steer was turned off for this phone at the Mac, so the reply was not sent." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُطفئ التوجيه لهذا الهاتف على الـ Mac، فلم يُرسل الرد."
+          }
+        }
+      }
+    },
+    "Steps" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الخطوات"
+          }
+        }
+      }
+    },
+    "Steps and the estimate are Claude's own report through Ferry's tool; tasks come from Claude Code's task list; activity and working memory from the transcript. Ferry never makes a number up from time." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الخطوات والتقدير من تقرير Claude نفسه عبر أداة Ferry، والمهام من قائمة مهام Claude Code، والنشاط والذاكرة العاملة من سجل المحادثة. لا يختلق Ferry رقماً من الوقت أبداً."
           }
         }
       }
@@ -5474,12 +6359,32 @@
         }
       }
     },
+    "Stopped unexpectedly" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقفت فجأة"
+          }
+        }
+      }
+    },
     "Stopped with an error" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "توقفت بخطأ"
+          }
+        }
+      }
+    },
+    "Stops the session. Its conversation is kept." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يوقف الجلسة. تُحفظ محادثتها."
           }
         }
       }
@@ -5781,6 +6686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الـ Mac مقفل. افتح قفله لترد."
+          }
+        }
+      }
+    },
+    "The Mac locked before the reply could go, so it was not sent." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قُفل الـ Mac قبل أن يذهب الرد، فلم يُرسل."
           }
         }
       }
@@ -6155,6 +7070,16 @@
         }
       }
     },
+    "This session" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه الجلسة"
+          }
+        }
+      }
+    },
     "This session has stopped. Resume it to open its terminal." : {
       "localizations" : {
         "ar" : {
@@ -6191,6 +7116,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "هذه الجلسة تعمل في تطبيق طرفية. اكتب على الـ Mac، أو اجلبها إلى هنا."
+          }
+        }
+      }
+    },
+    "This session runs in %@. Ferry shows a session's terminal once it runs in the background on the Mac, and only iTerm sessions can be brought there from the phone. Type at the Mac instead." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه الجلسة تعمل في %@. يعرض Ferry طرفية الجلسة حين تعمل في الخلفية على الـ Mac، ولا تُنقل إلى هنا من الهاتف إلا جلسات iTerm. اكتب على الـ Mac بدلاً من ذلك."
+          }
+        }
+      }
+    },
+    "This session runs in %@. Ferry shows a session's terminal once it runs in the background on the Mac. Bring it here to open it, or type at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه الجلسة تعمل في %@. يعرض Ferry طرفية الجلسة حين تعمل في الخلفية على الـ Mac. انقلها إلى هنا لتفتحها، أو اكتب على الـ Mac."
           }
         }
       }
@@ -6425,6 +7370,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اكتب في %@ بالطريقة المعتادة"
+          }
+        }
+      }
+    },
+    "Typed at the Mac: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما كُتب على الـ Mac: %@"
           }
         }
       }
@@ -6676,6 +7631,36 @@
         }
       }
     },
+    "Watch this session" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راقب هذه الجلسة"
+          }
+        }
+      }
+    },
+    "Watchdog" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المراقب"
+          }
+        }
+      }
+    },
+    "Watching: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مراقَبة: %@"
+          }
+        }
+      }
+    },
     "What should Claude change in the plan?" : {
       "localizations" : {
         "ar" : {
@@ -6732,6 +7717,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تعمل"
+          }
+        }
+      }
+    },
+    "Working memory" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الذاكرة العاملة"
+          }
+        }
+      }
+    },
+    "Working memory %lld%%" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الذاكرة العاملة %lld%%"
+          }
+        }
+      }
+    },
+    "Working memory past 80%" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الذاكرة العاملة تجاوزت ٨٠٪"
           }
         }
       }
@@ -6816,6 +7831,36 @@
         }
       }
     },
+    "Your skills" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مهاراتك"
+          }
+        }
+      }
+    },
+    "a task list of 3 or more" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قائمة مهام من ٣ أو أكثر"
+          }
+        }
+      }
+    },
+    "a turn running past 3 minutes" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دورة تجاوزت ٣ دقائق"
+          }
+        }
+      }
+    },
     "after" : {
       "localizations" : {
         "ar" : {
@@ -6836,22 +7881,46 @@
         }
       }
     },
+    "by hand" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يدوياً"
+          }
+        }
+      }
+    },
     "code.grant.off" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "مطفأ"
           }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
         }
       }
     },
     "code.grant.on" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "مشغّل"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On"
           }
         }
       }
@@ -6929,6 +7998,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اليوم"
+          }
+        }
+      }
+    },
+    "window unknown" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حجم النافذة غير معروف"
+          }
+        }
+      }
+    },
+    "working %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعمل منذ %@"
           }
         }
       }
