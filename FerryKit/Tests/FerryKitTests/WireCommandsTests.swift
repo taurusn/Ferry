@@ -42,6 +42,8 @@ struct WireCommandsTests {
         .codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: nil, limit: 200), .codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: "u1", limit: 50),
         .codeFollow(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeFollow(nil),
         .codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "and make the tests pass")),
+        .codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "", photos: ["0F6B5C2E-6C7A-4F7E-9D2B-3B1A2C4D5E6F"])),
+        .codePhoto(CodePhoto(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), id: "0F6B5C2E-6C7A-4F7E-9D2B-3B1A2C4D5E6F", jpeg: Data([0xFF, 0xD8, 0xFF, 0xE0]))),
         .codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
         .codeRemove(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
         .codeNew(CodeNewSession(account: "~/.claude-humain", folder: "/Users/x/p", prompt: "fix it", name: "fix", model: "haiku", care: .skip)),
@@ -98,6 +100,7 @@ struct WireCommandsTests {
         case .codeRead: "codeRead"
         case .codeFollow: "codeFollow"
         case .codeSay: "codeSay"
+        case .codePhoto: "codePhoto"
         case .codeInterrupt: "codeInterrupt"
         case .codeStop: "codeStop"
         case .codeRemove: "codeRemove"
@@ -117,7 +120,7 @@ struct WireCommandsTests {
         }
     }
 
-    static let commandCaseCount = 55
+    static let commandCaseCount = 56
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -164,7 +167,8 @@ struct WireCommandsTests {
             (.codeWatch(true), .codeAnswer), (.codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .allowAlways)), .codeAnswer),
             (.codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: nil, limit: 1), .codeAnswer), (.codeFollow(nil), .codeAnswer),
             (.codeFolders(account: "a"), .codeAnswer), (.codeHistory(account: "a", query: nil), .codeAnswer),
-            (.codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "t")), .codeSteer), (.codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeRemove(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
+            (.codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "t")), .codeSteer),
+            (.codePhoto(CodePhoto(session: CodeSessionRef(account: "a", sessionID: "s"), id: "i", jpeg: Data())), .codeSteer), (.codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeRemove(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
             (.codeNew(CodeNewSession(account: "a", folder: "f", prompt: "p", care: .auto)), .codeSteer), (.codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
             (.codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "a", sessionID: "s"), size: CodeTermSize(cols: 80, rows: 24))), .codeTerminal),
             (.codeTermResize(id: 1, size: CodeTermSize(cols: 80, rows: 24)), .codeTerminal), (.codeTermClose(id: 1), .codeTerminal),

@@ -28,12 +28,11 @@ struct MoreSheet: View {
                 WeaveBackground().ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Eyebrow(text: "\(statusLine)")
-                            Spacer()
-                            Button("Close") { dismiss() }.font(Tok.sans(14, medium: true)).foregroundStyle(palette.head)
-                        }
-                        Text(c?.welcome?.hostName ?? c?.mac.name ?? "Mac").font(Tok.serif(34)).foregroundStyle(palette.head).padding(.top, 8)
+                        // The Mac's name is the bar's large title; its system and battery line sits under it, kept
+                        // blank (its height held) until the status arrives, so "Mac" never shows twice (review F26).
+                        Eyebrow(text: "\(statusLine)")
+                            .opacity(status == nil ? 0 : 1)
+                            .accessibilityHidden(status == nil)
 
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                             tile("lock", "Lock") { c?.perform(.power(.lock)) }
@@ -124,13 +123,18 @@ struct MoreSheet: View {
                         }
                         .padding(.top, 20)
                     }
-                    .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 30)
+                    .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
                 }
+            }
+            // Apple's navigation bar and its close button (lane threads T3); the pages it opens get the system back
+            // button.
+            .navigationTitle(c?.welcome?.hostName ?? c?.mac.name ?? "Mac")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { CloseButton { dismiss() } }
             }
             .navigationDestination(isPresented: $showAllShortcuts) { AllShortcuts(shortcuts: shortcuts, pinned: $pinned, run: run) }
             .navigationDestination(isPresented: $showSettings) { SettingsView() }
             .navigationDestination(isPresented: $showBar) { BarSettingsView() }
-            .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
@@ -493,5 +497,17 @@ enum BuildExpiry {
     static var warnSoon: Bool {
         guard let d = date else { return false }
         return d.timeIntervalSinceNow < 48 * 3600
+    }
+}
+
+/// The system's close button for a sheet: `Button(role: .close)` on iOS 26, Done before it (lane threads T3).
+struct CloseButton: View {
+    let action: () -> Void
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close, action: action)
+        } else {
+            Button("Done", action: action)
+        }
     }
 }

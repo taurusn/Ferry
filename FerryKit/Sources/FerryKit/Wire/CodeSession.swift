@@ -37,11 +37,14 @@ public struct CodeEntry: Codable, Sendable, Equatable, Identifiable {
     public var parent: String?
     public var truncated: Bool
     public var time: Date
+    /// For a prompt: how many pictures came with it (pasted at the Mac, or photos from the phone, spike S14).
+    public var images: Int?
 
     public init(id: String, kind: Kind, text: String, tool: String? = nil, detail: String? = nil, result: String? = nil,
-                isError: Bool = false, parent: String? = nil, truncated: Bool = false, time: Date) {
+                isError: Bool = false, parent: String? = nil, truncated: Bool = false, time: Date, images: Int? = nil) {
         self.id = id; self.kind = kind; self.text = text; self.tool = tool; self.detail = detail; self.result = result
         self.isError = isError; self.parent = parent; self.truncated = truncated; self.time = time
+        self.images = images == 0 ? nil : images
     }
 }
 
@@ -100,7 +103,57 @@ public enum CodeSayOutcome: String, Codable, Sendable {
 public struct CodeSay: Codable, Sendable, Equatable {
     public var session: CodeSessionRef
     public var text: String
-    public init(session: CodeSessionRef, text: String) { self.session = session; self.text = text }
+    /// Photos sent before this reply with `codePhoto`, by id, in order; Claude Code attaches each one (spike S14). The
+    /// words may be empty when there are photos. Sent only to a Mac whose welcome lists `codePhotosFeature`.
+    public var photos: [String]?
+    public init(session: CodeSessionRef, text: String, photos: [String]? = nil) {
+        self.session = session; self.text = text; self.photos = photos?.isEmpty == true ? nil : photos
+    }
+}
+
+/// The Mac takes photos into a session's reply (`codePhoto`, then `CodeSay.photos`; lane threads 2026-11-14).
+public let codePhotosFeature = "codePhotos"
+
+/// One photo for a reply, made on the phone: a JPEG, its long edge at most `maxLongEdge` points, re-encoded so no
+/// location or camera metadata goes along, and small enough for one command frame. The Mac keeps it in an owner-only
+/// folder outside any project and pastes its path into the session, which attaches it (spike S14).
+public struct CodePhoto: Codable, Sendable, Equatable {
+    /// Under the 256 KB command frame once base64 and the envelope are added.
+    public static let maxBytes = 180 * 1024
+    /// Claude reads images up to about 1568 pixels on the long edge without scaling them down first.
+    public static let maxLongEdge = 1568
+    public static let maxPerReply = 4
+    public var session: CodeSessionRef
+    /// A UUID the phone makes; the reply names the photo by it.
+    public var id: String
+    public var jpeg: Data
+    public init(session: CodeSessionRef, id: String, jpeg: Data) { self.session = session; self.id = id; self.jpeg = jpeg }
+
+    /// Whether this photo's command fits one frame as the wire writes it. JSON escapes every "/" of the base64, so the
+    /// size depends on the bytes; the phone makes a photo smaller until this holds (an oversized frame is a trap).
+    public var fitsOneFrame: Bool {
+        guard jpeg.count <= Self.maxBytes,
+              let d = try? WireJSON.encode(CommandEnvelope(id: UInt32.max, command: .codePhoto(self))) else { return false }
+        return d.count <= FrameType.command.maxPayload - 1024
+    }
+
+    /// The checks both sides make: a UUID, JPEG bytes, inside the size cap.
+    public static func validID(_ id: String) -> Bool { UUID(uuidString: id) != nil && id.count == 36 }
+    public static func looksLikeJPEG(_ d: Data) -> Bool { d.count > 3 && d.prefix(3).elementsEqual([0xFF, 0xD8, 0xFF]) }
+
+    /// How long Ferry Host keeps a photo once a reply pasted it (Claude can still copy it by its path), one no reply
+    /// used, and a half-written file (CODE-SAY-6).
+    public static let keepPasted: TimeInterval = 7 * 24 * 3600
+    public static let keepUnsent: TimeInterval = 3600
+    public static let keepPartial: TimeInterval = 600
+
+    /// How long a file named `name` in Ferry Host's photo folder may stay, given the ids replies have pasted (lower
+    /// case); the sweep removes it once older (review F5, F24).
+    public static func keepLimit(_ name: String, pasted: Set<String>) -> TimeInterval {
+        if name.hasSuffix(".partial") { return keepPartial }
+        let id = name.hasSuffix(".jpg") ? String(name.dropLast(4)) : ""
+        return pasted.contains(id) ? keepPasted : keepUnsent
+    }
 }
 
 /// How careful a new session is (CODE-NEW-1).

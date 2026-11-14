@@ -54,13 +54,13 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمسح Ferry رمز الإقران الظاهر على الـ Mac."
+            "value" : "يمسح Ferry رمز الإقران الظاهر على الـ Mac، ويلتقط الصور التي ترسلها إلى جلسة Claude Code."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Ferry scans the pairing code shown on your Mac."
+            "value" : "Ferry scans the pairing code shown on your Mac, and takes the photos you send to a Claude Code session."
           }
         }
       }

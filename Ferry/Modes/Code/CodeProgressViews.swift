@@ -10,6 +10,8 @@ struct CodeStepsBar: View {
     let total: Int
     /// Claude's count from `report_progress` (dotted), else the task tools (solid).
     var claudes: Bool = true
+    /// The bar's widest; the session header's one line keeps it short.
+    var width: CGFloat = 160
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -21,7 +23,7 @@ struct CodeStepsBar: View {
                         .overlay { if claudes, !on { Rectangle().stroke(palette.line, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) } }
                 }
             }
-            .frame(maxWidth: 160)
+            .frame(maxWidth: width)
             Text(verbatim: "\(done)/\(total)").font(Tok.sans(12, medium: true)).foregroundStyle(palette.text).monospacedDigit()
         }
         .accessibilityElement(children: .ignore)
@@ -29,7 +31,9 @@ struct CodeStepsBar: View {
     }
 }
 
-/// Under the session's title: the count, now, next, health and the watchdog's word (CODE-PROG-2, 4, 5; CODE-WATCH-5).
+/// Under the session's title, in one line (review F8): the count and what Claude is doing now, with how long; the
+/// working-memory mark past 80 percent; the watchdog's word under it when it has one. Next, the estimate and the
+/// health line are in the status table, one tap away (CODE-PROG-2, 4, 5, 7; CODE-WATCH-5).
 struct CodeProgressHeader: View {
     let progress: CodeProgress
     let working: Bool
@@ -40,22 +44,20 @@ struct CodeProgressHeader: View {
         TimelineView(.periodic(from: .now, by: 10)) { ctx in
             Button(action: openTable) {
                 VStack(alignment: .leading, spacing: 3) {
-                    if let c = progress.counted {
-                        CodeStepsBar(done: c.done, total: c.total, claudes: progress.done != nil)
-                    }
-                    if let line = nowLine(ctx.date) {
-                        Text(verbatim: line).font(Tok.sans(13)).foregroundStyle(palette.text).lineLimit(2)
-                    }
-                    if let next = progress.nextVisible, !next.isEmpty {
-                        Text("Next you'll see: \(CodeWords.own(next))").font(Tok.sans(12.5)).foregroundStyle(palette.text).lineLimit(1)
-                    }
-                    HStack(spacing: 6) {
-                        if progress.watching { Icon(name: "eye", size: 12).foregroundStyle(palette.quiet) }
-                        Text(verbatim: health(ctx.date)).font(Tok.sans(12)).foregroundStyle(palette.quiet).lineLimit(1)
+                    HStack(spacing: 8) {
+                        if let c = progress.counted {
+                            CodeStepsBar(done: c.done, total: c.total, claudes: progress.done != nil, width: 56).fixedSize()
+                        }
+                        Text(verbatim: nowLine(ctx.date) ?? health(ctx.date)).font(Tok.sans(13)).foregroundStyle(palette.text)
+                            .lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 4)
-                        Text("Status").font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                        if let share = progress.contextShare, share > 0.8 {
+                            Text("Working memory \(Int((share * 100).rounded()))%").font(Tok.sans(12, medium: true)).foregroundStyle(Tok.rust).lineLimit(1)
+                        }
+                        if progress.watching { Icon(name: "eye", size: 12).foregroundStyle(palette.quiet) }
                         Icon(name: "chevron.forward", size: 10).foregroundStyle(palette.quiet)
                     }
+                    .frame(minHeight: 28)
                     if let n = progress.notice {
                         Text(verbatim: MacWords.local(n)).font(Tok.sans(12.5, medium: true)).foregroundStyle(progress.alarm ? Tok.rust : palette.head)
                     }
@@ -63,15 +65,17 @@ struct CodeProgressHeader: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
             .accessibilityHint("Opens the status table")
         }
     }
 
+    /// The step and how long it has been going; the estimate is in the table.
     private func nowLine(_ now: Date) -> String? {
         var parts: [String] = []
         if let s = progress.step, !s.isEmpty { parts.append(CodeWords.own(s)) }
         if working, let since = progress.workingSince { parts.append(String(localized: "working \(CodeWords.span(now.timeIntervalSince(since)))")) }
-        if let e = progress.estimate, !e.isEmpty { parts.append(String(localized: "Claude's estimate: \(CodeWords.own(e))")) }
+        // Claude added steps: said once beside the grown bar (CODE-PROG-1).
         if let a = progress.added, a > 0 { parts.append(String(localized: "+\(a) steps")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

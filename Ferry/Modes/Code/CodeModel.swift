@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import FerryKit
 
 /// Ferry Code on the phone: the Mac's latest snapshot, the card queue, and the answers this phone sent
@@ -112,11 +113,18 @@ final class CodeModel {
 
     /// The composer's text, kept while a reply is sent or fails.
     var draft = ""
+    /// Photos for the next reply, in order (lane threads, spike S14); kept while it is sent or fails, like the text.
+    private(set) var photos: [CodeDraftPhoto] = []
+    /// A picked photo is being made ready.
+    private(set) var photosPreparing = 0
     private(set) var saying = false
     /// Why the last reply, interrupt or stop failed, shown in rust; the text stays in the field.
     private(set) var sayFailure: String?
     /// Replies Ferry Host holds until Claude's question is answered; each leaves once it shows in the transcript.
     private(set) var queued: [String] = []
+    /// The photos of each queued reply, in the same order, so a reply Ferry Host gives up on comes back whole and a
+    /// photo-only reply settles by its picture count (review F3).
+    private var queuedPhotos: [[CodeDraftPhoto]] = []
     /// What an interrupt or stop did, for a moment.
     private(set) var controlNote: String?
     private var controlNoteClear: Task<Void, Never>?
@@ -437,9 +445,12 @@ final class CodeModel {
         firstPageAt = nil
         following = false
         draft = ""
+        photos = []
         saying = false
         sayFailure = nil
         queued = []
+        queuedPhotos = []
+        photosPreparing = 0
         controlNote = nil
         composing = false
         paletteOpen = false
@@ -573,11 +584,20 @@ final class CodeModel {
     /// A queued reply leaves once it shows in the transcript. One Ferry Host gave up on (an error note whose id
     /// starts with `ferry-`, within 10 minutes) leaves too, and its text comes back to an empty field.
     private func settleQueued(by e: CodeEntry) {
-        if e.kind == .prompt, let q = queued.firstIndex(where: { CodeModel.same($0, e.text) }) {
+        if e.kind == .prompt, let q = queued.indices.first(where: { i in
+            let pics = i < queuedPhotos.count ? queuedPhotos[i].count : 0
+            // A photo-only reply shows as its count, so it settles by a prompt with pictures and no words.
+            return pics > 0 && e.text.isEmpty ? (e.images ?? 0) > 0 : CodeModel.same(queued[i], e.text)
+        }) {
             queued.remove(at: q)
+            if q < queuedPhotos.count { queuedPhotos.remove(at: q) }
         } else if e.kind == .note, e.isError, e.id.hasPrefix("ferry-"), !queued.isEmpty {
             let text = queued.removeFirst()
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
+            let pics = queuedPhotos.isEmpty ? [] : queuedPhotos.removeFirst()
+            // The words and the photos come back; a photo-only reply's count word never lands in the field.
+            if pics.isEmpty || text != CodeModel.photoCount(pics.count),
+               draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
+            photos = Array((pics + photos.filter { p in !pics.contains { $0.id == p.id } }).prefix(CodePhoto.maxPerReply))
         }
     }
 
@@ -587,27 +607,110 @@ final class CodeModel {
 
     // MARK: Replying, interrupting, stopping (CODE-SAY-1, 2)
 
-    func say() { say(text: draft) }
+    func say() {
+        guard photosPreparing == 0 else { return }
+        // A slash command goes alone: Claude Code would read "[Image #1] /compact" as a prompt. The photos stay in
+        // the strip for the next reply (review F23).
+        let command = draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
+        say(text: draft, photos: command ? [] : photos)
+    }
 
-    /// Sends `raw` as the next prompt (a reply, or a slash command from the palette). The draft clears only when it
-    /// held that same text.
-    func say(text raw: String) {
+    /// The Mac takes photos into a reply (its welcome lists `codePhotosFeature`).
+    var photosSupported: Bool {
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return AppModel.shared.connection?.welcome?.features?.contains(codePhotosFeature) == true
+    }
+
+    var canAddPhoto: Bool { photos.count + photosPreparing < CodePhoto.maxPerReply }
+
+    /// "Photo", "2 photos": whole phrases, so Arabic says each its own way: one (صورة), two in the dual (صورتان,
+    /// review F13), and three or four, the most a reply holds (CodePhoto.maxPerReply), in the plural of 3 to 10.
+    static func photoCount(_ n: Int) -> String {
+        switch n {
+        case 1: String(localized: "code.photo.one", defaultValue: "Photo")
+        case 2: String(localized: "code.photo.two", defaultValue: "2 photos")
+        default: String(localized: "\(n) photos")
+        }
+    }
+
+    /// Picked items count as preparing the moment they are picked, before their bytes load (an iCloud original can
+    /// take seconds), so a tile shows and Send waits for them (review F1). Returns how many fit.
+    func reservePhotos(_ n: Int) -> Int {
+        let k = min(n, max(0, CodePhoto.maxPerReply - photos.count - photosPreparing))
+        photosPreparing += k
+        return k
+    }
+
+    /// Picked from the library, already reserved: loaded and made ready one at a time, so only one original is in
+    /// memory at once (a ProRAW original can pass 50 MB; review F23), then added in the order picked; a picture whose
+    /// bytes did not load is reported, never dropped silently. The session is the one open when they were picked: if
+    /// another opens meanwhile, they are dropped and its own count is left alone.
+    func addPhotos(_ items: [PhotosPickerItem], reserved: Int) {
+        guard let ref = openRef else { photosPreparing = max(0, photosPreparing - reserved); return }
+        let gen = sessionGen
+        Task { [weak self] in
+            var made: [CodeDraftPhoto?] = []
+            for item in items {
+                let data = try? await item.loadTransferable(type: Data.self)
+                made.append(await Task.detached(priority: .userInitiated) { data.flatMap { CodePhotoMaker.make($0, for: ref) } }.value)
+            }
+            guard let self, self.sessionGen == gen else { return }
+            self.photosPreparing = max(0, self.photosPreparing - reserved)
+            self.photos += made.compactMap { $0 }
+            if made.contains(where: { $0 == nil }) {
+                self.sayFailure = String(localized: "That picture could not be read. Try another one.")
+            }
+        }
+    }
+
+    /// Taken with the camera.
+    func addPhoto(_ image: UIImage) {
+        guard let ref = openRef, canAddPhoto else { return }
+        photosPreparing += 1
+        let gen = sessionGen
+        Task.detached(priority: .userInitiated) {
+            let made = CodePhotoMaker.make(image, for: ref)
+            await MainActor.run { [weak self] in
+                guard let self, self.sessionGen == gen else { return }
+                self.photosPreparing = max(0, self.photosPreparing - 1)
+                if let made { self.photos.append(made) } else { self.sayFailure = String(localized: "That picture could not be read. Try another one.") }
+            }
+        }
+    }
+
+    func removePhoto(_ id: String) {
+        guard !saying else { return }
+        photos.removeAll { $0.id == id }
+    }
+
+    /// Sends `raw` as the next prompt (a reply, or a slash command from the palette), with `photos` attached ahead of
+    /// the words (spike S14). The draft and the photos clear only when they are what was sent.
+    func say(text raw: String, photos sending: [CodeDraftPhoto] = []) {
         guard let ref = openRef, !saying else { return }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !sending.isEmpty else { return }
         saying = true
         sayFailure = nil
         let gen = sessionGen
         Task { [weak self] in
             do {
+                // Each photo first, then the reply naming them. A photo the Mac already holds from a failed try goes
+                // again: the Mac keeps it by its id.
+                for p in sending {
+                    _ = try await self?.run(.codePhoto(CodePhoto(session: ref, id: p.id, jpeg: p.jpeg)), timeout: 30)
+                }
                 // The Mac answers once the reply shows in the transcript (up to 15 s) or once it is queued.
-                let v = try await self?.run(.codeSay(CodeSay(session: ref, text: text)), timeout: 45)
+                let v = try await self?.run(.codeSay(CodeSay(session: ref, text: text, photos: sending.map(\.id))), timeout: 45)
                 guard let self, self.sessionGen == gen else { return }
                 self.saying = false
                 guard case .codeSaid(let outcome)? = v else { return }
                 if CodeModel.same(self.draft, text) { self.draft = "" }
+                if !sending.isEmpty { self.photos.removeAll { p in sending.contains { $0.id == p.id } } }
                 if outcome == .queued, !self.entries.contains(where: { $0.kind == .prompt && CodeModel.same($0.text, text) && $0.time > Date().addingTimeInterval(-60) }) {
-                    self.queued.append(text)
+                    self.queued.append(text.isEmpty ? CodeModel.photoCount(sending.count) : text)
+                    self.queuedPhotos.append(sending)
                 }
             } catch {
                 guard let self, self.sessionGen == gen else { return }

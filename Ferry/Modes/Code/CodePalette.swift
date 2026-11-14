@@ -21,24 +21,30 @@ struct CodePaletteSheet: View {
 
     var body: some View {
         @Bindable var code = model.code
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Eyebrow(text: "Commands")
-                if !title.isEmpty {
-                    Text(verbatim: " · \(title)").font(Tok.sans(11, medium: true, fixed: true)).foregroundStyle(palette.quiet)
-                }
-                Spacer()
-                if let r = code.openRef { CodeTag(text: code.accountName(r.account)) }
-            }
-            .lineLimit(1)
-            if let c = chosen {
-                argumentStage(c)
-            } else {
+        // Apple's navigation inside the sheet: the title and close in the bar, a command's argument pushed with the
+        // system back button (lane threads T3). The "/" line stays Ferry's own: it is the terminal's command line,
+        // typed with its slash, which the system search field cannot show.
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
                 searchField(query: $code.paletteQuery)
                 list
             }
+            .padding(.horizontal, 16).padding(.top, 6)
+            .background(palette.raised)
+            .navigationTitle("Commands")
+            .navigationBarTitleDisplayMode(.inline)
+            .modifier(NavSubtitle(text: [title, code.openRef.map { code.accountName($0.account) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")))
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { CloseButton { code.paletteOpen = false } } }
+            .navigationDestination(isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil; searching = true } })) {
+                if let c = chosen {
+                    argumentStage(c)
+                        .padding(.horizontal, 16).padding(.top, 6)
+                        .background(palette.raised)
+                        .navigationTitle(Text(verbatim: "/\(c.name)"))
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+            }
         }
-        .padding(.horizontal, 16).padding(.top, 18)
         .confirmationDialog(confirming.map { "/\($0.name)" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                             titleVisibility: .visible) {
             if let c = confirming {
@@ -244,15 +250,6 @@ struct CodePaletteSheet: View {
     /// The command with its hint as the placeholder; dictation works here as in the composer (CODE-CMD-3).
     private func argumentStage(_ c: CodeSlashCommand) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Button { chosen = nil; searching = true } label: {
-                    Icon(name: "chevron.backward", size: 15).foregroundStyle(palette.head).frame(width: 34, height: 34)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back to the commands")
-                Text(verbatim: "/\(c.name)").font(.system(size: 17, weight: .semibold, design: .monospaced)).foregroundStyle(palette.head)
-                Spacer()
-            }
             if !c.description.isEmpty {
                 Text(verbatim: c.description).font(Tok.sans(14)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
             }

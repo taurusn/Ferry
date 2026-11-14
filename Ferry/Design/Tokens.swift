@@ -18,14 +18,23 @@ enum Tok {
     static let brandCurve = Animation.timingCurve(0.22, 0.8, 0.2, 1, duration: 0.34)
     static let feedback = Animation.easeInOut(duration: 0.15)
 
+    private static let serifFace = "thmanyahserifdisplay-Light"
+    private static func sansFace(medium: Bool) -> String { medium ? "thmanyahsans-Medium" : "thmanyahsans-Regular" }
+
     /// Thmanyah Serif Display Light, scaled with Dynamic Type unless `fixed`.
     static func serif(_ size: CGFloat, fixed: Bool = false) -> Font {
-        fixed ? .custom("thmanyahserifdisplay-Light", fixedSize: size) : .custom("thmanyahserifdisplay-Light", size: size, relativeTo: .title)
+        fixed ? .custom(serifFace, fixedSize: size) : .custom(serifFace, size: size, relativeTo: .title)
     }
 
     static func sans(_ size: CGFloat, medium: Bool = false, fixed: Bool = false) -> Font {
-        let name = medium ? "thmanyahsans-Medium" : "thmanyahsans-Regular"
+        let name = sansFace(medium: medium)
         return fixed ? .custom(name, fixedSize: size) : .custom(name, size: size, relativeTo: .body)
+    }
+
+    /// The same faces for UIKit (the navigation bar's and segmented control's look), unscaled; the caller scales them.
+    static func uiSerif(_ size: CGFloat) -> UIFont { UIFont(name: serifFace, size: size) ?? .systemFont(ofSize: size) }
+    static func uiSans(_ size: CGFloat, medium: Bool = false) -> UIFont {
+        UIFont(name: sansFace(medium: medium), size: size) ?? .systemFont(ofSize: size, weight: medium ? .medium : .regular)
     }
 }
 

@@ -159,6 +159,9 @@ final class AppModel {
             CodeFixture.start(code)
             return
         }
+        // Test runs against a real Mac: `FERRY_START_MODE=code` opens on that mode, so a driven run never taps the
+        // pad (whose taps click on the Mac) on its way there (lane threads, 2026-11-14).
+        if let m = CodeFixture.env["FERRY_START_MODE"].flatMap(Mode.init(rawValue:)) { mode = m }
         #endif
         if let last = UserDefaults.standard.string(forKey: "currentMac"), let mac = macs.first(where: { $0.hostID == last }) ?? macs.first {
             connection = MacConnection(mac: mac)

@@ -30,8 +30,11 @@ struct MainShell: View {
                 }
                 .animation(Tok.brandCurve, value: model.code.banner?.id)
                 // While the keyboard is open the key row's Done closes it, so the mode bar steps aside; so does the
-                // Code composer while it has the phone's keyboard, so the reply field sits on the keyboard.
-                if !model.keyboardOpen, !model.code.composing {
+                // Code composer while it has the phone's keyboard, so the reply field sits on the keyboard. A pushed
+                // Code session hides it too, as iOS hides a tab bar on push: the page is for reading, and the back
+                // button returns to the list and the bar (review F8). The session keeps its own ways to type: the
+                // reply field, the terminal's keyboard key, and Type at the Mac.
+                if !model.keyboardOpen, !model.code.composing, !(model.mode == .code && model.code.openRef != nil) {
                     ModeBar(vertical: landscape)
                 }
             }

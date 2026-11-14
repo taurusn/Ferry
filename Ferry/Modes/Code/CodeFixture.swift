@@ -199,6 +199,13 @@ enum CodeFixture {
             CodeSessionInfo(account: personal, sessionID: "s-sim", title: "sim follow-up messages",
                             folder: "/Users/hatim/Desktop/sim", branch: "main", kind: .background, place: "Background",
                             state: .done, latest: "Finished", since: now.addingTimeInterval(-40 * 60)),
+            // Lane threads (T2): reading states, every Markdown shape Claude writes, in English and in Arabic.
+            CodeSessionInfo(account: personal, sessionID: "s-read", title: "Ferry photo path review",
+                            folder: "/Users/hatim/Desktop/ferry", branch: "main", kind: .background, place: "Background",
+                            state: .done, latest: "Finished", since: now.addingTimeInterval(-6 * 60), model: "claude-opus-5-5"),
+            CodeSessionInfo(account: personal, sessionID: "s-arabic", title: "مراجعة نصوص سطر",
+                            folder: "/Users/hatim/Developer/Satr", branch: "main", kind: .background, place: "Background",
+                            state: .done, latest: "Finished", since: now.addingTimeInterval(-8 * 60), model: "claude-opus-5-5"),
             CodeSessionInfo(account: humain, sessionID: "s-term", title: "Runner fleet notes",
                             folder: "/Users/hatim/Desktop/Humain/Projects/DeployNow", branch: "task/ci-runner", kind: .interactive,
                             place: "Terminal", state: .done, latest: "Turn finished · at its prompt", since: now.addingTimeInterval(-9 * 60)),
@@ -254,9 +261,12 @@ extension CodeFixture {
                 throw CommandFailure(.failed, "Not sent: the session did not take the reply within 15 seconds. Your text is still here.")
             default:
                 model.applyEntries(CodeEntriesDelta(session: say.session, entries: [
-                    CodeEntry(id: "said-\(Int(now.timeIntervalSince1970 * 1000))", kind: .prompt, text: say.text, time: now)]))
+                    CodeEntry(id: "said-\(Int(now.timeIntervalSince1970 * 1000))", kind: .prompt, text: say.text, time: now,
+                              images: say.photos?.count)]))
                 return .codeSaid(.delivered)
             }
+        case .codePhoto:
+            return .done
         case .codeInterrupt, .codeStop:
             return .done
         case .codeRemove(let ref):
@@ -445,11 +455,121 @@ extension CodeFixture {
                 CodeEntry(id: "h-edit", kind: .tool, text: "Edited Hero.tsx · +8 −14", tool: "Edit", result: "Updated.", time: at(20)),
                 CodeEntry(id: "h-r1", kind: .reply, text: "Here is the plan for the headline; approve it and I'll rebuild.", time: at(1)),
             ]
+        case "s-read":
+            return readingFixture(at)
+        case "s-arabic":
+            return arabicFixture(at)
         case "s-new":
             return [CodeEntry(id: "n-p1", kind: .prompt, text: lastPrompt, time: at(0.05))]
         default:
             return []
         }
+    }
+
+    /// Lane threads (T2): what a working session really reads like: a status table with bold and code in its cells, a
+    /// table too wide for the phone, nested lists, a quote, a code block with long lines, long commands and their
+    /// output, a prompt that came with a photo.
+    @MainActor static func readingFixture(_ at: (Double) -> Date) -> [CodeEntry] {
+        [
+            CodeEntry(id: "r-p1", kind: .prompt, text: "Check the photo path end to end and tell me where it stands, as a table.", time: at(14)),
+            CodeEntry(id: "r-r1", kind: .reply, text: "Reading the reply path first, then running the spike against a real Haiku session.", time: at(13.8)),
+            CodeEntry(id: "r-read", kind: .tool, text: "Read 3 files · CodeRunner.swift, CodePhotos.swift…", tool: "Read",
+                      detail: "FerryHost/Code/CodeRunner.swift\nFerryHost/Code/CodePhotos.swift\nFerryKit/Sources/FerryKit/Wire/CodeSession.swift",
+                      result: "3 files, 1,412 lines", time: at(13.5)),
+            CodeEntry(id: "r-bash1", kind: .tool,
+                      text: "Ran CLAUDE_CONFIG_DIR=~/.claude-humain claude --bg --model haiku --setting-sources local --permission-mode default --name ferry-photo-spike \"Reply with the single word ready.\"",
+                      tool: "Bash",
+                      detail: "CLAUDE_CONFIG_DIR=~/.claude-humain claude --bg --model haiku --setting-sources local --permission-mode default --name ferry-photo-spike \"Reply with the single word ready. Use no tools in this session.\"",
+                      result: "backgrounded · 676beb8d · ferry-photo-spike\n  claude agents             list sessions\n  claude attach 676beb8d    open in this terminal\n  claude logs 676beb8d      show recent output\n  claude stop 676beb8d      stop this session",
+                      time: at(12)),
+            CodeEntry(id: "r-test", kind: .tool, text: "Ran python3 -I spikes/code-photo/host_photo.py", tool: "Bash",
+                      detail: "python3 -I spikes/code-photo/host_photo.py",
+                      result: (1...40).map { i in String(format: "%7.2fs  CHECK step %02d: PASS", Double(i) * 0.8, i) }.joined(separator: "\n") + "\n  33.55s  RESULT PASS 17/17",
+                      time: at(9)),
+            CodeEntry(id: "r-r2", kind: .reply, text: """
+            The photo reaches Claude. Claude Code attaches a pasted image path, so Ferry needs **no new interface**: only the paste order matters.
+
+            **Where it stands**
+
+            | Step | State | Evidence |
+            |---|---|---|
+            | Phone makes the photo | Done | `CodePhotoMaker`, 1568 px, under 180 KB |
+            | Mac keeps it | Done | `~/Library/Application Support/Ferry Host/photos`, 700 |
+            | Paste into the session | Done | `[Image #1]` drawn before the words |
+            | Claude sees it | **Proven** | named "PLUM HERON 731" with no tools |
+            | On the iPhone | Waiting | needs Hatim's hand for the camera |
+
+            ### What changed in the reply path
+            1. Each photo is its own paste of its path; the words follow in a second paste.
+               - A path pasted *with* words stays text.
+               - Ctrl+U drops a pasted photo, so a resend pastes it again.
+            2. The delivery check reads a prompt that is a list: words and image blocks.
+            3. A reply that fails before any paste removes its photos at once.
+
+            > Claude Code copies the picture's bytes into the transcript, so Ferry's copy only has to live while the reply goes out.
+
+            Timings from the spike, per variant:
+
+            | Variant | Pasted | Image blocks | Claude's answer | Seconds to delivered | Verdict |
+            |:--|:--|--:|:--|--:|:--|
+            | alone | path, then words | 1 | AMBER KITE 418 | 2.6 | attaches |
+            | together | words and path in one paste | 0 | could not open the file | 2.4 | does not attach |
+            | clear | path, Ctrl+U, words | 0 | NO PICTURE | 2.5 | dropped |
+            | two | two paths, then words | 2 | OLIVE CRANE 55, RUBY STAG 310 | 2.9 | attaches |
+
+            The delivery check now strips the placeholders before it compares:
+
+            ```swift
+            static func words(_ s: String, paths: [String] = []) -> String {
+                var t = s.replacing(imageMark, with: " ")
+                for p in paths { t = t.replacingOccurrences(of: p, with: " ") }
+                return squash(t)
+            }
+            ```
+
+            Next: the simulator run against the real Ferry Host, then `make device` once Eight is reachable.
+            """, time: at(8)),
+            CodeEntry(id: "r-p2", kind: .prompt, text: "This is what the composer looks like on my phone. Is the send button too close to the photo strip?", time: at(5), images: 1),
+            CodeEntry(id: "r-r3", kind: .reply, text: "No: the strip sits above the field with 10 points between, and Send stays at the field's trailing end, as in Messages.", time: at(4.5)),
+            CodeEntry(id: "r-note", kind: .note, text: "Interrupted", time: at(4)),
+            CodeEntry(id: "r-edit", kind: .tool, text: "Edited Ferry/Modes/Code/CodeSessionView.swift · +42 −7", tool: "Edit",
+                      detail: "Ferry/Modes/Code/CodeSessionView.swift", result: "The file Ferry/Modes/Code/CodeSessionView.swift has been updated.", time: at(3)),
+        ]
+    }
+
+    /// Lane threads (T2): Arabic prose reads right to left; commands, paths and code keep left to right inside it.
+    @MainActor static func arabicFixture(_ at: (Double) -> Date) -> [CodeEntry] {
+        [
+            CodeEntry(id: "a-p1", kind: .prompt, text: "راجع نصوص الواجهة العربية في سطر، وأعطني جدولاً بما يحتاج تعديلاً.", time: at(12)),
+            CodeEntry(id: "a-grep", kind: .tool, text: "Ran rg -n \"String(localized:\" Sources/Satr --glob '*.swift'", tool: "Bash",
+                      detail: "rg -n \"String(localized:\" Sources/Satr --glob '*.swift'", result: "Sources/Satr/Reader.swift:41: String(localized: \"Open in Linen\")\nSources/Satr/Board.swift:88: String(localized: \"\\(n) boxes\")", time: at(11)),
+            CodeEntry(id: "a-r1", kind: .reply, text: """
+            وجدت **ثلاث** مشكلات في النصوص العربية. أغلبها في الجمل المركّبة داخل الشيفرة.
+
+            ## ما يحتاج تعديلاً
+
+            | الملف | المشكلة | الاقتراح |
+            |---|---|---|
+            | `Reader.swift` | عبارة "Open in Linen" بلا ترجمة | افتح في سطر |
+            | `Board.swift` | العدد يُلصق قبل الكلمة | استخدم صيغة الجمع في الكتالوج |
+            | `Share.swift` | التاريخ بصيغة إنجليزية | `Date.FormatStyle` مع اللغة |
+
+            ### الخطوات
+            1. أضيف المفاتيح الناقصة إلى `Localizable.xcstrings`.
+            2. أشغّل `make test` للتأكد من أن لا شيء انكسر.
+
+            > ملاحظة: الأسماء مثل Claude Code وLinen تبقى كما هي.
+
+            ```bash
+            python3 -I scripts/merge_ar.py && make test
+            ```
+            """, time: at(10)),
+            CodeEntry(id: "a-p2", kind: .prompt, text: "Good. Apply the first two and leave Share.swift for later.", time: at(6)),
+            CodeEntry(id: "a-edit", kind: .tool, text: "Edited Sources/Satr/Board.swift · +2 −1", tool: "Edit", result: "Updated.", time: at(5)),
+            CodeEntry(id: "a-r2", kind: .reply, text: "Done. `Board.swift` now uses the catalog's plural; the Arabic reads **٣ مربعات** and **١١ مربعاً**.", time: at(4)),
+            // Two photos sent with no words (review F13 and F14): the dual in Arabic, and the app's own direction.
+            CodeEntry(id: "a-p3", kind: .prompt, text: "", time: at(3), images: 2),
+        ]
     }
 
     static func folders(_ account: String, now: Date) -> [CodeFolder] {

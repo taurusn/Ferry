@@ -6,6 +6,7 @@ struct CodeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @State private var showFolded = false
+    @Environment(\.verticalSizeClass) private var vSize
     /// The row whose Remove from list waits for its confirmation.
     @State private var removing: CodeSessionInfo?
 
@@ -21,16 +22,38 @@ struct CodeView: View {
 
     var body: some View {
         @Bindable var code = model.code
-        Group {
-            if code.openRef != nil {
-                CodeSessionView()
-                    .padding(.horizontal, 10)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-            } else {
-                list.transition(.opacity)
-            }
+        // Read here, so a session the model opens (a row, the chip, a banner, an alert) pushes at once: the binding's
+        // getter alone is not watched.
+        let open = code.openRef != nil
+        // Apple's own navigation: the "Sessions" title, New in the toolbar, and a session pushed with the system
+        // back button (lane threads T3; Hatim, 2026-11-14: every control is the native one by default). The model
+        // still decides which session is open, so the chip, a banner and an alert push it the same way.
+        NavigationStack {
+            list
+                .navigationTitle("Sessions")
+                // Inline, so New shares the title's row and the first session sits higher under Ferry's own band
+                // (review F8).
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    // New session (figure 01): shown once the Mac's list is here; the sheet explains a missing Steer.
+                    if grant.contains(.codeAnswer), code.snapshot != nil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { code.openNew() } label: { Label("New session", systemImage: "plus") }
+                        }
+                    }
+                }
+                .containerBackground(.clear, for: .navigation)
+                // Only a back from Code itself closes the session (review F7): if SwiftUI writes false while the
+                // stack is torn down for another mode, the session, its draft and its photos stay for the way back.
+                .navigationDestination(isPresented: Binding(get: { open },
+                                                            set: { if !$0, code.openRef != nil, model.mode == .code { code.closeSession() } })) {
+                    CodeSessionView()
+                        .padding(.horizontal, 16)
+                        .containerBackground(.clear, for: .navigation)
+                }
         }
-        .animation(Tok.brandCurve, value: code.openRef == nil)
+        // The bar spans the screen, as Apple's does; the shell's side margin is taken back here.
+        .padding(.horizontal, vSize == .compact ? -8 : -12)
         .onAppear {
             code.setWatching(true, connection: c)
             code.setVisible(true)
@@ -67,25 +90,9 @@ struct CodeView: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .bottom) {
-                    Text("Sessions").font(Tok.serif(30)).foregroundStyle(palette.head)
-                    Spacer()
-                    // New session (figure 01): shown once the Mac's list is here; the sheet explains a missing Steer.
-                    if grant.contains(.codeAnswer), code.snapshot != nil {
-                        Button { code.openNew() } label: {
-                            HStack(spacing: 4) {
-                                Icon(name: "plus", size: 15)
-                                Text("New")
-                            }
-                        }
-                        .buttonStyle(CodeSmallButtonStyle())
-                        .accessibilityLabel("New session")
-                    }
-                }
-                .padding(.top, 6)
                 content
             }
-            .padding(.horizontal, 10).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
     }
@@ -175,19 +182,18 @@ struct CodeView: View {
             ForEach(done) { s in row(s, now: now) }
         }
         if !folded.isEmpty {
-            Button { withAnimation(Tok.feedback) { showFolded.toggle() } } label: {
+            // Apple's disclosure control folds them (lane threads T3).
+            DisclosureGroup(isExpanded: $showFolded) {
+                ForEach(folded) { s in row(s, now: now) }
+            } label: {
                 HStack(spacing: 8) {
                     if folded.contains(where: { $0.state == .failed }) { CodeMark(state: .failed) } else { CodeMark(state: .stopped) }
                     Text("Failed and stopped · \(folded.count)").font(Tok.sans(13)).foregroundStyle(palette.text)
-                    Spacer()
-                    Icon(name: showFolded ? "chevron.up" : "chevron.down", size: 16).foregroundStyle(palette.quiet)
                 }
-                .frame(height: 44).contentShape(Rectangle())
+                .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .tint(palette.quiet)
             .padding(.top, 6)
-            .accessibilityLabel(showFolded ? "Hide failed and stopped sessions" : "Show \(folded.count) failed and stopped sessions")
-            if showFolded { ForEach(folded) { s in row(s, now: now) } }
         }
     }
 

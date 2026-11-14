@@ -65,6 +65,9 @@ public enum Command: Codable, Sendable, Equatable {
     /// Stream this session's new entries as `HostEvent.codeEntries` (nil stops following).
     case codeFollow(CodeSessionRef?)
     case codeSay(CodeSay)
+    /// A photo for the next reply to this session (`CodeSay.photos`); the reply is `done` once the Mac holds it. Sent
+    /// only to a Mac whose welcome lists `codePhotosFeature` (lane threads, spike S14).
+    case codePhoto(CodePhoto)
     /// Esc: the turn stops, the session stays (CODE-SAY-2).
     case codeInterrupt(CodeSessionRef)
     /// A background session ends; its conversation is kept (CODE-SAY-2).
@@ -114,7 +117,7 @@ public enum Command: Codable, Sendable, Equatable {
     /// A Ferry Code command: needs a Mac that lists `codeFeature`, and does not need this phone to be in control.
     public var isCode: Bool {
         switch self {
-        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
              .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands,
              .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister: true
         default: false
@@ -161,7 +164,7 @@ public enum Command: Codable, Sendable, Equatable {
              .codePushRegister, .codeActivityRegister: .codeAnswer
         // The phone's own words or a session started, stopped, moved or switched: Steer, which also needs Answer
         // (normalizedForCode).
-        case .codeSay, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
+        case .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
         // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
         case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
         }

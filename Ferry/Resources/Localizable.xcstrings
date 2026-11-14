@@ -418,6 +418,16 @@
         }
       }
     },
+    "%lld photos" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld صور"
+          }
+        }
+      }
+    },
     "%lld s" : {
       "localizations" : {
         "ar" : {
@@ -614,6 +624,16 @@
         }
       }
     },
+    "A photo did not reach the Mac. Send it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تصل إحدى الصور إلى الـ Mac. أرسلها مرة أخرى."
+          }
+        }
+      }
+    },
     "A policy on the Mac lets only managed hooks run, so sessions cannot be answered from the phone." : {
       "localizations" : {
         "ar" : {
@@ -710,6 +730,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أضف عنصر تحكم بزر الزائد."
+          }
+        }
+      }
+    },
+    "Add a photo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أضف صورة"
           }
         }
       }
@@ -1214,16 +1244,6 @@
         }
       }
     },
-    "Back to the commands" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "رجوع إلى الأوامر"
-          }
-        }
-      }
-    },
     "Background" : {
       "localizations" : {
         "ar" : {
@@ -1420,6 +1440,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اختر"
+          }
+        }
+      }
+    },
+    "Choose from Library" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر من المكتبة"
           }
         }
       }
@@ -1846,32 +1876,12 @@
         }
       }
     },
-    "Claude's estimate: %@" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تقدير Claude: ‏%@"
-          }
-        }
-      }
-    },
     "Claude's report" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "تقرير Claude"
-          }
-        }
-      }
-    },
-    "Clear the search" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "امسح البحث"
           }
         }
       }
@@ -2086,6 +2096,16 @@
         }
       }
     },
+    "Copy the code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انسخ الشيفرة"
+          }
+        }
+      }
+    },
     "Could not open the session on the Mac." : {
       "localizations" : {
         "ar" : {
@@ -2222,26 +2242,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "التشخيص"
-          }
-        }
-      }
-    },
-    "Dictate a reply" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أملِ ردًّا"
-          }
-        }
-      }
-    },
-    "Dictate the prompt" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أملِ الطلب"
           }
         }
       }
@@ -2606,6 +2606,16 @@
         }
       }
     },
+    "Ferry Host could not keep the photo on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يستطع Ferry Host حفظ الصورة على الـ Mac."
+          }
+        }
+      }
+    },
     "Ferry Host keeps an eye on it at the Mac and says once if it goes quiet or stops." : {
       "localizations" : {
         "ar" : {
@@ -2642,6 +2652,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ferry Host على هذا الـ Mac أقدم من أن يدعم Claude Code. حدّثه على الـ Mac."
+          }
+        }
+      }
+    },
+    "Ferry Host on this Mac is too old for photos. Update it on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferry Host على هذا الـ Mac لا يدعم الصور بعد. حدّثه على الـ Mac."
           }
         }
       }
@@ -3010,16 +3030,6 @@
         }
       }
     },
-    "Hide failed and stopped sessions" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أخفِ الجلسات الفاشلة والمتوقفة"
-          }
-        }
-      }
-    },
     "Hide the keyboard" : {
       "localizations" : {
         "ar" : {
@@ -3196,16 +3206,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "قاطِع"
-          }
-        }
-      }
-    },
-    "Interrupt or stop" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قاطِع أو أوقف"
           }
         }
       }
@@ -4008,16 +4008,6 @@
         }
       }
     },
-    "Next you'll see: %@" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ستراه بعد ذلك: %@"
-          }
-        }
-      }
-    },
     "Next: %@." : {
       "localizations" : {
         "ar" : {
@@ -4118,6 +4108,16 @@
         }
       }
     },
+    "No model list for this folder" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد قائمة نماذج لهذا المجلد"
+          }
+        }
+      }
+    },
     "No past sessions under %@ yet." : {
       "localizations" : {
         "ar" : {
@@ -4174,6 +4174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "غير متصل بالـ Mac. لم يُرسل شيء."
+          }
+        }
+      }
+    },
+    "Not done" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُنجز"
           }
         }
       }
@@ -4790,6 +4800,16 @@
         }
       }
     },
+    "Photo %lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصورة %lld"
+          }
+        }
+      }
+    },
     "Pick any that fit." : {
       "localizations" : {
         "ar" : {
@@ -4987,6 +5007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "سرعة المؤشر"
+          }
+        }
+      }
+    },
+    "Preparing a photo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تجهيز صورة"
           }
         }
       }
@@ -5237,6 +5267,16 @@
         }
       }
     },
+    "Reading the models on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ قراءة النماذج على الـ Mac"
+          }
+        }
+      }
+    },
     "Reading the sessions on the Mac" : {
       "localizations" : {
         "ar" : {
@@ -5313,6 +5353,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إزالة من القائمة"
+          }
+        }
+      }
+    },
+    "Remove photo %lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أزل الصورة %lld"
           }
         }
       }
@@ -5947,6 +5997,16 @@
         }
       }
     },
+    "Send at most %@ photos with one reply." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أرسل %@ صور على الأكثر مع الرد الواحد."
+          }
+        }
+      }
+    },
     "Send back" : {
       "localizations" : {
         "ar" : {
@@ -6117,12 +6177,42 @@
         }
       }
     },
+    "Show" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعرض"
+          }
+        }
+      }
+    },
     "Show %lld failed and stopped sessions" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "اعرض %lld من الجلسات الفاشلة والمتوقفة"
+          }
+        }
+      }
+    },
+    "Show all %lld lines" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعرض الأسطر كلها (%lld)"
+          }
+        }
+      }
+    },
+    "Show the conversation" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعرض المحادثة"
           }
         }
       }
@@ -6143,6 +6233,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أظهر لوحة المفاتيح"
+          }
+        }
+      }
+    },
+    "Show the terminal" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعرض الطرفية"
           }
         }
       }
@@ -6269,6 +6369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spotlight"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابدأ"
           }
         }
       }
@@ -6519,6 +6629,16 @@
         }
       }
     },
+    "Take Photo" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التقط صورة"
+          }
+        }
+      }
+    },
     "Take over" : {
       "localizations" : {
         "ar" : {
@@ -6666,6 +6786,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لم يعد هذا الجزء من المحادثة موجودًا."
+          }
+        }
+      }
+    },
+    "That photo could not be read as a picture." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة هذا الملف كصورة."
+          }
+        }
+      }
+    },
+    "That photo has no valid name." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسم الصورة غير صالح."
+          }
+        }
+      }
+    },
+    "That photo is too large. Ferry makes photos smaller before sending; update Ferry on the iPhone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصورة كبيرة جداً. يصغّر Ferry الصور قبل إرسالها، فحدّث Ferry على الـ iPhone."
+          }
+        }
+      }
+    },
+    "That picture could not be read. Try another one." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة الصورة. جرّب صورة أخرى."
           }
         }
       }
@@ -6890,6 +7050,16 @@
         }
       }
     },
+    "The photo did not attach in the session, so nothing was sent. Claude Code on the Mac may keep files outside the project out of this session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تُرفق الصورة في الجلسة، فلم يُرسل شيء. قد يمنع Claude Code على الـ Mac الملفات التي خارج المشروع في هذه الجلسة."
+          }
+        }
+      }
+    },
     "The plan was approved." : {
       "localizations" : {
         "ar" : {
@@ -6926,6 +7096,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "توقفت الشاشة. اضغط للمحاولة مجددًا."
+          }
+        }
+      }
+    },
+    "The session ended before the reply was sent." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت الجلسة قبل أن يُرسل الرد."
           }
         }
       }
@@ -7951,6 +8131,16 @@
         }
       }
     },
+    "Your words reached Claude, but the photo did not attach. Claude Code on the Mac may keep files outside the project out of this session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وصل كلامك إلى Claude، لكن الصورة لم تُرفق. قد يمنع Claude Code على الـ Mac الملفات التي خارج المشروع في هذه الجلسة."
+          }
+        }
+      }
+    },
     "a task list of 3 or more" : {
       "localizations" : {
         "ar" : {
@@ -8048,6 +8238,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "code.photo.one" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صورة"
+          }
+        }
+      }
+    },
+    "code.photo.two" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صورتان"
           }
         }
       }

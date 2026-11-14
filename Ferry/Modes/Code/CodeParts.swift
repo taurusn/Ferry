@@ -193,92 +193,6 @@ struct CodeInputView: View {
     }
 }
 
-/// Plan Markdown at reading size (CODE-ASK-5): headings, numbered and bulleted lists, code blocks and inline code,
-/// bold and links. Block structure is drawn here; inline styling comes from Foundation's Markdown parser.
-struct CodeMarkdown: View {
-    let text: String
-    /// A first heading equal to the card's title is not drawn twice.
-    var skipHeading: String?
-    @Environment(\.palette) private var palette
-
-    private enum Block: Hashable {
-        case heading(String)
-        case item(marker: String, text: String)
-        case code(String)
-        case para(String)
-    }
-
-    private var blocks: [Block] {
-        var out: [Block] = []
-        var para: [String] = []
-        var code: [String]? = nil
-        func flush() { if !para.isEmpty { out.append(.para(para.joined(separator: " "))); para = [] } }
-        for raw in text.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") {
-                if let c = code { out.append(.code(c.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
-                continue
-            }
-            if code != nil { code?.append(raw); continue }
-            if line.isEmpty { flush(); continue }
-            if line.hasPrefix("#") {
-                flush()
-                let h = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
-                if h != skipHeading { out.append(.heading(h)) }
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                flush(); out.append(.item(marker: "•", text: String(line.dropFirst(2))))
-            } else if let dot = line.firstIndex(of: "."), line[..<dot].allSatisfy(\.isNumber), !line[..<dot].isEmpty,
-                      line[line.index(after: dot)...].hasPrefix(" ") {
-                flush(); out.append(.item(marker: String(line[...dot]), text: String(line[line.index(dot, offsetBy: 2)...])))
-            } else {
-                para.append(line)
-            }
-        }
-        if let c = code { out.append(.code(c.joined(separator: "\n"))) }
-        flush()
-        return out
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
-                switch b {
-                case .heading(let h):
-                    Text(inline(h)).font(Tok.sans(14, medium: true)).foregroundStyle(palette.head).padding(.top, 8)
-                case .item(let marker, let t):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: marker).font(Tok.sans(14.5)).foregroundStyle(palette.quiet).frame(minWidth: 14, alignment: .trailing)
-                        Text(inline(t)).font(Tok.sans(14.5)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
-                    }
-                case .code(let c):
-                    // Code keeps its lines: it scrolls sideways instead of wrapping, so indentation still reads.
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(verbatim: c).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.isNight ? Tok.paper : Tok.ink2)
-                            .fixedSize().padding(10)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.isNight ? Tok.ink2 : Tok.paper))
-                    .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
-                    .environment(\.layoutDirection, .leftToRight)
-                case .para(let p):
-                    Text(inline(p)).font(Tok.sans(14.5)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .textSelection(.enabled)
-        .ownDirection(text)
-    }
-
-    private func inline(_ s: String) -> AttributedString {
-        var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-        for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            a[run.range].font = .system(size: 12.5, design: .monospaced)
-            a[run.range].backgroundColor = palette.isNight ? Tok.paper.opacity(0.1) : Tok.tint1
-        }
-        return a
-    }
-}
-
 /// The list header's small ink button (figure 01's New).
 struct CodeSmallButtonStyle: ButtonStyle {
     @Environment(\.palette) private var palette
@@ -336,30 +250,6 @@ struct CodeSegments<Value: Hashable>: View {
     }
 }
 
-/// The search line: an icon and a field on a tint-3 underline (the sketch's `.search`).
-struct CodeSearchField: View {
-    let prompt: LocalizedStringKey
-    @Binding var text: String
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Icon(name: "magnifyingglass", size: 16).foregroundStyle(palette.quiet)
-            TextField(prompt, text: $text)
-                .font(Tok.sans(16)).foregroundStyle(palette.head)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .submitLabel(.search)
-            if !text.isEmpty {
-                Button { text = "" } label: { Icon(name: "xmark.circle", size: 16).foregroundStyle(palette.quiet) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear the search")
-            }
-        }
-        .frame(height: 44)
-        .overlay(alignment: .bottom) { Rectangle().fill(Tok.tint3).frame(height: 1.5) }
-    }
-}
-
 /// The failed shape: a small rust diamond, the only rust, always next to a word.
 struct CodeDiamond: View {
     var size: CGFloat = 7
@@ -375,28 +265,26 @@ extension View {
     /// inside Arabic Ferry, and Arabic prose reads right to left inside English Ferry. The block fills the width, so its
     /// own start edge is where it lines up.
     func ownDirection(_ text: String) -> some View {
+        ownDirection(text, rtl: CodeWords.isRightToLeft(text))
+    }
+
+    /// The same, with the direction already decided (Markdown blocks look past code spans, lane threads T2).
+    func ownDirection(_ text: String, rtl: Bool) -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .environment(\.layoutDirection, CodeWords.isRightToLeft(text) ? .rightToLeft : .leftToRight)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
     }
 }
 
-/// "‹ Sessions": back to where this came from.
-struct CodeBack: View {
-    let title: LocalizedStringKey
-    let action: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 2) {
-                Icon(name: "chevron.backward", size: 18)
-                Text(title).font(Tok.sans(13, medium: true))
-            }
-            .foregroundStyle(palette.head)
-            .frame(height: 32)
-            .contentShape(Rectangle())
+/// A navigation bar's subtitle on iOS 26 (`navigationSubtitle`); earlier systems leave it out, and the caller draws it
+/// under the bar if it matters there (lane threads T3).
+struct NavSubtitle: ViewModifier {
+    let text: String
+    func body(content: Content) -> some View {
+        // Always applied on iOS 26, empty or not, so a session whose facts arrive later keeps its page (review F15).
+        if #available(iOS 26.0, *) {
+            content.navigationSubtitle(text)
+        } else {
+            content
         }
-        .buttonStyle(.plain)
-        .padding(.leading, -6)
     }
 }

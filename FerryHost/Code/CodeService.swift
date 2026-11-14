@@ -73,6 +73,8 @@ final class CodeService: @unchecked Sendable {
 
     func start() {
         refreshEnvironment()
+        // Photos from earlier replies past their time (lane threads, spike S14).
+        CodePhotos.startSweeping()
         queue.async { [self] in
             let s = HookServer(path: HookInstaller.socketPath.path, onCall: { [weak self] call in self?.queue.async { self?.handle(call) } },
                                onMCP: { [weak self] conn in self?.serveMCP(conn) })

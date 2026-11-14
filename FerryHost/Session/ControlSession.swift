@@ -177,7 +177,7 @@ final class ControlSession: @unchecked Sendable {
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
-            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature]
+            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature]
                 + (core.push.keyAvailable ? [codePushFeature] : []))
         channel.send(.welcome, json: welcome)
         if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
@@ -391,10 +391,21 @@ final class ControlSession: @unchecked Sendable {
             let core = core, phoneID = phone.id
             core.code.say(say, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
                 self?.reply(env.id, r)
+                let n = say.photos?.count ?? 0
+                let with = n == 0 ? "" : n == 1 ? " with a photo" : " with \(n) photos"
                 let what: String
-                if case .success(.codeSaid(.queued)) = r { what = "sent a reply, held until Claude's question is answered" } else { what = "sent a reply" }
+                if case .success(.codeSaid(.queued)) = r { what = "sent a reply\(with), held until Claude's question is answered" } else { what = "sent a reply\(with)" }
                 self?.logCode(.reply, account: say.session.account, session: say.session.sessionID,
                               digest: CodeHistory.digest(say.text), what: what, r)
+            }
+        case .codePhoto(let photo):
+            // Kept on the Mac for the reply that names it (spike S14); Steer and the lock were checked above.
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let r: Result<ReplyValue, CommandFailure> = CodePhotos.save(photo).map { .failure($0) } ?? .success(.done)
+                self?.reply(env.id, r)
+                if case .failure = r {
+                    self?.logCode(.reply, account: photo.session.account, session: photo.session.sessionID, what: "sent a photo", r)
+                }
             }
         case .codeInterrupt(let ref):
             core.code.interrupt(ref) { [weak self] r in
@@ -577,6 +588,7 @@ final class ControlSession: @unchecked Sendable {
             logCode(.answer, account: ask?.account ?? "", session: ask?.sessionID, tool: ask?.tool, digest: String(a.digest.prefix(12)),
                     what: ask.map { CodeAsks.phrase(a.decision, ask: $0, target: false) } ?? "answered", .failure(f))
         case .codeSay(let x): logCode(.reply, account: x.session.account, session: x.session.sessionID, digest: CodeHistory.digest(x.text), what: "sent a reply", .failure(f))
+        case .codePhoto(let p): logCode(.reply, account: p.session.account, session: p.session.sessionID, what: "sent a photo", .failure(f))
         case .codeInterrupt(let r): logCode(.interrupt, account: r.account, session: r.sessionID, what: "interrupted the turn", .failure(f))
         case .codeStop(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "stopped the session", .failure(f))
         case .codeRemove(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "removed the session from the list", .failure(f))

@@ -295,7 +295,8 @@ struct CodeCard: View {
     // MARK: Plan (CODE-ASK-5)
 
     @ViewBuilder private var planBody: some View {
-        CodeMarkdown(text: ask.plan ?? "", skipHeading: ask.summary).padding(.top, 14)
+        // Copyable, as before the new renderer (review F19).
+        CodeMarkdown(text: ask.plan ?? "", skipHeading: ask.summary).textSelection(.enabled).padding(.top, 14)
     }
 
     // MARK: The answer band (CODE-ASK-10)
@@ -464,22 +465,12 @@ struct CodeCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow(text: "Then continue in")
                 if steer {
-                    HStack(spacing: 0) {
-                        ForEach(ask.planModes, id: \.self) { m in
-                            let on = planMode == m
-                            Button { planMode = m } label: {
-                                Text(verbatim: CodeWords.mode(m)).font(Tok.sans(13, medium: true))
-                                    .foregroundStyle(on ? palette.onAccent : palette.head)
-                                    .frame(maxWidth: .infinity).frame(height: 36)
-                                    .background(RoundedRectangle(cornerRadius: Tok.corner).fill(on ? palette.accent : .clear))
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
+                    // Apple's segmented control (lane threads T3).
+                    Picker("Then continue in", selection: $planMode) {
+                        ForEach(ask.planModes, id: \.self) { m in Text(verbatim: CodeWords.mode(m)).tag(Optional(m)) }
                     }
-                    .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 } else if let m = ask.planModes.first {
                     Text("\(CodeWords.mode(m)), as the session started. Another mode needs Steer for this phone.")
                         .font(Tok.sans(12.5)).foregroundStyle(palette.text)

@@ -33,7 +33,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>NSLocalNetworkUsageDescription</key><string>Ferry finds and talks to your Mac on this network.</string>
 	<key>NSBonjourServices</key><array><string>_ferry._tcp</string></array>
-	<key>NSCameraUsageDescription</key><string>Ferry scans the pairing code shown on your Mac.</string>
+	<key>NSCameraUsageDescription</key><string>Ferry scans the pairing code shown on your Mac, and takes the photos you send to a Claude Code session.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Ferry saves screenshots of your Mac to Photos.</string>
 	<key>UIAppFonts</key>
 	<array><string>thmanyahserifdisplay-Light.otf</string><string>thmanyahsans-Regular.otf</string><string>thmanyahsans-Medium.otf</string></array>

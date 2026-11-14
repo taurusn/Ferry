@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 import FerryKit
 
 /// One session: its conversation read from the transcript and followed live (CODE-READ-1 to 4), with the composer
@@ -16,12 +17,18 @@ struct CodeSessionView: View {
     @State private var confirmRemove = false
     @State private var confirmBring = false
     @State private var typeFailure: String?
+    /// Photos for the reply (spike S14): Apple's library picker and the system camera.
+    @State private var libraryOpen = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var cameraOpen = false
     /// The reader is at (or the conversation does not reach past) the top: older entries load.
     @State private var nearTop = false
     @FocusState private var field: Bool
     /// Conversation or Terminal (figure 09), for every session; a session in a terminal app explains its Terminal side.
     @State private var tab: SessionTab = .conversation
     @Environment(\.verticalSizeClass) private var vSize
+    /// The app's own direction, for a block with no words to decide it (a photo sent alone, review F14).
+    @Environment(\.layoutDirection) private var appDirection
     enum SessionTab: Hashable { case conversation, terminal }
 
     private var code: CodeModel { model.code }
@@ -46,10 +53,12 @@ struct CodeSessionView: View {
     private var showsTerminal: Bool { tab == .terminal && background && code.openRef != nil }
 
     var body: some View {
+        withSheets(withNavigation(page))
+    }
+
+    private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showsTerminal, vSize == .compact {
-                compactHeader
-            } else {
+            if !(showsTerminal && vSize == .compact) {
                 header
             }
             if showsTerminal, let r = code.openRef {
@@ -66,11 +75,45 @@ struct CodeSessionView: View {
                 bottom.padding(.top, 6).padding(.bottom, 8)
             }
         }
+    }
+
+    private func withNavigation(_ content: some View) -> some View {
+        content
+        // Apple's navigation bar: the title, where it runs under it, the other side and Facts in the toolbar, the
+        // system back button (lane threads T3).
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(NavSubtitle(text: whereText))
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // Conversation or Terminal (figure 09): one bar button that shows the other side, so the switch takes
+                // no row of the page (review F8). The bar's only native two-way switch is a segmented control in its
+                // middle, which would take the session's title.
+                Button { withAnimation(Tok.feedback) { tab = tab == .terminal ? .conversation : .terminal } } label: {
+                    if tab == .terminal {
+                        Label("Show the conversation", systemImage: "text.bubble")
+                    } else {
+                        Label("Show the terminal", systemImage: "apple.terminal")
+                    }
+                }
+                Button { field = false; factsOpen = true } label: { Label("Facts", systemImage: "info.circle") }
+                    .accessibilityHint("Model, permission mode, folder and session ID")
+            }
+        }
+        .onChange(of: tab) { _, _ in field = false }
+    }
+
+    private func withSheets(_ content: some View) -> some View {
+        content
         // A session brought here from the Terminal tab opens its terminal; any other change of session starts on
         // the conversation.
         .onChange(of: code.openRef) { _, _ in
             tab = code.openTerminalNext ? .terminal : .conversation
             code.openTerminalNext = false
+            // A photo being taken or picked belongs to the session it was meant for: another session opening (a
+            // banner, an alert) closes the camera and the library (review F23).
+            cameraOpen = false
+            libraryOpen = false
         }
         .sheet(isPresented: $factsOpen) {
             CodeFactsSheet(title: title, accountName: code.openRef.map { code.accountName($0.account) } ?? "",
@@ -147,6 +190,24 @@ struct CodeSessionView: View {
             code.openPalette(query: new)
         }
         .onChange(of: field) { _, on in code.composing = on }
+        .photosPicker(isPresented: $libraryOpen, selection: $picked,
+                      maxSelectionCount: max(1, CodePhoto.maxPerReply - code.photos.count - code.photosPreparing),
+                      selectionBehavior: .ordered, matching: .images)
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            picked = []
+            // Counted before the bytes load, so the tile shows and Send waits (review F1).
+            let n = code.reservePhotos(items.count)
+            guard n > 0 else { return }
+            code.addPhotos(Array(items.prefix(n)), reserved: n)
+        }
+        .fullScreenCover(isPresented: $cameraOpen) {
+            CodeCamera { image in
+                cameraOpen = false
+                if let image { code.addPhoto(image) }
+            }
+            .ignoresSafeArea()
+        }
         // Keys on the bar: the keyboard goes where this session takes typing, never blind to the Mac's front app.
         .onChange(of: code.keysRequest) { _, _ in keys() }
         #if DEBUG
@@ -170,100 +231,37 @@ struct CodeSessionView: View {
 
     // MARK: Header (CODE-READ-4)
 
+    /// Under the navigation bar: where it runs (only before iOS 26, which puts it in the bar) and where the work is,
+    /// in one line (review F8). Conversation and Terminal switch from the bar.
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                CodeBack(title: "Sessions") {
-                    field = false
-                    code.closeSession()
-                }
-                Spacer()
-                Button { factsOpen = true } label: {
-                    HStack(spacing: 5) {
-                        Icon(name: "info.circle", size: 16)
-                        Text("Facts").font(Tok.sans(13, medium: true))
-                    }
-                    .foregroundStyle(palette.head)
-                    .frame(height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Model, permission mode, folder and session ID")
+            if #unavailable(iOS 26.0) {
+                whereLine.padding(.top, 2)
             }
-            Button { factsOpen = true } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(verbatim: title).font(Tok.serif(22)).foregroundStyle(palette.head).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if code.showsAccounts, let r = code.openRef { CodeTag(text: code.accountName(r.account)) }
-                    }
-                    whereLine
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 2)
-            // Where the work is, answered before the transcript (CODE-PROG-2 to 5, figure 19).
+            // Where the work is, answered before the transcript (CODE-PROG-2 to 5, figure 19); the rest in Status.
             if let p = info?.progress, !showsTerminal {
                 CodeProgressHeader(progress: p, working: info?.state == .working || info?.state == .needsYou) { code.statusOpen = true }
-                    .padding(.top, 8)
+                    .padding(.top, 6)
             }
-            // Every session has both sides; a session in a terminal app explains its Terminal side (Hatim, 20:2x).
-            tabs.padding(.top, 10)
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
 
-    /// Sideways with the terminal open: one slim row, so the terminal keeps the height (CODE-TERM-3).
-    private var compactHeader: some View {
-        HStack(spacing: 12) {
-            CodeBack(title: "Sessions") {
-                field = false
-                code.closeSession()
-            }
-            Text(verbatim: title).font(Tok.sans(13, medium: true)).foregroundStyle(palette.head).lineLimit(1)
-            Spacer(minLength: 8)
-            tabs.frame(width: 240)
-        }
+    /// The bar's subtitle, most telling first so a narrow bar cuts the least (review F20): the account when there is
+    /// more than one, the folder, the model, then the branch and where it runs.
+    private var whereText: String {
+        [accountWord, CodeWords.folderName(folder), modelID.map(CodeWords.modelName), branch.map(CodeWords.ltr), MacWords.local(place)]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Conversation and Terminal, as figure 09 draws them.
-    private var tabs: some View {
-        HStack(spacing: 0) {
-            tabButton("Conversation", .conversation)
-            Rectangle().fill(palette.line).frame(width: 1)
-            tabButton("Terminal", .terminal)
-        }
-        .frame(height: 34)
-        .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Tok.corner))
-    }
+    private var accountWord: String? { code.showsAccounts ? code.openRef.map { code.accountName($0.account) } : nil }
 
-    private func tabButton(_ text: LocalizedStringKey, _ t: SessionTab) -> some View {
-        let on = tab == t
-        return Button {
-            field = false
-            withAnimation(Tok.feedback) { tab = t }
-        } label: {
-            Text(text).font(Tok.sans(13, medium: true))
-                .foregroundStyle(on ? palette.onAccent : palette.head)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(on ? palette.head : Color.clear)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// `Satr  sync-p2p · Background · Opus 5.5`
+    /// Before iOS 26, under the bar: `Personal · Satr · Opus 5.5 · sync-p2p · Background`, the account too, since the
+    /// bar has no subtitle there (review F20).
     private var whereLine: some View {
         HStack(spacing: 5) {
             Icon(name: "folder", size: 13)
-            Text(verbatim: CodeWords.folderName(folder)).lineLimit(1)
-            if branch != nil {
-                Icon(name: "arrow.triangle.branch", size: 13).padding(.leading, 2)
-            }
-            Text(verbatim: (branch == nil ? "· " : "") + [branch.map(CodeWords.ltr), MacWords.local(place), modelID.map(CodeWords.modelName)].compactMap { $0 }.joined(separator: " · "))
-                .lineLimit(1).truncationMode(.middle)
+            Text(verbatim: whereText).lineLimit(1).truncationMode(.tail)
         }
         .font(Tok.sans(12)).foregroundStyle(palette.quiet)
         .accessibilityElement(children: .combine)
@@ -358,35 +356,52 @@ struct CodeSessionView: View {
     @ViewBuilder private func entry(_ e: CodeEntry, kids: [CodeEntry]) -> some View {
         switch e.kind {
         case .prompt: prompt(e)
-        case .reply: CodeMarkdown(text: e.text).padding(.vertical, 7)
+        case .reply: CodeMarkdown(text: e.text).textSelection(.enabled).padding(.top, 8).padding(.bottom, 10)
         case .tool: tool(e, kids: kids)
         case .note: note(e)
         }
     }
 
-    /// Your prompt: a rule on its leading edge, the time above (`c-you`).
+    /// Your prompt: on its own quiet ground with a rule on its leading edge, the time above (`c-you`), so your words
+    /// never read as Claude's (lane threads T2).
     private func prompt(_ e: CodeEntry) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("You · \(CodeWords.clock(e.time))").textCase(.uppercase)
                 .font(Tok.sans(10, medium: true, fixed: true)).tracking(1.2).foregroundStyle(palette.quiet)
-            Text(verbatim: e.text).font(Tok.sans(14.5)).foregroundStyle(palette.head)
-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if let n = e.images, n > 0 {
+                // Pictures came with it (from the phone, or pasted at the Mac): one quiet line, the words below.
+                HStack(spacing: 6) {
+                    Icon(name: "photo", size: 14)
+                    Text(verbatim: CodeModel.photoCount(n))
+                }
+                .font(Tok.sans(12.5, medium: true)).foregroundStyle(palette.text)
+            }
+            if !e.text.isEmpty {
+                Text(verbatim: e.text).font(Tok.sans(15.5)).foregroundStyle(palette.head).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
         }
-        .padding(.leading, 12)
+        .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tok.corner).fill(promptGround))
         .overlay(alignment: .leading) { Rectangle().fill(palette.head).frame(width: 2) }
-        // The whole block, rule included, takes the direction of what you wrote (section 10).
-        .ownDirection(e.text)
-        .padding(.top, 14).padding(.bottom, 8)
+        // The whole block, rule included, takes the direction of what you wrote (section 10); a photo sent alone
+        // takes the app's.
+        .ownDirection(e.text, rtl: e.text.isEmpty ? appDirection == .rightToLeft : CodeWords.isRightToLeft(e.text))
+        .padding(.top, 14).padding(.bottom, 6)
         .accessibilityElement(children: .combine)
     }
+
+    /// Your words' ground: the sage tint on Paper; on Night the pressed ink, so your words never share the code
+    /// blocks' raised ink (review F22; tokens only).
+    private var promptGround: Color { palette.isNight ? Tok.inkPressed : Tok.tint1 }
 
     /// A reply Ferry Host holds until Claude's question is answered (CODE-SAY-1).
     private func queuedReply(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("You · queued").textCase(.uppercase)
                 .font(Tok.sans(10, medium: true, fixed: true)).tracking(1.2).foregroundStyle(palette.quiet)
-            Text(verbatim: text).font(Tok.sans(14.5)).foregroundStyle(palette.head.opacity(0.75))
+            Text(verbatim: text).font(Tok.sans(15.5)).foregroundStyle(palette.head.opacity(0.75)).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .ownDirection(text)
             HStack(spacing: 6) {
@@ -395,10 +410,11 @@ struct CodeSessionView: View {
             }
             .font(Tok.sans(12)).foregroundStyle(palette.text).padding(.top, 2)
         }
-        .padding(.leading, 12)
+        .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
         .overlay(alignment: .leading) { Rectangle().fill(Tok.tint3).frame(width: 2) }
-        .padding(.top, 14).padding(.bottom, 8)
+        .padding(.top, 14).padding(.bottom, 6)
         .accessibilityElement(children: .combine)
     }
 
@@ -431,13 +447,22 @@ struct CodeSessionView: View {
         }
     }
 
+    /// "Edited PeerLink.swift · +3 −2": what was done in medium, the detail after the first " · " in regular, both in
+    /// the text colour (the quiet sage was about 2.4:1 on Paper, review F16); all in SF Mono, so a step never reads as
+    /// prose (lane threads T2).
     private func toolLine(_ e: CodeEntry, steps: Int) -> Text {
-        var t = Text(verbatim: MacWords.local(e.text)).font(.system(size: 12, design: .monospaced)).foregroundStyle(palette.text)
+        let words = MacWords.local(e.text)
+        let split = words.range(of: " · ")
+        let head = split.map { String(words[..<$0.lowerBound]) } ?? words
+        var t = Text(verbatim: head).font(.system(size: 12.5, weight: .medium, design: .monospaced)).foregroundStyle(palette.text)
+        if let split {
+            t = t + Text(verbatim: String(words[split.lowerBound...])).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.text)
+        }
         if e.isError {
-            t = t + Text(verbatim: " · " + String(localized: "failed")).font(.system(size: 12, design: .monospaced)).foregroundStyle(palette.head)
+            t = t + Text(verbatim: " · " + String(localized: "failed")).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.head)
         }
         if steps > 0 {
-            t = t + Text(verbatim: " · " + String(localized: "\(steps) steps")).font(.system(size: 12, design: .monospaced)).foregroundStyle(palette.quiet)
+            t = t + Text(verbatim: " · " + String(localized: "\(steps) steps")).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(palette.text)
         }
         return t
     }
@@ -486,18 +511,7 @@ struct CodeSessionView: View {
         }
     }
 
-    private func mono(_ s: String) -> some View {
-        Text(verbatim: CodeWords.revealHidden(s))
-            .font(.system(size: 11.5, design: .monospaced)).lineSpacing(3)
-            .foregroundStyle(palette.isNight ? Tok.paper : Tok.ink2)
-            .multilineTextAlignment(.leading)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.isNight ? Tok.ink2 : Tok.paper))
-            .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
-            .environment(\.layoutDirection, .leftToRight)
-    }
+    private func mono(_ s: String) -> some View { CodeOutputBlock(text: s) }
 
     /// A quiet line from Claude Code or Ferry (`c-block`): interrupted, compacted, a blocked call. Rust only for an error.
     private func note(_ e: CodeEntry) -> some View {
@@ -623,18 +637,9 @@ struct CodeSessionView: View {
                             code.openPalette()
                         }
                         .accessibilityLabel("Commands")
-                        chip(label: nil, text: Text(verbatim: CodeWords.mode(code.facts?.permissionMode ?? info?.permissionMode ?? "default")), down: true) {
-                            field = false
-                            code.pickerOpen = .mode
-                        }
-                        .accessibilityLabel("How careful: \(CodeWords.mode(code.facts?.permissionMode ?? "default"))")
-                        if let m = modelID {
-                            chip(label: nil, text: Text(verbatim: CodeWords.modelName(m)), down: true) {
-                                field = false
-                                code.pickerOpen = .model
-                            }
-                            .accessibilityLabel("Model: \(CodeWords.modelName(m))")
-                        }
+                        // How careful and the model: Apple's menus with their checkmarks (lane threads T3).
+                        modeMenu
+                        if let m = modelID { modelMenu(m) }
                     }
                     if !stopped {
                         Menu {
@@ -644,9 +649,10 @@ struct CodeSessionView: View {
                                 Button { confirmRemove = true } label: { Label("Remove from list", systemImage: "trash") }
                             }
                         } label: {
+                            // The icon alone, so the row fits the phone's width instead of running off its edge (the
+                            // menu's items say what each does).
                             HStack(spacing: 5) {
-                                Icon(name: "stop.circle", size: 14)
-                                Text("Interrupt or stop")
+                                Icon(name: "stop.circle", size: 15)
                                 Icon(name: "chevron.down", size: 11).foregroundStyle(palette.quiet)
                             }
                             .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
@@ -668,21 +674,15 @@ struct CodeSessionView: View {
                 }
                 .padding(.vertical, 1)
             }
+            if !code.photos.isEmpty || code.photosPreparing > 0 { photoStrip }
             HStack(alignment: .bottom, spacing: 8) {
+                if code.photosSupported { photoMenu }
                 TextField("Reply to Claude", text: $code.draft, axis: .vertical)
                     .font(Tok.sans(15)).foregroundStyle(palette.head)
                     .lineLimit(1...5)
                     .focused($field)
                     .disabled(code.saying)
                     .padding(.vertical, 15)
-                if code.draft.isEmpty {
-                    // The iOS keyboard's own dictation: the mic here only brings the keyboard up.
-                    Button { field = true } label: {
-                        Icon(name: "mic", size: 20).foregroundStyle(palette.head).frame(width: 36, height: 52)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dictate a reply")
-                }
                 Button { code.say() } label: {
                     Group {
                         if code.saying {
@@ -696,14 +696,72 @@ struct CodeSessionView: View {
                     .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.accent))
                 }
                 .buttonStyle(.plain)
-                .disabled(code.saying || code.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .opacity(code.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !code.saying ? 0.4 : 1)
+                .disabled(code.saying || !sendable)
+                .opacity(!sendable && !code.saying ? 0.4 : 1)
                 .padding(.bottom, 6)
                 .accessibilityLabel("Send to Claude")
             }
-            .padding(.leading, 14).padding(.trailing, 6)
+            .padding(.leading, code.photosSupported ? 4 : 14).padding(.trailing, 6)
             .frame(minHeight: 52)
             .glass()
+        }
+    }
+
+    /// Words or a photo to send.
+    private var sendable: Bool {
+        // Never while a photo is still being prepared: the words would go without it (review F1).
+        code.photosPreparing == 0 && (!code.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !code.photos.isEmpty)
+    }
+
+    /// Take a photo or choose some (spike S14): Apple's camera and library picker, from a system menu.
+    private var photoMenu: some View {
+        Menu {
+            if CodeCamera.available {
+                Button { field = false; cameraOpen = true } label: { Label("Take Photo", systemImage: "camera") }
+            }
+            Button { field = false; libraryOpen = true } label: { Label("Choose from Library", systemImage: "photo.on.rectangle") }
+        } label: {
+            Icon(name: "photo", size: 20).foregroundStyle(palette.head).frame(width: 40, height: 52).contentShape(Rectangle())
+        }
+        .disabled(code.saying || !code.canAddPhoto)
+        .accessibilityLabel("Add a photo")
+    }
+
+    /// The photos going with the reply, each with its own remove button, in the order they will reach Claude.
+    private var photoStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(code.photos.enumerated()), id: \.element.id) { i, p in
+                    Image(uiImage: p.thumb)
+                        .resizable().scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: Tok.corner))
+                        .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
+                        .overlay(alignment: .topTrailing) {
+                            Button { code.removePhoto(p.id) } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 20))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(palette.onAccent, palette.accent)
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: 9, y: -9)
+                            .disabled(code.saying)
+                            .accessibilityLabel("Remove photo \(i + 1)")
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Photo \(i + 1)")
+                }
+                ForEach(0..<code.photosPreparing, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: Tok.corner).fill(palette.isNight ? palette.raised : Tok.tint1)
+                        .frame(width: 64, height: 64)
+                        .overlay { WeaveIndicator(lineWidth: 1.2).frame(width: 26) }
+                        .accessibilityLabel("Preparing a photo")
+                }
+            }
+            .padding(.top, 10).padding(.trailing, 10).padding(.leading, 2)
         }
     }
 
@@ -723,6 +781,65 @@ struct CodeSessionView: View {
         if CodeFixture.active { return true }
         #endif
         return c?.supportsControls == true
+    }
+
+    private var currentMode: String { code.facts?.permissionMode ?? info?.permissionMode ?? "default" }
+
+    /// The permission mode for this session only, as Shift+Tab sets it in the terminal (CODE-SAY-3).
+    private var modeMenu: some View {
+        Menu {
+            // Toggles: the menu draws the checkmark on the current one and each item's detail under its title.
+            ForEach(["default", "acceptEdits", "plan", "auto", "bypassPermissions"], id: \.self) { m in
+                Toggle(isOn: Binding(get: { m == currentMode }, set: { on in if on, m != currentMode { code.control(mode: m) } })) {
+                    MenuItemText(title: CodeWords.mode(m), detail: CodeWords.modeDetail(m))
+                }
+            }
+        } label: {
+            chipLabel(Text(verbatim: CodeWords.mode(currentMode)))
+        }
+        .disabled(code.controlBusy)
+        .accessibilityLabel("How careful: \(CodeWords.mode(currentMode))")
+    }
+
+    /// The model and its effort for this session only; the account's default stays (CODE-SAY-3, CODE-CMD-4).
+    private func modelMenu(_ id: String) -> some View {
+        // Only a list the palette already fetched; opening a session never starts a probe on the Mac (review F6).
+        let fetched = Array((code.commandList?.models ?? []).prefix { !$0.value.hasPrefix("claude-") })
+        let models = fetched.isEmpty
+            ? [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")].map { CodeModelOption(value: $0.0, displayName: $0.1) }
+            : fetched
+        let current = models.first { m in m.value != "default" && id.lowercased().contains(m.value) }
+        let efforts = current?.efforts ?? models.first { !$0.efforts.isEmpty }?.efforts ?? []
+        return Menu {
+            if models.isEmpty {
+                Text("No model list for this folder")
+            } else {
+                ForEach(models, id: \.value) { m in
+                    Toggle(isOn: Binding(get: { m == current }, set: { on in if on, m != current { code.control(model: m.value) } })) {
+                        MenuItemText(title: m.displayName, detail: m.description)
+                    }
+                }
+                Menu("Effort") {
+                    ForEach(efforts.isEmpty ? ["low", "medium", "high", "xhigh", "max"] : efforts, id: \.self) { e in
+                        Button(CodeWords.effortWord(e)) { code.control(effort: e) }
+                    }
+                }
+            }
+        } label: {
+            chipLabel(Text(verbatim: CodeWords.modelName(id)))
+        }
+        .disabled(code.controlBusy)
+        .accessibilityLabel("Model: \(CodeWords.modelName(id))")
+    }
+
+    private func chipLabel(_ text: Text) -> some View {
+        HStack(spacing: 5) {
+            text.lineLimit(1)
+            Icon(name: "chevron.down", size: 11).foregroundStyle(palette.quiet)
+        }
+        .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+        .padding(.horizontal, 10).frame(height: 30).glass()
+        .contentShape(Rectangle())
     }
 
     private func chip(label: Text?, text: Text, down: Bool = false, action: @escaping () -> Void) -> some View {
@@ -936,5 +1053,55 @@ struct CodeFactsSheet: View {
         .frame(minHeight: 44)
         .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A tool's input or output (CODE-READ-1): SF Mono on the raised ground, wrapping so a long command reads whole on the
+/// phone; past 12 lines it folds to the first 12 with Show all, so one test run never buries the conversation (lane
+/// threads T2).
+struct CodeOutputBlock: View {
+    let text: String
+    @Environment(\.palette) private var palette
+    @State private var open = false
+    static let fold = 12
+
+    var body: some View {
+        let lines = text.components(separatedBy: "\n")
+        let folded = !open && lines.count > Self.fold + 3
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: CodeWords.revealHidden(folded ? lines.prefix(Self.fold).joined(separator: "\n") : text))
+                .font(.system(size: 11.5, design: .monospaced)).lineSpacing(3)
+                .foregroundStyle(palette.isNight ? Tok.paper : Tok.ink2)
+                .multilineTextAlignment(.leading)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+            if folded {
+                Button { withAnimation(Tok.feedback) { open = true } } label: {
+                    HStack(spacing: 6) {
+                        Icon(name: "chevron.down", size: 13)
+                        Text("Show all \(lines.count) lines").font(Tok.sans(12.5, medium: true))
+                    }
+                    .foregroundStyle(palette.head)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.raised))
+        .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, lineWidth: 1))
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// A menu item's title and, under it, its detail: the two lines Apple's menus draw for one item.
+private struct MenuItemText: View {
+    let title: String
+    let detail: String?
+    var body: some View {
+        Text(verbatim: title)
+        if let detail, !detail.isEmpty { Text(verbatim: detail) }
     }
 }

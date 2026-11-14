@@ -104,7 +104,9 @@ final class ConversationReader: @unchecked Sendable {
             // A prompt Claude Code took in while it worked (typed, or sent through Ferry): it shows only this way.
             if let a = obj["attachment"] as? [String: Any], a["type"] as? String == "queued_command",
                (a["commandMode"] as? String ?? "prompt") == "prompt", let p = a["prompt"] as? String, let id = obj["uuid"] as? String {
-                put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(p), Self.textLimit).0, time: time))
+                let pics = p.matches(of: /\[Image #\d+\]/).count
+                put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(pics == 0 ? p : Self.withoutImageMarks(p)), Self.textLimit).0,
+                              time: time, images: pics))
             }
         case "system":
             guard let id = obj["uuid"] as? String else { return }
@@ -121,6 +123,11 @@ final class ConversationReader: @unchecked Sendable {
     private func setFact(_ change: (inout CodeSessionFacts) -> Void) {
         change(&facts)
         factsChanged = true
+    }
+
+    /// The words of a prompt with pictures: "[Image #1] [Image #2] look at these" reads "look at these".
+    static func withoutImageMarks(_ s: String) -> String {
+        s.replacing(/\[Image #\d+\] ?/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Tags Claude Code wraps its own lines in; such a "user" line is not something the owner typed.
@@ -166,9 +173,9 @@ final class ConversationReader: @unchecked Sendable {
         }
         if Self.noise.contains(where: { joined.hasPrefix($0) }) { return }
         guard !joined.isEmpty || images > 0, !blocks.contains(where: { $0["type"] as? String == "tool_result" }) else { return }
-        let pics = images == 0 ? "" : images == 1 ? "[Image]" : "[\(images) images]"
-        let text = joined.isEmpty ? pics : pics.isEmpty ? joined : "\(joined)\n\(pics)"
-        put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(text), Self.textLimit).0, time: time))
+        // Pictures ride as a count; Claude Code's "[Image #1]" placeholders leave the words (spike S14).
+        let text = images == 0 ? joined : Self.withoutImageMarks(joined)
+        put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(text), Self.textLimit).0, time: time, images: images))
     }
 
     private func result(_ b: [String: Any], line: [String: Any]) {

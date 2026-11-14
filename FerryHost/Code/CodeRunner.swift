@@ -295,7 +295,20 @@ final class CodeRunner: @unchecked Sendable {
             }
         }
         let text = s.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return finish(.failure(CommandFailure(.failed, "There is nothing to send."))) }
+        CodePhotos.sweep()
+        // Photos sent before this reply (spike S14): each one is pasted as its own path, which Claude Code attaches.
+        let photoIDs = s.photos ?? []
+        var pastedAny = false
+        // A reply that fails before anything reached the session takes its photos with it.
+        defer { if !pastedAny, !photoIDs.isEmpty { CodePhotos.discard(photoIDs) } }
+        guard photoIDs.count <= CodePhoto.maxPerReply else {
+            return finish(.failure(CommandFailure(.failed, "Send at most \(CodePhoto.maxPerReply) photos with one reply.")))
+        }
+        let pics = photoIDs.compactMap(CodePhotos.url)
+        guard pics.count == photoIDs.count else {
+            return finish(.failure(CommandFailure(.notFound, "A photo did not reach the Mac. Send it again.")))
+        }
+        guard !text.isEmpty || !pics.isEmpty else { return finish(.failure(CommandFailure(.failed, "There is nothing to send."))) }
         guard let account = account(ref.account, ctx.env), let claude = ctx.env.claudePath else {
             return finish(.failure(CommandFailure(.notFound, "That account is not on this Mac.")))
         }
@@ -311,7 +324,11 @@ final class CodeRunner: @unchecked Sendable {
         defer { term?.detach() }
         var mark: UInt64?
         var url = Transcripts.find(sessionID: ref.sessionID, in: account)
-        HostLog.write("\(tag) start bg=\(bgID) chars=\(text.count)")
+        HostLog.write("\(tag) start bg=\(bgID) chars=\(text.count)" + (pics.isEmpty ? "" : " photos=\(pics.count)"))
+        // What attach draws (Ferry's own emulator), so a pasted photo's `[Image #n]` can be seen before the next paste.
+        let screen = AttachScreen()
+        var feed: (@Sendable (Data) -> Void)?
+        if !pics.isEmpty { feed = { @Sendable d in screen.feed(d) } }
 
         /// The guard (S3): no ask held for this session, and a fresh list does not say it waits.
         func clear() -> Bool {
@@ -347,7 +364,8 @@ final class CodeRunner: @unchecked Sendable {
                 return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
             }
             if term == nil {
-                guard let t = AttachTerminal(claude: claude, id: bgID, env: env), t.waitReady() else {
+                guard let t = AttachTerminal(claude: claude, id: bgID, env: env, onOutput: feed),
+                      t.waitReady() else {
                     return finish(.failure(CommandFailure(.failed, "Could not open the session on the Mac.")))
                 }
                 term = t
@@ -359,12 +377,64 @@ final class CodeRunner: @unchecked Sendable {
             if mark == nil { mark = url.map(Self.size) }
             if ctx.holds(ref) { continue }
             if let f = stillAllowed() { return finish(.failure(f)) }
-            // The reply whole, as one bracketed paste; then the guard again; then Enter.
-            t.write("\u{1b}[200~" + text + "\u{1b}[201~")
+            // Each photo as its own bracketed paste of its path (a path pasted with words stays text, S14), each
+            // seen as `[Image #n]` before the next; then the reply whole, as one bracketed paste; then the guard
+            // again; then Enter.
+            pastedAny = true
+            var attached = true
+            var asked = false
+            var ended = false
+            for (i, u) in pics.enumerated() {
+                // The guard before every paste, not only the first (review F9): an ask that arrived while the last
+                // photo was drawing sends the whole reply round again once it closes.
+                if i > 0, ctx.holds(ref) { asked = true; break }
+                if i > 0, let f = stillAllowed() {
+                    t.write("\u{15}")
+                    pastedAny = false
+                    return finish(.failure(f))
+                }
+                let before = Self.imageNumbers(screen.text())
+                guard t.write("\u{1b}[200~" + u.path + "\u{1b}[201~") else { ended = true; break }
+                if !screen.waitFor({ !Self.imageNumbers($0).subtracting(before).isEmpty }, timeout: 5) {
+                    if t.isEnded { ended = true; break }
+                    HostLog.write("\(tag) photo \(i + 1) not drawn as an image within 5 s; nothing sent")
+                    attached = false
+                    break
+                }
+            }
+            // The session went away under the paste (review F10): say so now, not after the delivery wait.
+            if ended {
+                HostLog.write("\(tag) the session ended during the paste")
+                pastedAny = false
+                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
+            }
+            if asked {
+                // As with the held Enter below: once the dialog has closed, take Ferry's line back and paste again.
+                HostLog.write("\(tag) ask arrived between photo pastes; the reply goes again once it closes")
+                guard waitClear() else {
+                    if let f = stillAllowed() { t.write("\u{15}"); pastedAny = false; return finish(.failure(f)) }
+                    return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
+                }
+                t.write("\u{15}")
+                Thread.sleep(forTimeInterval: 0.2)
+                continue
+            }
+            // Fail closed (review F2): a photo that stayed a path would reach Claude as a file path. Take the line
+            // back and press nothing.
+            if !attached {
+                t.write("\u{15}")
+                pastedAny = false
+                return finish(.failure(CommandFailure(.failed, "The photo did not attach in the session, so nothing was sent. Claude Code on the Mac may keep files outside the project out of this session.")))
+            }
+            if !text.isEmpty, !t.write("\u{1b}[200~" + (pics.isEmpty ? "" : " ") + text + "\u{1b}[201~") {
+                HostLog.write("\(tag) the session ended during the paste")
+                pastedAny = false
+                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
+            }
             Thread.sleep(forTimeInterval: 0.15)
             if ctx.holds(ref) {
                 // An ask arrived between the paste and Enter: no Enter. Once the dialog has closed, clear Ferry's own
-                // line and send the reply again whole.
+                // line and send the reply again whole, photos too (Ctrl+U takes them off with their placeholders, S14).
                 HostLog.write("\(tag) ask arrived after the paste; Enter held back")
                 guard waitClear() else {
                     if let f = stillAllowed() {
@@ -383,13 +453,18 @@ final class CodeRunner: @unchecked Sendable {
                 t.write(String(repeating: "\u{15}\u{7f}", count: text.filter { $0 == "\n" }.count) + "\u{15}")
                 return finish(.failure(f))
             }
-            t.write("\r")
+            guard t.write("\r") else {
+                HostLog.write("\(tag) the session ended before Enter")
+                pastedAny = false
+                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
+            }
+            CodePhotos.markPasted(photoIDs)
             HostLog.write("\(tag) sent\(queuedAt == nil ? "" : String(format: " after %.1fs in the queue", Date().timeIntervalSince(queuedAt!)))")
             break
         }
         // Delivered only when the transcript shows it.
         let seen = Self.waitDelivered(url: url ?? Transcripts.find(sessionID: ref.sessionID, in: account), from: mark ?? 0, text: text,
-                                      timeout: Self.confirmLimit) {
+                                      images: pics.count, paths: pics.map(\.path), timeout: Self.confirmLimit) {
             url = url ?? Transcripts.find(sessionID: ref.sessionID, in: account)
             return url
         }
@@ -402,28 +477,35 @@ final class CodeRunner: @unchecked Sendable {
             // Claude Code wrote it into its own queue (a `queue-operation`); it shows when Claude next pauses.
             HostLog.write("\(tag) delivered (in Claude Code's queue)")
             finish(.success(.codeSaid(.delivered)))
+        case .withoutImages:
+            // The words are in the session: the phone must not send them again (review F4). It hears "delivered"
+            // and the conversation carries Ferry's own line about the photo.
+            HostLog.write("\(tag) delivered without its photos")
+            // Not a `ferry-` id: the phone reads those as a queued reply given up on.
+            ctx.note(ref, CodeEntry(id: "photo-\(UUID().uuidString)", kind: .note,
+                                    text: "Your words reached Claude, but the photo did not attach. Claude Code on the Mac may keep files outside the project out of this session.",
+                                    isError: true, time: Date()))
+            finish(.success(.codeSaid(.delivered)))
         case .none:
             HostLog.write("\(tag) not seen in the transcript")
             finish(.failure(CommandFailure(.timedOut, "The reply did not show in the conversation. Check the session before sending it again.")))
         }
     }
 
-    enum Seen { case shown, enqueued, none }
+    enum Seen { case shown, enqueued, withoutImages, none }
+
+    /// The `[Image #n]` numbers on a screen (the rules live in FerryKit's `CodeDelivery`, with their tests).
+    static func imageNumbers(_ screen: String) -> Set<Int> { CodeDelivery.imageNumbers(screen) }
 
     static func size(_ url: URL) -> UInt64 {
         ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? UInt64) ?? 0
     }
 
-    /// Whitespace runs as one space, so Claude Code's own tidying of a pasted reply still matches.
-    static func squash(_ s: String) -> String {
-        s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-    }
-
     /// Watches the transcript from `from` for the reply: a prompt line, a prompt taken in mid-turn, or (for a slash
-    /// command) its command line. Claude Code's own queue entry counts only if nothing better shows in time.
-    static func waitDelivered(url: URL?, from: UInt64, text: String, timeout: TimeInterval, find: () -> URL?) -> Seen {
-        let want = squash(text)
-        let command = text.hasPrefix("/") ? String(text.dropFirst().prefix { !$0.isWhitespace }) : nil
+    /// command) its command line. Claude Code's own queue entry counts only if nothing better shows in time. Each
+    /// line is judged by `CodeDelivery.classify`.
+    static func waitDelivered(url: URL?, from: UInt64, text: String, images: Int = 0, paths: [String] = [], timeout: TimeInterval,
+                              find: () -> URL?) -> Seen {
         let end = Date().addingTimeInterval(timeout)
         var enqueued = false
         var offset = from
@@ -441,17 +523,11 @@ final class CodeRunner: @unchecked Sendable {
                     let line = Data(partial[partial.startIndex..<nl])
                     partial = Data(partial[partial.index(after: nl)...])
                     guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-                    switch obj["type"] as? String {
-                    case "user":
-                        guard obj["isMeta"] as? Bool != true, let c = (obj["message"] as? [String: Any])?["content"] as? String else { continue }
-                        if squash(c) == want { return .shown }
-                        if let command, ConversationReader.tag("command-name", in: c) == "/" + command { return .shown }
-                    case "attachment":
-                        if let a = obj["attachment"] as? [String: Any], a["type"] as? String == "queued_command",
-                           let p = a["prompt"] as? String, squash(p) == want { return .shown }
-                    case "queue-operation":
-                        if obj["operation"] as? String == "enqueue", let c = obj["content"] as? String, squash(c) == want { enqueued = true }
-                    default: break
+                    switch CodeDelivery.classify(obj, text: text, images: images, paths: paths) {
+                    case .shown: return .shown
+                    case .withoutImages: return .withoutImages
+                    case .enqueued: enqueued = true
+                    case nil: break
                     }
                 }
             }

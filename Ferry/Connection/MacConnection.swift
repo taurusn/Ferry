@@ -729,6 +729,14 @@ final class MacConnection {
             if !(supportsCode && welcome?.features?.contains(codeProgressFeature) == true) {
                 throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
             }
+        case .codePhoto:
+            if !(supportsCode && welcome?.features?.contains(codePhotosFeature) == true) {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for photos. Update it on the Mac."))
+            }
+        case .codeSay(let say) where !(say.photos ?? []).isEmpty:
+            if !(supportsCode && welcome?.features?.contains(codePhotosFeature) == true) {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for photos. Update it on the Mac."))
+            }
         case .codeBringHere, .codeCommands, .codeControl:
             if !supportsControls {
                 throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))

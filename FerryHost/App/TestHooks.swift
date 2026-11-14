@@ -133,6 +133,13 @@ enum TestHooks {
         case "code-say":
             guard let s = decode(CodeSay.self) else { return true }
             service.say(s, done: record)
+        case "code-photo":
+            // `code-photo:{"id":"<uuid>","file":"<jpeg path>"}`: kept as a phone's `codePhoto` is (spike S14).
+            struct PhotoArg: Decodable { var id: String; var file: String }
+            guard let p = decode(PhotoArg.self) else { return true }
+            guard let d = FileManager.default.contents(atPath: p.file) else { record(.failure(CommandFailure(.notFound, "no such file"))); return true }
+            let f = CodePhotos.save(CodePhoto(session: CodeSessionRef(account: "", sessionID: ""), id: p.id, jpeg: d))
+            record(f.map { .failure($0) } ?? .success(.done))
         case "code-say-as":
             // `code-say-as:<phone name>|<CodeSay>`: as a phone's reply, with that phone's Steer and the lock checked
             // again before it is typed (review rest R2).

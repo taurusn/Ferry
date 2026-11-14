@@ -80,6 +80,15 @@ enum MacWords {
         "The connection closed.": { String(localized: "The connection closed.") },
         "Not connected to the Mac.": { String(localized: "Not connected to the Mac.") },
         "The reply did not show in the conversation. Check the session before sending it again.": { String(localized: "The reply did not show in the conversation. Check the session before sending it again.") },
+        // Photos into a session (lane threads, spike S14).
+        "A photo did not reach the Mac. Send it again.": { String(localized: "A photo did not reach the Mac. Send it again.") },
+        "That photo has no valid name.": { String(localized: "That photo has no valid name.") },
+        "That photo is too large. Ferry makes photos smaller before sending; update Ferry on the iPhone.": { String(localized: "That photo is too large. Ferry makes photos smaller before sending; update Ferry on the iPhone.") },
+        "That photo could not be read as a picture.": { String(localized: "That photo could not be read as a picture.") },
+        "Ferry Host could not keep the photo on the Mac.": { String(localized: "Ferry Host could not keep the photo on the Mac.") },
+        "The photo did not attach in the session, so nothing was sent. Claude Code on the Mac may keep files outside the project out of this session.": { String(localized: "The photo did not attach in the session, so nothing was sent. Claude Code on the Mac may keep files outside the project out of this session.") },
+        "Your words reached Claude, but the photo did not attach. Claude Code on the Mac may keep files outside the project out of this session.": { String(localized: "Your words reached Claude, but the photo did not attach. Claude Code on the Mac may keep files outside the project out of this session.") },
+        "The session ended before the reply was sent.": { String(localized: "The session ended before the reply was sent.") },
         "The terminal was closed before it opened.": { String(localized: "The terminal was closed before it opened.") },
         "There is nothing to send.": { String(localized: "There is nothing to send.") },
         "This is too long to show whole on the phone, so it can only be allowed at the Mac.": { String(localized: "This is too long to show whole on the phone, so it can only be allowed at the Mac.") },
@@ -166,6 +175,7 @@ enum MacWords {
 
     private static let patterns: [Pattern] = [
         p("Not sent: %@") { c in String(localized: "Not sent: \(local(c[0]))") },
+        p("Send at most %@ photos with one reply.") { c in String(localized: "Send at most \(c[0]) photos with one reply.") },
         p("Answered on %@ first. Nothing was sent.") { c in String(localized: "Answered on \(c[0]) first. Nothing was sent.") },
         p("%@ is for reading and answering only. Start sessions in another account.") { c in String(localized: "\(account(c[0])) is for reading and answering only. Start sessions in another account.") },
         p("This session lives in %@. Type at the Mac, or bring it here.") { c in String(localized: "This session lives in \(c[0]). Type at the Mac, or bring it here.") },

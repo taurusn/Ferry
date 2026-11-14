@@ -48,16 +48,41 @@ struct CodeNewSheet: View {
     private var accountName: String { code.accountName(account) }
 
     var body: some View {
-        Group {
-            if let trust {
-                CodeTrustCard(accountName: accountName, folder: trust.folder, message: trust.message) { self.trust = nil }
-            } else if choosingFolder {
+        // Apple's navigation inside the sheet: Cancel and the New/Resume switch in the bar, the folder picker pushed
+        // with the system back button and searched with the system search field (lane threads T3).
+        NavigationStack {
+            Group {
+                if let trust {
+                    CodeTrustCard(accountName: accountName, folder: trust.folder, message: trust.message) { self.trust = nil }
+                } else {
+                    main
+                }
+            }
+            .background(palette.raised)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if trust == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { code.newOpen = false } }
+                    ToolbarItem(placement: .principal) {
+                        Picker("Start", selection: $tab) {
+                            Text("New").tag(CodeModel.NewTab.new)
+                            Text("Resume").tag(CodeModel.NewTab.resume)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 200)
+                    }
+                }
+            }
+            .navigationDestination(isPresented: $choosingFolder) {
                 folderPicker
-            } else {
-                main
+                    .background(palette.raised)
+                    .navigationTitle("Folder")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .searchable(text: $folderQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search folders, or type a path"))
+                    .onDisappear { folderQuery = "" }
             }
         }
-        .background(palette.raised)
         .task { setUp() }
     }
 
@@ -65,16 +90,6 @@ struct CodeNewSheet: View {
 
     private var main: some View {
         VStack(spacing: 0) {
-            HStack {
-                CodeSegments(items: [CodeSegments<CodeModel.NewTab>.Item(value: .new, title: String(localized: "New")),
-                                     CodeSegments<CodeModel.NewTab>.Item(value: .resume, title: String(localized: "Resume"))],
-                             selection: $tab, height: 32)
-                    .frame(width: 168)
-                Spacer()
-                Button("Cancel") { code.newOpen = false }
-                    .font(Tok.sans(14, medium: true)).foregroundStyle(palette.head).buttonStyle(.plain)
-            }
-            .padding(.horizontal, 20).padding(.top, 22)
             if !grant.contains(.codeSteer) {
                 explain(title: "Starting needs Steer",
                         text: "Starting or resuming a session puts your own words into Claude Code on the Mac, so it needs Steer for this phone. Turn it on at the Mac, in Ferry Host's settings under Claude Code.")
@@ -84,7 +99,10 @@ struct CodeNewSheet: View {
             } else if tab == .new {
                 newForm
             } else {
+                // The system search field, attached here so only the Resume side has it and switching sides keeps
+                // the sheet's own views as they are (review F15).
                 resumeList
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search past sessions"))
             }
         }
     }
@@ -128,8 +146,12 @@ struct CodeNewSheet: View {
                     }
                     promptBox.padding(.top, 14)
                     Eyebrow(text: "How careful").padding(.top, 18)
-                    CodeSegments(items: CodeCare.allCases.map { CodeSegments<CodeCare>.Item(value: $0, title: $0.word) }, selection: $care)
-                        .padding(.top, 6)
+                    Picker("How careful", selection: $care.animation(Tok.feedback)) {
+                        ForEach(CodeCare.allCases, id: \.self) { c in Text(verbatim: c.word).tag(c) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .padding(.top, 6)
                     why(icon: care == .skip ? "bolt" : "info.circle", careLine).padding(.top, 7)
                     modelField.padding(.top, 6)
                     nameField
@@ -212,14 +234,7 @@ struct CodeNewSheet: View {
                 .font(Tok.sans(15)).foregroundStyle(palette.head)
                 .lineLimit(4...10)
                 .focused($focus, equals: .prompt)
-                .padding(.leading, 12).padding(.vertical, 12).padding(.trailing, 44)
-            // The iOS keyboard's own dictation: the mic only brings the keyboard up.
-            Button { focus = .prompt } label: {
-                Icon(name: "mic", size: 20).foregroundStyle(palette.head).frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .padding(8)
-            .accessibilityLabel("Dictate the prompt")
+                .padding(.horizontal, 12).padding(.vertical, 12)
         }
         .frame(minHeight: 104, alignment: .top)
         .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.isNight ? Tok.ink2 : Tok.paper))
@@ -418,9 +433,6 @@ struct CodeNewSheet: View {
 
     private var folderPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CodeBack(title: "New session") { choosingFolder = false; folderQuery = "" }.padding(.top, 18)
-            Text("Folder").font(Tok.serif(26)).foregroundStyle(palette.head).padding(.top, 4)
-            CodeSearchField(prompt: "Search folders, or type a path", text: $folderQuery).padding(.top, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let p = typedPath {
@@ -510,7 +522,6 @@ struct CodeNewSheet: View {
     private var resumeList: some View {
         VStack(alignment: .leading, spacing: 0) {
             accountSwitch.padding(.top, 16)
-            CodeSearchField(prompt: "Search past sessions", text: $query).padding(.top, 10)
             if let f = historyFailure { CodeFailLine(text: f).padding(.top, 10) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -656,3 +667,4 @@ struct CodeNewSheet: View {
     }
     #endif
 }
+
