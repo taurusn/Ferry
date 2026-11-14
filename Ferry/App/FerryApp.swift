@@ -4,6 +4,8 @@ import FerryKit
 @main
 struct FerryApp: App {
     @State private var model = AppModel.shared
+    /// Lane push: alerts through Apple and their actions (PRD-code CODE-NOTE-2).
+    @UIApplicationDelegateAdaptor(PushAgent.self) private var pushAgent
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {

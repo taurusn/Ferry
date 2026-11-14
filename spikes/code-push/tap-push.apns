@@ -1,0 +1,3 @@
+{"Simulator Target Bundle": "com.hatim.ferry",
+ "aps": {"alert": {"title": "Claude wants to run a command", "subtitle": "Runner fleet rollout · HUMAIN", "body": "git push -u origin task/ci-runner"}, "category": "code.approval.allow"},
+ "ferry": {"h": "fixture-host", "ask": "ask-push", "dg": "d-push", "kind": "permission"}}

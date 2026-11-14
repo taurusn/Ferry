@@ -1,0 +1,19 @@
+== start done-case 19:39:12
+  claude logs a130803a      show recent output
+  claude stop a130803a      stop this session
+== start busy-case 19:39:12
+  claude logs 197c4384      show recent output
+  claude stop 197c4384      stop this session
+== rmspike-done id=a130803a session=a130803a-a68f-4dbf-b803-4e25c9d078d9 state=done status=idle transcript=/Users/hatim/.claude-humain/projects/-Users-hatim-Desktop--ferry-rm/a130803a-a68f-4dbf-b803-4e25c9d078d9.jsonl
+== rmspike-busy id=197c4384 session=197c4384-6f99-4ea1-861c-723c4ee0f788 state=working status=busy transcript=/Users/hatim/.claude-humain/projects/-Users-hatim-Desktop--ferry-rm/197c4384-6f99-4ea1-861c-723c4ee0f788.jsonl
+== claude rm a130803a (rmspike_done) 19:39:17
+removed a130803a
+exit=0
+   listed after rm: False; transcript kept: yes
+   no process with that id
+== claude rm 197c4384 (rmspike_busy) 19:39:18
+removed 197c4384
+exit=0
+   listed after rm: False; transcript kept: yes
+   no process with that id
+== end 19:39:21

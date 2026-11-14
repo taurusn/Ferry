@@ -27,10 +27,23 @@ targets:
     platform: iOS
     sources:
       - path: Ferry
+      - path: Shared/Push
+      - path: Shared/Activity
       - path: Shared/Fonts
         buildPhase: resources
     dependencies:
       - package: FerryKit
+      # Lane push: opens alerts sealed to this phone (PRD-code CODE-NOTE-2).
+      - target: FerryNotify
+      # Lane push, step 3: the Live Activity and the Dynamic Island (CODE-ISL).
+      - target: FerryWidgets
+    entitlements:
+      path: Ferry/Ferry.entitlements
+      properties:
+        aps-environment: development
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.hatim.ferry
+          - $(AppIdentifierPrefix)com.hatim.ferry.shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hatim.ferry
@@ -40,6 +53,58 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
+  FerryNotify:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FerryNotify
+      - path: Shared/Push
+      # The app's catalog, so the extension's few lines read in Arabic too.
+      - path: Ferry/Resources/Localizable.xcstrings
+    dependencies:
+      - package: FerryKit
+    entitlements:
+      path: FerryNotify/FerryNotify.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.hatim.ferry.shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hatim.ferry.notify
+        PRODUCT_NAME: FerryNotify
+        INFOPLIST_FILE: FerryNotify/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+  FerryWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FerryWidgets
+      - path: Shared/Activity
+      - path: Shared/Push
+      - path: Ferry/Design/Tokens.swift
+      - path: Ferry/Resources/Localizable.xcstrings
+      - path: Shared/Fonts
+        buildPhase: resources
+    dependencies:
+      - package: FerryKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    # The push keys, to open the session titles the Mac seals into Live Activity updates (2026-11-11).
+    entitlements:
+      path: FerryWidgets/FerryWidgets.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.hatim.ferry.shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hatim.ferry.widgets
+        PRODUCT_NAME: FerryWidgets
+        INFOPLIST_FILE: FerryWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
   FerryHost:
     type: application
     platform: macOS

@@ -6,22 +6,27 @@ import FerryKit
 /// one; otherwise it opens a one-shot control channel to the Mac's saved addresses within 4 s, sends one command,
 /// and closes. A one-shot never replaces this phone's session, never takes over and never holds input.
 enum OneShot {
+    /// `hostID` picks the Mac (a notification's action answers the Mac that sent it, lane push); `limit` overrides the
+    /// 4 s budget.
     @MainActor
-    static func run(_ command: Command) async throws -> ReplyValue {
+    static func run(_ command: Command, hostID: String? = nil, limit: TimeInterval? = nil) async throws -> ReplyValue {
         let model = AppModel.shared
         // The app's own session only if it is really alive: a backgrounded app's connection is idle (PRD CONN-19).
-        if let c = model.connection, c.isLive {
+        if let c = model.connection, c.isLive, hostID == nil || c.mac.hostID == hostID {
             return try await c.run(command, timeout: command.isLongRunning ? 70 : 8)
         }
-        guard let mac = (model.connection?.mac).flatMap({ model.mac($0.hostID) }) ?? model.connection?.mac ?? model.macs.first else {
+        let chosen: PairedMac? = hostID.map { model.mac($0) }
+            ?? (model.connection?.mac).flatMap({ model.mac($0.hostID) }) ?? model.connection?.mac ?? model.macs.first
+        guard let mac = chosen else {
             throw CommandFailure(.failed, "Pair Ferry with a Mac first.")
         }
         let client = OneShotClient(mac: mac, identity: model.identity)
         defer { client.cancel() }
+        let budget = limit ?? (command.isLongRunning ? 70 : 4)
         return try await withThrowingTaskGroup(of: ReplyValue.self) { group in
             group.addTask { try await client.send(command) }
             group.addTask {
-                try await Task.sleep(for: .seconds(command.isLongRunning ? 70 : 4))
+                try await Task.sleep(for: .seconds(budget))
                 throw CommandFailure(.timedOut, "The Mac did not answer. Is it awake and on this network?")
             }
             let first = try await group.next()!

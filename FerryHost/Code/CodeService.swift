@@ -235,6 +235,8 @@ final class CodeService: @unchecked Sendable {
         track?.info.state = .needsYou
         tracks[key] = track
         HostLog.write("code ask \(id.prefix(8)) \(ask.kind) \(ask.tool) account=\(account.name) session=\(sessionID.prefix(8))")
+        // Lane push: the lock screen hears of it through Apple, sealed to each phone (CODE-NOTE-2).
+        core?.push.askArrived(ask, accountName: account.name, open: order)
         // Ferry's own limit, under the hook's 15 minutes (CODE-ASK-3).
         queue.asyncAfter(deadline: .now() + 600) { [weak self] in
             guard let self, self.holds[id] != nil else { return }
@@ -251,6 +253,7 @@ final class CodeService: @unchecked Sendable {
         h.call.reply(Data())
         addWithdrawal(CodeWithdrawal(askID: id, reason: reason, outcome: outcome, by: by, at: Date()))
         HostLog.write("code ask \(id.prefix(8)) withdrawn \(reason) \(outcome)")
+        core?.push.asksGone([id])
         publish()
     }
 
@@ -314,6 +317,7 @@ final class CodeService: @unchecked Sendable {
             addWithdrawal(CodeWithdrawal(askID: a.askID, reason: .answeredHere, outcome: outcome, by: asker.phoneName, at: Date()))
             if let w = h.watch { confirms[a.askID] = Confirm(watch: w, phone: asker.phoneName, until: Date().addingTimeInterval(15)) }
             HostLog.write("code ask \(a.askID.prefix(8)) answered by \(asker.phoneName): \(a.decision.logWord) reached=\(reached)")
+            core?.push.asksGone([a.askID])
             core?.codeAnswered(phoneName: asker.phoneName, text: CodeAsks.phrase(a.decision, ask: h.ask))
             publish()
             return .success(.done)
@@ -572,6 +576,16 @@ final class CodeService: @unchecked Sendable {
         }
         let status = e["status"] as? String
         let bg = e["state"] as? String
+        // A background session with no process and no status is not running: its service retired it (idle an hour)
+        // or exited, and Claude Code still shows the last state it recorded. Nothing waits or works there; a reply
+        // starts it again (2026-11-11: 5df1b1ba sat under Needs you with nothing to answer).
+        if kind == .background, status == nil, e["pid"] == nil {
+            switch bg {
+            case "failed": return (.failed, nil, "Stopped with an error")
+            case "stopped": return (.stopped, nil, "Stopped")
+            default: return (.done, nil, "Not running · a reply starts it again")
+            }
+        }
         // A background session's `status` wins when present: after an interrupt it reads `state: working,
         // status: idle` (C2, 14:44), and after a refusal `state: blocked, status: idle` (spike S3).
         if status == "waiting" || (status == nil && bg == "blocked") { return (.needsYou, e["waitingFor"] as? String, summary?.latestStep) }
@@ -699,6 +713,7 @@ final class CodeService: @unchecked Sendable {
     }
     func interrupt(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.interrupt(ref, done: done) }
     func stop(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.stop(ref, done: done) }
+    func removeSession(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.remove(ref, done: done) }
     func start(_ n: CodeNewSession, done: @escaping CodeRunner.Done) { actions.start(n, done: done) }
     func resume(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.resume(ref, done: done) }
     func folders(_ account: String) -> Result<ReplyValue, CommandFailure> { actions.folders(account) }
@@ -753,11 +768,19 @@ final class CodeService: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
             self.publishQueued = false
-            let snap = self.makeSnapshot()
+            var snap = self.makeSnapshot()
+            if let push = self.core?.push {
+                snap.status.accounts = snap.status.accounts.map { a in
+                    var a = a
+                    a.lockTitles = push.titlesShown(a.id)
+                    return a
+                }
+            }
             #if DEBUG
             if Self.testHooks, let d = try? WireJSON.encode(snap) { try? d.write(to: Self.testSnapshotFile, options: .atomic) }
             #endif
             self.core?.broadcastCode(snap)
+            self.core?.push.snapshot(snap, accountNames: Dictionary(self.env.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
             self.core?.codeChanged(waiting: snap.asks.count, sessions: snap.sessions.filter { $0.state != .stopped }.count)
         }
     }

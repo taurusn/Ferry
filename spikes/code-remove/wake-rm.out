@@ -1,0 +1,7 @@
+attach ran 6.7s, 4124 bytes drawn
+daemon log:
+  [2026-11-11T17:37:59.390Z] [bg] bg: control socket bound at /tmp/cc-daemon-501/21c3145a/control.sock
+  [2026-11-11T17:37:59.477Z] [bg] bg spare spawned host pid=28756
+  [2026-11-11T17:37:59.597Z] [bg] bg claimed-spare 5df1b1ba (fleet)
+  [2026-11-11T17:37:59.601Z] [bg] bg spare spawned host pid=28763
+rm exit=0: removed 5df1b1ba

@@ -94,6 +94,8 @@ enum MacWords {
         "This is no longer waiting. Nothing was sent.": { String(localized: "This is no longer waiting. Nothing was sent.") },
         "Claude Code could not start the session.": { String(localized: "Claude Code could not start the session.") },
         "Claude Code could not stop this session.": { String(localized: "Claude Code could not stop this session.") },
+        "Claude Code could not remove this session.": { String(localized: "Claude Code could not remove this session.") },
+        "Not running · a reply starts it again": { String(localized: "Not running · a reply starts it again") },
         // The state of Claude Code on the Mac (CodeStatus messages).
         "Claude Code is off for this phone. Turn it on in Ferry Host's settings.": { String(localized: "Claude Code is off for this phone. Turn it on in Ferry Host's settings.") },
         "Connect Claude Code in Ferry Host's settings on the Mac.": { String(localized: "Connect Claude Code in Ferry Host's settings on the Mac.") },

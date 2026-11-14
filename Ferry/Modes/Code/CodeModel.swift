@@ -227,6 +227,34 @@ final class CodeModel {
         lastSeen = lastSeen.filter { live.contains($0.key) || $0.key == currentID }
         // A card opened with nothing waiting (or whose queue emptied) closes.
         if cardOpen, currentID == nil { cardOpen = false }
+        // A tapped alert waits for the list that carries its ask (after a launch or a reconnect).
+        if let p = pendingAlert {
+            if let a = snap.asks.first(where: { $0.id == p.id }) {
+                dismissBanner()
+                openFromAsk(a)
+                ConnectionLog.write(String(format: "code open alert %@ after=%.0fms", String(p.id.prefix(8)), Date().timeIntervalSince(p.at) * 1000))
+            } else if Date().timeIntervalSince(p.at) > 20 {
+                pendingAlert = nil
+                ConnectionLog.write("code open alert \(p.id.prefix(8)) gone")
+            }
+        }
+    }
+
+    /// An alert the owner tapped, waiting for a list that carries its ask; any session opening clears it.
+    private var pendingAlert: (id: String, at: Date)?
+
+    /// A tapped alert (lane push, CODE-NOTE-2): its ask's session opens with that ask's card on top. Right away when
+    /// the list on hand carries the ask; otherwise when the next list after the launch or reconnect does, for up to
+    /// 20 seconds. An ask that left the Mac in the meantime leaves the phone on the Code list, which says where
+    /// things stand.
+    func openAlert(_ askID: String) {
+        dismissBanner()
+        if let a = asks.first(where: { $0.id == askID }) {
+            openFromAsk(a)
+            ConnectionLog.write("code open alert \(askID.prefix(8)) at once")
+            return
+        }
+        pendingAlert = (askID, Date())
     }
 
     /// The phone lost its grant or switched Macs: nothing from before may stay on screen.
@@ -372,6 +400,7 @@ final class CodeModel {
 
     /// Opens the session view: the newest 200 entries, then the Mac streams new ones (`codeFollow`).
     func openSession(_ ref: CodeSessionRef, hint: SessionHint) {
+        pendingAlert = nil
         guard openRef != ref else { return }
         if openRef != nil { stopFollowing() }
         clearSession()
@@ -594,6 +623,24 @@ final class CodeModel {
     func stop() { control(.stop) }
 
     private enum Control { case interrupt, stop }
+
+    /// Takes a background session off the Mac's list (`claude rm`): it stops first if it is working; its conversation
+    /// is kept, so Resume can open it again. From the session view it goes back to the list; the line under the top
+    /// band says what happened.
+    func remove(_ ref: CodeSessionRef) {
+        if openRef == ref { sayFailure = nil }
+        Task { [weak self] in
+            do {
+                _ = try await self?.run(.codeRemove(ref), timeout: 45)
+                guard let self else { return }
+                if self.openRef == ref { self.closeSession() }
+                AppModel.shared.notice = String(localized: "Removed from the list. Its conversation is kept; Resume can open it.")
+            } catch {
+                guard let self else { return }
+                if self.openRef == ref { self.sayFailure = CodeModel.message(error) } else { AppModel.shared.notice = CodeModel.message(error) }
+            }
+        }
+    }
 
     private func control(_ what: Control) {
         guard let ref = openRef else { return }

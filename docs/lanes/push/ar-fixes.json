@@ -1,0 +1,8 @@
+{
+ "Remove from list": "إزالة من القائمة",
+ "Remove this session from the list?": "إزالة هذه الجلسة من القائمة؟",
+ "It stops if it is still working and leaves the list. Its conversation is kept, so Resume can open it again.": "تتوقف إن كانت لا تزال تعمل وتخرج من القائمة. تبقى محادثتها، فيستطيع الاستئناف فتحها من جديد.",
+ "Removed from the list. Its conversation is kept; Resume can open it.": "أُزيلت من القائمة. بقيت محادثتها، ويستطيع الاستئناف فتحها.",
+ "Claude Code could not remove this session.": "تعذّر على Claude Code إزالة هذه الجلسة.",
+ "Not running · a reply starts it again": "لا تعمل · الرد يشغّلها من جديد"
+}

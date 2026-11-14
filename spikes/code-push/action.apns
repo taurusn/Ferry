@@ -1,0 +1,3 @@
+{"Simulator Target Bundle": "com.hatim.ferry",
+ "aps": {"alert": {"title": "Claude wants to run a command", "subtitle": "crash check", "body": "echo hello"}, "category": "code.approval.allow"},
+ "ferry": {"h": "0ccdda9f-2c64-48f4-b22e-e558a6a4c09d", "ask": "no-such-ask", "dg": "x", "kind": "permission"}}

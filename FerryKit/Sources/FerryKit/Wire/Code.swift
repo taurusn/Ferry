@@ -7,6 +7,8 @@ import Foundation
 /// The feature name a Mac lists in `Welcome.features` when it serves Ferry Code. A phone sends no `code` command
 /// to a Mac that does not list it, because an older Mac would close the channel on a command it cannot decode.
 public let codeFeature = "code"
+/// The Mac can take a background session off Claude Code's list (`codeRemove`, 2026-11-11).
+public let codeRemoveFeature = "codeRemove"
 
 /// One Claude Code account on the Mac: a config folder and the launch the owner uses (CODE-SET-1).
 public struct CodeAccount: Codable, Sendable, Equatable, Identifiable, Hashable {
@@ -18,9 +20,12 @@ public struct CodeAccount: Codable, Sendable, Equatable, Identifiable, Hashable 
     public var plan: String?
     /// Starting and resuming are offered only for accounts the owner added (the plain `~/.claude` is read and answer only).
     public var canStart: Bool
+    /// The owner lets session titles show on this phone's Lock Screen for this account (Ferry Host, Settings, Claude
+    /// Code, Lock screen: Titles). Nil from a Mac before 2026-11-11: counts only.
+    public var lockTitles: Bool?
 
-    public init(id: String, name: String, plan: String? = nil, canStart: Bool) {
-        self.id = id; self.name = name; self.plan = plan; self.canStart = canStart
+    public init(id: String, name: String, plan: String? = nil, canStart: Bool, lockTitles: Bool? = nil) {
+        self.id = id; self.name = name; self.plan = plan; self.canStart = canStart; self.lockTitles = lockTitles
     }
 }
 

@@ -274,6 +274,11 @@ final class AppModel {
             mode = .layouts
             return
         }
+        // The Live Activity and the island open Code (lane push, CODE-ISL-1).
+        if url.scheme == "ferry", url.host == "code" {
+            mode = .code
+            return
+        }
         guard let invite = try? PairingInvite(url: url) else {
             notice = "That is not a Ferry pairing code."
             return

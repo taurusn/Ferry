@@ -12,6 +12,10 @@ struct PairedPhone: Codable, Sendable, Equatable, Identifiable {
     var pairedAt: Date
     var lastSeen: Date?
     var blocked: Bool
+    /// Where Ferry Host may push to this phone through Apple (PRD-code CODE-NOTE-2); nil until it registers.
+    var push: PhonePush? = nil
+    /// The phone's Live Activity push token while one runs (PRD-code CODE-PROG-12).
+    var activity: PhoneActivity? = nil
 
     var id: String { PairedPhone.id(for: publicKey) }
 

@@ -110,3 +110,44 @@ Keys inside a Code session now types where the session takes typing (reply, term
 
 ## Push key in place (2026-11-11 10:37)
 APNs key ND8QW9Q7QF (team 2U8YZJV343, Sandbox and Production, team scoped; Hatim also ticked DeviceCheck) at `~/Library/Application Support/Ferry Host/apns/AuthKey_ND8QW9Q7QF.p8` (600 in a 700 folder; never in git or the vault; `docs/lanes/apns/KEY.md`). Items above that wait on the key are unblocked: **next is the push path** (CODE-NOTE-2 alerts encrypted to the phone with a notification service extension, CODE-PROG-12 Live Activity updates, spike S13), then the Dynamic Island and widgets (S10, with the iPhone in hand). Also open: commit go for the work after `456cc34`; Progress tool Add… in Ferry Host; the on-iPhone checklist `docs/lanes/c4/IPHONE-CHECKLIST.md`.
+
+## Lane push: the push path (2026-11-11, 10:42 to 11:47)
+One fresh lane, brief `docs/lanes/push/BRIEF.md`, log `docs/lanes/push/LOG.md`, spike record `docs/spikes/code-s13-push.md`.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Alerts sealed to the phone (CODE-NOTE-2) | **Done, live on Eight**: Ferry Host sends to Apple itself (ES256 token from the .p8, HTTP/2, sandbox); X25519 + HKDF + ChaChaPoly per alert, Mac's static key in the agreement so only this Mac can seal; the extension shows "Claude wants to remove files", "<session> · HUMAIN", the command | Ferry Host log 11:01:46, 11:03:39, 11:10:10, 11:31:10 (`push alert ... status=200`); `spikes/code-push/out/sim/01` |
+| 2 | Actions Deny, Allow once, Open in Ferry; all but Deny need unlock | **Done**; Deny from the notification **on Eight with Ferry closed** (11:10:50, one-shot, transcript denied); **Allow once from the notification's menu on Eight (Wi-Fi, Ferry closed) at 18:42:09** (phone unlocked; no Face ID prompt, as iOS does for an unlocked device; the locked-phone path with Face ID is not yet seen on the device), transcript accept | `out/sim/02`; `out/session-k1.txt`, `k2.txt` |
+| 3 | Out of reach, forged push, removal | **Done on the simulator**: "Not sent: your Mac is out of reach"; a forged box shows one plain line with no actions; answered alerts removed by a background push | `out/sim/03`, `04`; `fakepush.swift` |
+| 4 | Live Activity and island (CODE-ISL-1, 2, 4, 6, CODE-PROG-12) | **Built; live on Eight's side of the Mac** (token registered 11:30:07, priority 5 updates `status=200` on change and every 45 s); drawn on the simulator: Lock Screen rows by shape, "as of", compact square and count | `out/sim/05`, `06`; log `push activity update` |
+| 5 | Owner's choice per account (CODE-PROG-12) | **Done**: Mac Settings, Claude Code, "Lock screen through Apple": Off / Counts only (default) / Words per account (`push.json`) | `out/mac-settings-push.png` |
+| 6 | Island buttons (S10) | **Not built**: CODE-ISL-3 wants the command in the expanded island, which cannot come through Apple (content readable); a decision for review | `docs/spikes/code-s13-push.md` finding 1 |
+
+**Installed:** Ferry Host (Debug, this build) in /Applications and open (11:26); Ferry on Eight (11:27). Alerts for Allow once at 11:36, 11:48 and 12:01 went unanswered and were let go after 10 minutes, removed by push. **Crash fixed** (12:00): the action handler's completion came off the main thread and UIKit aborted after each action (Hatim saw it on the simulator at 10:54:49); now on the main thread, proven on the simulator, on Eight since 11:48. Test folder removed. Nothing committed.
+
+**Next:** Allow once from the alert's menu on Eight (press and hold, not tap); the S10 decision (island buttons without the command); commit go.
+
+## New lead (2026-11-11, from 18:53; session 14919138, Personal)
+Resumed from `docs/HANDOFF-code.md`. The old lead exited at 18:53:36, which killed lane push mid-watch; the tap fix had not been started.
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Tap fix: an alert's tap or Open in Ferry opens that ask's session with its card on top | **Done**: simulator (ask on hand, and ask arriving 17 s after the tap); **on Eight 19:30** (installed 19:29:48 by cable) | `PushAgent.openAsk(_:host:)`, `CodeModel.openAlert`; `spikes/code-push/out/tap/`; lane log 18:55 to 19:04 |
+| 2 | Tap test with Hatim on a fresh real alert | **Passed 19:30:47**: Ferry resumed from the background, reconnected and opened session dc6558d4 with the card 96 ms after the tap; he allowed it from the card (19:30:51) | lane log 19:30; `build/conn/device-connection.log` |
+| 3 | Commit go for everything after `6a6b4dd` | To ask after the tap test | |
+| 4 | Island buttons (S10) with Hatim holding the phone | After the commit | handoff "Next" 3 |
+
+Test asks t1 and t2 let go 18:56:39 and 19:00:12; the whole test folder removed 19:31; no test sessions running. Nothing committed; next is Hatim's commit go.
+
+### Hatim's three notes at 19:29 (widget, list, removing a session)
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 5 | Lock Screen activity showed 19:00 data at 19:29 | **Fixed, installed 19:38/19:44**; device proof waits on Hatim opening Ferry once (expect `activity extras ended` on the phone, `push activity replaced` on the Mac, one activity left) | lane log 19:29 to 19:38 |
+| 6 | "The page of the session list seems wrong" | **Open**: asked Hatim for a screenshot and what is off; the Mac's list at 19:36 was Default 2 interactive (idle), Personal 1 (busy), HUMAIN 1 background (5df1b1ba) | `claude agents --json` per account |
+| 7 | Remove a session | **Built, simulator proven, installed 19:44**; not yet tried on the device | lane log 19:39 to 19:44; `spikes/code-remove/` |
+Nothing committed; the commit go asked at 19:33 is still open and now also covers 5 and 7.
+| 8 | A failed activity end was forgotten (19:55, no internet) | **Fixed 20:15**: ends retried every tick until Apple answers | lane log 20:12 |
+| 9 | Activity rows named only the account | **Built, installed 20:19**: session titles sealed to the phone, opened by the widget; default Titles per account | lane log 20:13; test `sealedTitle` |
+| 10 | Remove failed: "background service may be restarting" (20:35) | **Fixed on the Mac 20:40** (attach wakes the service, then rm again); 5df1b1ba removed by hand at 20:38 | lane log 20:35 to 20:40 |
+| 11 | The "list seems wrong": a retired background session under Needs you with nothing to answer | **Fixed on the Mac 20:40** (no pid, no status: Done, "Not running · a reply starts it again"); phone build waits for the cable | same |
+| 12 | Linen pairing with the iPhone "has a problem" (Hatim 20:35, not specific) | **Not Ferry**; Linen's Mac log shows no phone or pairing activity; needs his screenshot | `~/Library/Logs/Linen.log` |

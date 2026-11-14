@@ -539,6 +539,44 @@ final class CodeRunner: @unchecked Sendable {
         }
     }
 
+    /// Takes a background session off Claude Code's list with `claude rm` (2026-11-11, Hatim: "how can i delete a
+    /// session"). Measured first (`spikes/code-remove/`): it ends a busy session's process too, and the transcript
+    /// stays, so Resume can open the conversation again. A session already off the list counts as removed; a terminal
+    /// session is refused with where it lives (Bring here first, or quit it there).
+    func remove(_ ref: CodeSessionRef, done: @escaping Done) {
+        work.async { [self] in
+            let ctx = context()
+            guard let account = account(ref.account, ctx.env), let claude = ctx.env.claudePath else {
+                return done(.failure(CommandFailure(.notFound, "That account is not on this Mac.")))
+            }
+            let l = live(ref, account, ctx.env)
+            guard l.found else { return done(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
+            guard let e = l.entry else {
+                ctx.changed(account.id)
+                return done(.success(.done))
+            }
+            guard e["kind"] as? String == "background", let bgID = e["id"] as? String else { return done(.failure(livesElsewhere(ref, e, ctx))) }
+            let env = ctx.env.environment(for: account)
+            var (code, out, err) = CodeLaunch.run(claude, ["rm", bgID], env: env, cwd: nil, timeout: 20)
+            HostLog.write("code remove \(ref.sessionID.prefix(8)) bg=\(bgID) exit=\(code) \(Self.oneLine(out + " " + err))")
+            // `claude rm` talks to the account's background service, which exits 5 s after its last session retires
+            // (it said "the background service may be restarting", 2026-11-11 20:35). A short attach, Claude Code's
+            // own way back into the session, starts the service; nothing is typed; then remove again
+            // (`spikes/code-remove/wake-rm.py`).
+            if (out + err).contains("background service"), let t = AttachTerminal(claude: claude, id: bgID, env: env) {
+                let ready = t.waitReady()
+                t.detach()
+                (code, out, err) = CodeLaunch.run(claude, ["rm", bgID], env: env, cwd: nil, timeout: 20)
+                HostLog.write("code remove \(ref.sessionID.prefix(8)) after waking the service (ready=\(ready)) exit=\(code) \(Self.oneLine(out + " " + err))")
+            }
+            ctx.changed(account.id)
+            guard code == 0, !(out + err).contains("couldn't remove") else {
+                return done(.failure(CommandFailure(.failed, Self.firstLine(err) ?? Self.firstLine(out) ?? "Claude Code could not remove this session.")))
+            }
+            done(.success(.done))
+        }
+    }
+
     // MARK: New and resume (CODE-NEW-1, 2, 5, 6)
 
     /// The flags for how careful a session is; Skip is the account's own launch on this Mac.

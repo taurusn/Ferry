@@ -259,6 +259,12 @@ extension CodeFixture {
             }
         case .codeInterrupt, .codeStop:
             return .done
+        case .codeRemove(let ref):
+            if var snap = model.snapshot {
+                snap.sessions.removeAll { $0.account == ref.account && $0.sessionID == ref.sessionID }
+                model.apply(snap)
+            }
+            return .done
         case .codeFolders(let account):
             return .codeFolders(folders(account, now: now))
         case .codeHistory(let account, let query):

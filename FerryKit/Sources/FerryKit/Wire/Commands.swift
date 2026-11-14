@@ -69,6 +69,9 @@ public enum Command: Codable, Sendable, Equatable {
     case codeInterrupt(CodeSessionRef)
     /// A background session ends; its conversation is kept (CODE-SAY-2).
     case codeStop(CodeSessionRef)
+    /// A background session leaves Claude Code's list (`claude rm`): it stops first if it runs; its conversation is
+    /// kept, so Resume can open it again. Sent only to a Mac whose welcome lists `codeRemoveFeature`.
+    case codeRemove(CodeSessionRef)
     case codeNew(CodeNewSession)
     case codeFolders(account: String)
     case codeHistory(account: String, query: String?)
@@ -90,6 +93,11 @@ public enum Command: Codable, Sendable, Equatable {
     case codeControl(CodeControl)
     /// Watch this session by hand, or stop (CODE-WATCH-1). Sent only to a Mac whose welcome lists `codeProgressFeature`.
     case codeWatchSession(CodeSessionRef, Bool)
+    /// This phone's push token and push key, so the Mac can send alerts through Apple sealed to it (CODE-NOTE-2).
+    /// Sent only to a Mac whose welcome lists `codePushFeature`.
+    case codePushRegister(CodePushRegistration)
+    /// This phone's Live Activity push token, or its end (CODE-PROG-12). Sent only to a Mac that lists `codePushFeature`.
+    case codeActivityRegister(CodeActivityRegistration)
 
     /// Commands that change something on the Mac; the phone never resends these after a reconnect.
     public var changesState: Bool {
@@ -106,9 +114,9 @@ public enum Command: Codable, Sendable, Equatable {
     /// A Ferry Code command: needs a Mac that lists `codeFeature`, and does not need this phone to be in control.
     public var isCode: Bool {
         switch self {
-        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeFolders,
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
              .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands,
-             .codeControl, .codeWatchSession: true
+             .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister: true
         default: false
         }
     }
@@ -149,10 +157,11 @@ public enum Command: Codable, Sendable, Equatable {
         case .openBulk: .files
         case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
         // Steer is checked by the Mac against the ask itself (CodeDecision.needsSteer with its questions).
-        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory, .codeCommands, .codeWatchSession: .codeAnswer
+        case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory, .codeCommands, .codeWatchSession,
+             .codePushRegister, .codeActivityRegister: .codeAnswer
         // The phone's own words or a session started, stopped, moved or switched: Steer, which also needs Answer
         // (normalizedForCode).
-        case .codeSay, .codeInterrupt, .codeStop, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
+        case .codeSay, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
         // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
         case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
         }
@@ -165,6 +174,16 @@ public enum Command: Codable, Sendable, Equatable {
             true
         case .power(let a):
             a == .lock || a == .displayOff
+        // A new Live Activity token can arrive with Ferry in the background (CODE-PROG-12).
+        case .codeActivityRegister:
+            true
+        // A notification's Deny or Allow once (CODE-NOTE-2): Claude Code's own choices only, never the phone's words.
+        case .codeAnswer(let a):
+            switch a.decision {
+            case .allowOnce: true
+            case .deny(let note): (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            default: false
+            }
         default:
             false
         }
@@ -173,7 +192,7 @@ public enum Command: Codable, Sendable, Equatable {
     /// Allowed while the Mac is locked (PRD CONN-7), still subject to `requiredPermission`.
     public var allowedWhileLocked: Bool {
         switch self {
-        case .media, .getVolume, .setVolume, .stepVolume, .setMuted:
+        case .media, .getVolume, .setVolume, .stepVolume, .setMuted, .codePushRegister, .codeActivityRegister:
             true
         case .power(let a):
             a == .displayOff || a == .sleep

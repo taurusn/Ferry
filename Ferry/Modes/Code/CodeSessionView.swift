@@ -13,6 +13,7 @@ struct CodeSessionView: View {
     @State private var opened: Set<String> = []
     @State private var confirmInterrupt = false
     @State private var confirmStop = false
+    @State private var confirmRemove = false
     @State private var confirmBring = false
     @State private var typeFailure: String?
     /// The reader is at (or the conversation does not reach past) the top: older entries load.
@@ -91,6 +92,12 @@ struct CodeSessionView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The session ends; its conversation is kept.")
+        }
+        .confirmationDialog("Remove this session from the list?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove from list") { if let r = code.openRef { code.remove(r) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It stops if it is still working and leaves the list. Its conversation is kept, so Resume can open it again.")
         }
         .confirmationDialog("Bring this session here?", isPresented: $confirmBring, titleVisibility: .visible) {
             Button("Bring here") { code.bringHere() }
@@ -633,6 +640,9 @@ struct CodeSessionView: View {
                         Menu {
                             Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
                             Button { confirmStop = true } label: { Label("Stop the session", systemImage: "power") }
+                            if removable {
+                                Button { confirmRemove = true } label: { Label("Remove from list", systemImage: "trash") }
+                            }
                         } label: {
                             HStack(spacing: 5) {
                                 Icon(name: "stop.circle", size: 14)
@@ -643,6 +653,16 @@ struct CodeSessionView: View {
                             .padding(.horizontal, 10).frame(height: 30).glass()
                         }
                         .accessibilityLabel("Interrupt or stop the session")
+                    } else if removable {
+                        Button { confirmRemove = true } label: {
+                            HStack(spacing: 5) {
+                                Icon(name: "trash", size: 13)
+                                Text("Remove from list")
+                            }
+                            .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                            .padding(.horizontal, 10).frame(height: 30).glass()
+                        }
+                        .buttonStyle(.plain)
                     }
                     if code.controlBusy { WeaveIndicator(lineWidth: 1.2).frame(width: 22) }
                 }
@@ -688,6 +708,15 @@ struct CodeSessionView: View {
     }
 
     /// While the session waits on you nothing is typed into it; a tap opens what it asks.
+    /// A background session on a Mac that can take it off Claude Code's list (2026-11-11).
+    private var removable: Bool {
+        guard background, grant.contains(.codeSteer) else { return false }
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return c?.supportsRemove == true
+    }
+
     /// The Mac serves the palette and the quick controls (lane rest).
     private var controls: Bool {
         #if DEBUG

@@ -1464,6 +1464,16 @@
         }
       }
     },
+    "Claude Code could not remove this session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر على Claude Code إزالة هذه الجلسة."
+          }
+        }
+      }
+    },
     "Claude Code could not start the session." : {
       "localizations" : {
         "ar" : {
@@ -2708,6 +2718,16 @@
         }
       }
     },
+    "Ferry received a notification it could not read." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وصل Ferry إشعار لم يستطع قراءته."
+          }
+        }
+      }
+    },
     "Ferry saves screenshots of your Mac to Photos." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3236,6 +3256,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ربما وصل إلى الـ Mac. تحقق من التنزيلات، أو أرسله مجددًا."
+          }
+        }
+      }
+    },
+    "It stops if it is still working and leaves the list. Its conversation is kept, so Resume can open it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تتوقف إن كانت لا تزال تعمل وتخرج من القائمة. تبقى محادثتها، فيستطيع الاستئناف فتحها من جديد."
           }
         }
       }
@@ -4178,6 +4208,16 @@
         }
       }
     },
+    "Not running · a reply starts it again" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تعمل · الرد يشغّلها من جديد"
+          }
+        }
+      }
+    },
     "Not sent" : {
       "localizations" : {
         "ar" : {
@@ -4194,6 +4234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لم يُرسل: %@"
+          }
+        }
+      }
+    },
+    "Not sent: your Mac is out of reach" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُرسل: الـ Mac بعيد عن المتناول"
           }
         }
       }
@@ -4360,6 +4410,26 @@
         }
       }
     },
+    "Open Ferry to answer." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح Ferry للإجابة."
+          }
+        }
+      }
+    },
+    "Open Ferry to read the whole command." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح Ferry لقراءة الأمر كاملًا."
+          }
+        }
+      }
+    },
     "Open an app" : {
       "localizations" : {
         "ar" : {
@@ -4376,6 +4446,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "قد تطلب المستندات المفتوحة حفظها على الـ Mac أولًا."
+          }
+        }
+      }
+    },
+    "Open in Ferry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح في Ferry"
           }
         }
       }
@@ -5227,6 +5307,16 @@
         }
       }
     },
+    "Remove from list" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إزالة من القائمة"
+          }
+        }
+      }
+    },
     "Remove step %lld" : {
       "localizations" : {
         "ar" : {
@@ -5237,12 +5327,32 @@
         }
       }
     },
+    "Remove this session from the list?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إزالة هذه الجلسة من القائمة؟"
+          }
+        }
+      }
+    },
     "Removed" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "حُذف"
+          }
+        }
+      }
+    },
+    "Removed from the list. Its conversation is kept; Resume can open it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُزيلت من القائمة. بقيت محادثتها، ويستطيع الاستئناف فتحها."
           }
         }
       }

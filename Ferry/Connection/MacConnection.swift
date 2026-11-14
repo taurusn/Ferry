@@ -534,6 +534,8 @@ final class MacConnection {
             if w.addresses != nil || w.port != nil { AppModel.shared.noteHostAddresses(w.addresses ?? [], port: w.port, hostID: mac.hostID) }
             if case let .hostPort(host, _)? = wonRoute, !isTestRoute { AppModel.shared.noteSuccess(address: "\(host)", hostID: mac.hostID) }
             AppModel.shared.macConnected(self, welcome: w)
+            // Lane push: register for alerts through Apple with a Mac that sends them (CODE-NOTE-2).
+            PushAgent.shared?.connected(self)
             // Ferry Code: a phone without the grant keeps nothing; one with it asks for the list again (CODE-LIST-1).
             if !w.permissions.contains(.codeAnswer) || !supportsCode { AppModel.shared.code.reset() }
             else {
@@ -616,7 +618,12 @@ final class MacConnection {
             if !p.contains(.codeAnswer) { AppModel.shared.code.reset() }
         case .displays(let d): displays = d
         case .addresses(let list): AppModel.shared.noteHostAddresses(list, hostID: mac.hostID)
-        case .code(let snap): if permissions.contains(.codeAnswer) { AppModel.shared.code.apply(snap) }
+        case .code(let snap):
+            if permissions.contains(.codeAnswer) {
+                AppModel.shared.code.apply(snap)
+                PushAgent.shared?.reconcile(host: mac.hostID, open: snap.asks.map(\.id))
+                ActivityAgent.shared.snapshot(snap, from: self)
+            }
         case .codeEntries(let delta): if permissions.contains(.codeAnswer) { AppModel.shared.code.applyEntries(delta) }
         case .capabilities, .pairing: break
         case .localInput:
@@ -814,6 +821,8 @@ final class MacConnection {
     var supportsTerminal: Bool { supportsCode && welcome?.features?.contains(codeTerminalFeature) == true }
     /// Bring here, the command list and the quick controls (lane rest, `codeControlsFeature`).
     var supportsControls: Bool { supportsCode && welcome?.features?.contains(codeControlsFeature) == true }
+    /// Remove from list for background sessions (`codeRemoveFeature`, 2026-11-11).
+    var supportsRemove: Bool { supportsCode && welcome?.features?.contains(codeRemoveFeature) == true }
 
     var canSendInput: Bool { state == .connected && !paused && controlledBy == nil && permissions.contains(.input) }
 }

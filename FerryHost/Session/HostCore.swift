@@ -57,6 +57,8 @@ final class HostCore: @unchecked Sendable {
     let commands: CommandRouter
     /// Claude Code sessions, held prompts and answers (PRD-code).
     let code = CodeService()
+    /// Alerts through Apple with the owner's push key, sealed to each phone (PRD-code CODE-NOTE-2).
+    let push: CodePushCenter
     /// Connected phones with the Claude Code grant, read by the code service without touching this queue.
     let codePhones = Mutex<Int>(0)
     private(set) var server: HostServer!
@@ -106,6 +108,7 @@ final class HostCore: @unchecked Sendable {
         self.trust = TrustStore(directory: supportDirectory)
         self.history = History(directory: supportDirectory)
         self.codeHistory = CodeHistory(directory: supportDirectory)
+        self.push = CodePushCenter(directory: supportDirectory)
         self.ui = ui
         self.commands = CommandRouter()
         if let d = UserDefaults.standard.data(forKey: "pairingBackoff"), let b = try? JSONDecoder().decode(PairingBackoff.self, from: d) {
@@ -115,6 +118,7 @@ final class HostCore: @unchecked Sendable {
         }
         commands.core = self
         code.core = self
+        push.core = self
         localInput = LocalInputMonitor(injector: injector) { [weak self] in self?.localInputStarted() }
         sessionState = SessionStateMonitor(
             onLockChange: { [weak self] locked in self?.lockChanged(locked) },

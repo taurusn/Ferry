@@ -177,7 +177,8 @@ final class ControlSession: @unchecked Sendable {
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
-            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature])
+            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature]
+                + (core.push.keyAvailable ? [codePushFeature] : []))
         channel.send(.welcome, json: welcome)
         if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
         send(event: .typingEpoch(core.currentEpoch))
@@ -405,6 +406,11 @@ final class ControlSession: @unchecked Sendable {
                 self?.reply(env.id, r)
                 self?.logCode(.stop, account: ref.account, session: ref.sessionID, what: "stopped the session", r)
             }
+        case .codeRemove(let ref):
+            core.code.removeSession(ref) { [weak self] r in
+                self?.reply(env.id, r)
+                self?.logCode(.stop, account: ref.account, session: ref.sessionID, what: "removed the session from the list", r)
+            }
         case .codeNew(let n):
             core.code.start(n) { [weak self] r in
                 self?.reply(env.id, r)
@@ -450,6 +456,42 @@ final class ControlSession: @unchecked Sendable {
             }
         case .codeWatchSession(let ref, let on):
             core.code.watchSession(ref, on)
+            reply(env.id, .success(.done))
+        // Lane push: where this phone wants alerts through Apple (CODE-NOTE-2). The token and key are not secret;
+        // the key only lets this Mac seal to the phone.
+        case .codePushRegister(let r):
+            guard (8...200).contains(r.token.count), r.publicKey.count == 32, r.topic == "com.hatim.ferry" else {
+                reply(env.id, .failure(CommandFailure(.failed, "That push registration is not valid.")))
+                return
+            }
+            let entry = PhonePush(token: r.token, publicKey: r.publicKey, sandbox: r.sandbox, topic: r.topic, registeredAt: Date())
+            let before = core.trust.all.first { $0.id == phone.id }?.push
+            core.trust.update(id: phone.id) { $0.push = entry }
+            if before?.token != entry.token || before?.publicKey != entry.publicKey {
+                HostLog.write("push registered phone=\(phone.name) \(r.sandbox ? "sandbox" : "production")")
+            }
+            reply(env.id, .success(.done))
+        // Lane push, step 3: the phone's Live Activity token, or its end (CODE-PROG-12).
+        case .codeActivityRegister(let r):
+            guard r.token.map({ (8...200).contains($0.count) }) ?? true, r.topic == "com.hatim.ferry", r.activityID.count <= 100 else {
+                reply(env.id, .failure(CommandFailure(.failed, "That activity registration is not valid.")))
+                return
+            }
+            if let token = r.token {
+                let before = core.trust.all.first { $0.id == phone.id }?.activity
+                let entry = PhoneActivity(token: token, activityID: r.activityID, sandbox: r.sandbox, topic: r.topic, registeredAt: Date())
+                core.trust.update(id: phone.id) { $0.activity = entry }
+                HostLog.write("push activity registered phone=\(phone.name) \(r.sandbox ? "sandbox" : "production")")
+                // One activity per phone: the one this replaces is ended, never left showing old counts.
+                if let before, before.activityID != r.activityID {
+                    core.push.endReplaced(before, phone: phone)
+                    HostLog.write("push activity replaced phone=\(phone.name)")
+                }
+            } else {
+                core.trust.update(id: phone.id) { p in if p.activity?.activityID == r.activityID { p.activity = nil } }
+                HostLog.write("push activity ended phone=\(phone.name)")
+            }
+            core.code.republish()
             reply(env.id, .success(.done))
         // C3: the terminal (PRD-code 6.7). One per phone; a new open ends the old one.
         case .codeTermOpen(let o):
@@ -537,6 +579,7 @@ final class ControlSession: @unchecked Sendable {
         case .codeSay(let x): logCode(.reply, account: x.session.account, session: x.session.sessionID, digest: CodeHistory.digest(x.text), what: "sent a reply", .failure(f))
         case .codeInterrupt(let r): logCode(.interrupt, account: r.account, session: r.sessionID, what: "interrupted the turn", .failure(f))
         case .codeStop(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "stopped the session", .failure(f))
+        case .codeRemove(let r): logCode(.stop, account: r.account, session: r.sessionID, what: "removed the session from the list", .failure(f))
         case .codeNew(let n): logCode(.start, account: n.account, session: nil, digest: CodeHistory.digest(n.prompt),
                                       what: "started a session in \((n.folder as NSString).lastPathComponent)", .failure(f))
         case .codeResume(let r): logCode(.resume, account: r.account, session: r.sessionID, what: "resumed the session", .failure(f))

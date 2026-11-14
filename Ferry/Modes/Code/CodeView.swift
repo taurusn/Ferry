@@ -6,6 +6,8 @@ struct CodeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
     @State private var showFolded = false
+    /// The row whose Remove from list waits for its confirmation.
+    @State private var removing: CodeSessionInfo?
 
     private var code: CodeModel { model.code }
     private var c: MacConnection? { model.connection }
@@ -44,6 +46,13 @@ struct CodeView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(palette.raised)
                 .presentationCornerRadius(14)
+        }
+        .confirmationDialog("Remove this session from the list?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { s in
+            Button("Remove from list") { code.remove(CodeSessionRef(account: s.account, sessionID: s.sessionID)) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It stops if it is still working and leaves the list. Its conversation is kept, so Resume can open it again.")
         }
         .sheet(isPresented: $code.newOpen) {
             CodeNewSheet()
@@ -206,6 +215,20 @@ struct CodeView: View {
         Button { code.openFromList(s) } label: { body }
             .buttonStyle(.plain)
             .accessibilityHint(ask != nil ? "Opens what it asks, then the session" : "Opens the conversation")
+            // Press and hold: a background session can leave the list (2026-11-11).
+            .contextMenu {
+                if removable(s) {
+                    Button { removing = s } label: { Label("Remove from list", systemImage: "trash") }
+                }
+            }
+    }
+
+    private func removable(_ s: CodeSessionInfo) -> Bool {
+        guard s.kind == .background, grant.contains(.codeSteer) else { return false }
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return c?.supportsRemove == true
     }
 
     private func orphanRow(_ a: CodeAsk, now: Date) -> some View {

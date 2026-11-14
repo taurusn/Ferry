@@ -1,0 +1,3 @@
+{"Simulator Target Bundle": "com.hatim.ferry",
+ "aps": {"alert": {"title": "Claude wants to remove files", "subtitle": "Intake form review · HUMAIN", "body": "rm -rf build"}, "category": "code.approval.allow"},
+ "ferry": {"h": "fixture-host", "ask": "ask-rm", "dg": "d-rm", "kind": "permission"}}

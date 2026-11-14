@@ -515,6 +515,7 @@ struct CodeSettingsSection: View {
                 Text("Answering from a phone also needs \"Claude Code\" turned on for that phone above.")
                     .font(Tok.sans(12)).foregroundStyle(Tok.sage).padding(.top, 6)
                 CodeProgressRow()
+                CodePushRow()
             } else {
                 Text("Reading Claude Code…").font(Tok.sans(12.5)).foregroundStyle(Tok.sage).padding(.top, 6)
             }
@@ -523,6 +524,48 @@ struct CodeSettingsSection: View {
 
     static func list(_ names: [String]) -> String {
         names.count <= 1 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+}
+
+/// Lane push (CODE-NOTE-2, CODE-PROG-12): the owner's push key, and per account what may pass through Apple.
+struct CodePushRow: View {
+    @Environment(HostController.self) private var host
+    @State private var modes: [String: PushMode] = [:]
+
+    var body: some View {
+        let push = host.core?.push
+        let key = push?.keyID
+        let accounts = host.codeMac?.accounts ?? []
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lock screen through Apple").font(Tok.sans(14)).foregroundStyle(Tok.ink2)
+                    Text(key != nil
+                         ? "This Mac sends alerts to Apple's push service itself, sealed to each phone. Apple carries only ciphertext."
+                         : "Put your APNs key (AuthKey_….p8) in Ferry Host's apns folder to send alerts to the lock screen.")
+                        .font(Tok.sans(12)).foregroundStyle(Tok.sage).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Text(key.map { "Key \($0)" } ?? "No push key").font(Tok.sans(12.5, medium: true)).foregroundStyle(Tok.ink)
+            }
+            if key != nil {
+                ForEach(accounts, id: \.id) { a in
+                    HStack {
+                        Text(a.name).font(Tok.sans(13.5, medium: true)).foregroundStyle(Tok.ink2)
+                        Spacer()
+                        let now = modes[a.id] ?? push?.current.mode(a.id) ?? .counts
+                        ForEach(PushMode.allCases, id: \.self) { mode in
+                            Button(mode.label) { modes[a.id] = mode; push?.setMode(mode, account: a.id) }
+                                .buttonStyle(LoomButtonStyle(kind: mode == now ? .ink : .line, small: true))
+                        }
+                    }
+                    .frame(height: 30)
+                }
+                Text("Off sends nothing through Apple for that account. Alerts are sealed to the phone either way. Titles shows each session's title on the Lock Screen, sealed to the phone so Apple cannot read it; Counts only shows counts.")
+                    .font(Tok.sans(12)).foregroundStyle(Tok.sage).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 10)
     }
 }
 

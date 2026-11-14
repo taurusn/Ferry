@@ -43,6 +43,7 @@ struct WireCommandsTests {
         .codeFollow(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeFollow(nil),
         .codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "and make the tests pass")),
         .codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
+        .codeRemove(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
         .codeNew(CodeNewSession(account: "~/.claude-humain", folder: "/Users/x/p", prompt: "fix it", name: "fix", model: "haiku", care: .skip)),
         .codeFolders(account: "~/.claude-personal"), .codeHistory(account: "~/.claude-personal", query: "linen"), .codeHistory(account: "~/.claude-humain", query: nil),
         .codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
@@ -52,6 +53,8 @@ struct WireCommandsTests {
         .codeCommands(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")),
         .codeControl(CodeControl(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), model: "haiku")),
         .codeWatchSession(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), true),
+        .codePushRegister(CodePushRegistration(token: Data([1, 2, 3]), publicKey: Data(repeating: 5, count: 32), sandbox: true, topic: "com.hatim.ferry")),
+        .codeActivityRegister(CodeActivityRegistration(token: Data([4]), activityID: "a1", sandbox: true, topic: "com.hatim.ferry")),
     ]
 
     static func caseName(_ c: Command) -> String {
@@ -97,6 +100,7 @@ struct WireCommandsTests {
         case .codeSay: "codeSay"
         case .codeInterrupt: "codeInterrupt"
         case .codeStop: "codeStop"
+        case .codeRemove: "codeRemove"
         case .codeNew: "codeNew"
         case .codeFolders: "codeFolders"
         case .codeHistory: "codeHistory"
@@ -108,10 +112,12 @@ struct WireCommandsTests {
         case .codeCommands: "codeCommands"
         case .codeControl: "codeControl"
         case .codeWatchSession: "codeWatchSession"
+        case .codePushRegister: "codePushRegister"
+        case .codeActivityRegister: "codeActivityRegister"
         }
     }
 
-    static let commandCaseCount = 52
+    static let commandCaseCount = 55
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -158,7 +164,7 @@ struct WireCommandsTests {
             (.codeWatch(true), .codeAnswer), (.codeAnswer(CodeAnswer(askID: "a", digest: "d", decision: .allowAlways)), .codeAnswer),
             (.codeRead(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), before: nil, limit: 1), .codeAnswer), (.codeFollow(nil), .codeAnswer),
             (.codeFolders(account: "a"), .codeAnswer), (.codeHistory(account: "a", query: nil), .codeAnswer),
-            (.codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "t")), .codeSteer), (.codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
+            (.codeSay(CodeSay(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), text: "t")), .codeSteer), (.codeInterrupt(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeStop(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer), (.codeRemove(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
             (.codeNew(CodeNewSession(account: "a", folder: "f", prompt: "p", care: .auto)), .codeSteer), (.codeResume(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1")), .codeSteer),
             (.codeTermOpen(CodeTermOpen(session: CodeSessionRef(account: "a", sessionID: "s"), size: CodeTermSize(cols: 80, rows: 24))), .codeTerminal),
             (.codeTermResize(id: 1, size: CodeTermSize(cols: 80, rows: 24)), .codeTerminal), (.codeTermClose(id: 1), .codeTerminal),
@@ -166,6 +172,8 @@ struct WireCommandsTests {
             (.codeCommands(CodeSessionRef(account: "a", sessionID: "s")), .codeAnswer),
             (.codeControl(CodeControl(session: CodeSessionRef(account: "a", sessionID: "s"), mode: "plan")), .codeSteer),
             (.codeWatchSession(CodeSessionRef(account: "a", sessionID: "s"), true), .codeAnswer),
+            (.codePushRegister(CodePushRegistration(token: Data(), publicKey: Data(), sandbox: true, topic: "t")), .codeAnswer),
+            (.codeActivityRegister(CodeActivityRegistration(token: nil, activityID: "a", sandbox: true, topic: "t")), .codeAnswer),
         ]
         #expect(Set(expected.map { Self.caseName($0.0) }).count == Self.commandCaseCount)
         for (c, p) in expected { #expect(c.requiredPermission == p, "\(c)") }
