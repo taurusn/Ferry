@@ -105,7 +105,7 @@ final class ConversationReader: @unchecked Sendable {
             if let a = obj["attachment"] as? [String: Any], a["type"] as? String == "queued_command",
                (a["commandMode"] as? String ?? "prompt") == "prompt", let p = a["prompt"] as? String, let id = obj["uuid"] as? String {
                 let pics = p.matches(of: /\[Image #\d+\]/).count
-                put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(pics == 0 ? p : Self.withoutImageMarks(p)), Self.textLimit).0,
+                put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(CodeDelivery.unwrapPasted(pics == 0 ? p : Self.withoutImageMarks(p))), Self.textLimit).0,
                               time: time, images: pics))
             }
         case "system":
@@ -152,7 +152,8 @@ final class ConversationReader: @unchecked Sendable {
                 return
             }
             if Self.noise.contains(where: { t.hasPrefix($0) }) || t.isEmpty { return }
-            put(CodeEntry(id: id, kind: .prompt, text: Self.cut(t, Self.textLimit).0, time: time))
+            // A long paste comes wrapped in `<pasted_content …>` (Claude Code 2.1.325): the words only (lead 05:46).
+            put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(CodeDelivery.unwrapPasted(t)), Self.textLimit).0, time: time))
             return
         }
         guard let blocks = msg["content"] as? [[String: Any]] else { return }
@@ -175,7 +176,7 @@ final class ConversationReader: @unchecked Sendable {
         guard !joined.isEmpty || images > 0, !blocks.contains(where: { $0["type"] as? String == "tool_result" }) else { return }
         // Pictures ride as a count; Claude Code's "[Image #1]" placeholders leave the words (spike S14).
         let text = images == 0 ? joined : Self.withoutImageMarks(joined)
-        put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(text), Self.textLimit).0, time: time, images: images))
+        put(CodeEntry(id: id, kind: .prompt, text: Self.cut(Self.trim(CodeDelivery.unwrapPasted(text)), Self.textLimit).0, time: time, images: images))
     }
 
     private func result(_ b: [String: Any], line: [String: Any]) {

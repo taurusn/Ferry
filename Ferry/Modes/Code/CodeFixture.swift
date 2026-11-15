@@ -313,6 +313,8 @@ extension CodeFixture {
             return .codeControlled(CodeControlled(mode: c.mode))
         case .codeWatchSession:
             return .done
+        case .codeITerm:
+            return .done
         case .codeBringHere(let ref):
             try? await Task.sleep(for: .milliseconds(1100))
             return .codeStarted(CodeStarted(session: CodeSessionRef(account: ref.account, sessionID: "s-tests"), backgroundID: "9b9dd83f"))

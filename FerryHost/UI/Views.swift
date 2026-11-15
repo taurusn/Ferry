@@ -694,6 +694,17 @@ struct FirstRunView: View {
                             host.refreshAutomation(ask: true)
                         }
                     }
+                    // Lane tty (CODE-TTY-15): Ferry Host never asks by itself; this button lets macOS ask while the
+                    // owner is at the Mac.
+                    step(5, "Control iTerm", "Lets your phone type into Claude Code sessions that live in iTerm.",
+                         ok: host.itermAutomation == .allowed, actionTitle: host.itermAutomation == .denied ? "Open Settings" : "Allow now") {
+                        if host.itermAutomation == .denied {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+                        } else {
+                            host.refreshITermAutomation(ask: true)
+                        }
+                    }
+                    .onAppear { host.refreshITermAutomation() }
                 }
                 .padding(.top, 14)
                 .overlay(alignment: .top) { Rectangle().fill(Tok.rule).frame(height: 1).padding(.top, 14) }

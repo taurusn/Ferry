@@ -101,6 +101,10 @@ public enum Command: Codable, Sendable, Equatable {
     case codePushRegister(CodePushRegistration)
     /// This phone's Live Activity push token, or its end (CODE-PROG-12). Sent only to a Mac that lists `codePushFeature`.
     case codeActivityRegister(CodeActivityRegistration)
+    /// For a session living in iTerm (lane tty, CODE-TTY-9, 14): bring its window, tab and pane forward for Type at
+    /// the Mac, or cancel a reply waiting for the owner's draft or typing. Sent only to a Mac whose welcome lists
+    /// `TerminalTyping.feature`.
+    case codeITerm(CodeITermAction)
 
     /// Commands that change something on the Mac; the phone never resends these after a reconnect.
     public var changesState: Bool {
@@ -119,7 +123,7 @@ public enum Command: Codable, Sendable, Equatable {
         switch self {
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
              .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands,
-             .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister: true
+             .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister, .codeITerm: true
         default: false
         }
     }
@@ -164,7 +168,7 @@ public enum Command: Codable, Sendable, Equatable {
              .codePushRegister, .codeActivityRegister: .codeAnswer
         // The phone's own words or a session started, stopped, moved or switched: Steer, which also needs Answer
         // (normalizedForCode).
-        case .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl: .codeSteer
+        case .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl, .codeITerm: .codeSteer
         // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
         case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
         }

@@ -23,9 +23,17 @@ public enum CodeDelivery {
     /// Holds a `[Image #n]` placeholder.
     public static func hasImageMark(_ s: String) -> Bool { s.firstMatch(of: /\[Image #\d+\]/) != nil }
 
-    /// Whitespace runs as one space, so Claude Code's own tidying of a pasted reply still matches.
+    /// Whitespace runs as one space, so Claude Code's own tidying of a pasted reply still matches. Claude Code 2.1.325
+    /// stores a long paste wrapped in `<pasted_content id="…">…</pasted_content id="…">` (lane tty, S15-full): the
+    /// wrapper goes first.
     public static func squash(_ s: String) -> String {
-        s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        unwrapPasted(s).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// A prompt without Claude Code's `<pasted_content …>` wrappers.
+    public static func unwrapPasted(_ s: String) -> String {
+        guard s.contains("pasted_content") else { return s }
+        return s.replacing(/<\/?pasted_content(\s+id="[^"]*")?\s*>/, with: " ")
     }
 
     /// A prompt's words as the owner wrote them: placeholders and the pasted photo paths out (also in the

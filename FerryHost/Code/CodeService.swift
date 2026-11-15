@@ -713,14 +713,15 @@ final class CodeService: @unchecked Sendable {
     func say(_ s: CodeSay, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
         actions.say(s, allowed: allowed, done: done)
     }
-    func interrupt(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.interrupt(ref, done: done) }
+    func interrupt(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) { actions.interrupt(ref, allowed: allowed, done: done) }
     func stop(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.stop(ref, done: done) }
     func removeSession(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.remove(ref, done: done) }
     func start(_ n: CodeNewSession, done: @escaping CodeRunner.Done) { actions.start(n, done: done) }
     func resume(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.resume(ref, done: done) }
     func folders(_ account: String) -> Result<ReplyValue, CommandFailure> { actions.folders(account) }
     // Lane rest: Bring here, the command list, the quick controls (CODE-SAY-3, 4, CODE-CMD-1 to 6).
-    func bringHere(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { controls.bringHere(ref, done: done) }
+    func bringHere(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) { controls.bringHere(ref, allowed: allowed, done: done) }
+    func iTerm(_ a: CodeITermAction, done: @escaping CodeRunner.Done) { controls.iTerm(a, done: done) }
     /// Call off the service's queue.
     func commands(_ ref: CodeSessionRef) -> Result<ReplyValue, CommandFailure> { controls.commands(ref) }
     func control(_ c: CodeControl, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {

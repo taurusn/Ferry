@@ -105,4 +105,12 @@ import Testing
         #expect(CodePhoto.keepLimit(".1B2C.partial", pasted: [id]) == 600)
         #expect(CodePhoto.keepLimit("stray.txt", pasted: [id]) == 3600)
     }
+
+    /// Claude Code 2.1.325 keeps a long paste as `<pasted_content id="…">` in the transcript (lane tty, S15-full).
+    @Test func longPasteWrapperStillMatches() {
+        let sent = String(repeating: "Ferry long reply check. ", count: 210) + "Reply with exactly: LONG OK"
+        let line = ["type": "user", "message": ["role": "user", "content": "\n\n<pasted_content id=\"4b33\">\n\(sent)\n</pasted_content id=\"4b33\">\n"]] as [String: Any]
+        #expect(CodeDelivery.classify(line, text: sent) == .shown)
+        #expect(CodeDelivery.classify(line, text: "something else") == nil)
+    }
 }

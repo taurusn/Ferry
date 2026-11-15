@@ -1,0 +1,438 @@
+{
+ "baseline": {
+  "exit": 0,
+  "failed": []
+ },
+ "sanitize keeps ESC": {
+  "exit": 1,
+  "failed": [
+   "commandsThatEndOrMoveTheSession",
+   "sanitizeRemovesControls"
+  ],
+  "caught": true
+ },
+ "footer words not required": {
+  "exit": 1,
+  "failed": [
+   "ruleInAnAnswerAboveAShellIsNotAPrompt"
+  ],
+  "caught": true
+ },
+ "menu rows read as a draft": {
+  "exit": 1,
+  "failed": [
+   "menuRowsAreNotADraft"
+  ],
+  "caught": true
+ },
+ "suggestion read as a draft": {
+  "exit": 1,
+  "failed": [
+   "emptyBoxWithSuggestion",
+   "probeLooks",
+   "realPromptSuggestionIsNotADraft",
+   "takeBackAfterAPaste"
+  ],
+  "caught": true
+ },
+ "hint decides only for one line": {
+  "exit": 1,
+  "failed": [
+   "probeLooks"
+  ],
+  "caught": true
+ },
+ "old Try look taken as a suggestion": {
+  "exit": 1,
+  "failed": [
+   "probeLooks"
+  ],
+  "caught": true
+ },
+ "probe: unclear box goes on unprobed": {
+  "exit": 1,
+  "failed": [
+   "draftIsADraft",
+   "neverProbedLooksAreDrafts",
+   "probeLooks",
+   "realDraftAfterNoBreakSpace"
+  ],
+  "caught": true
+ },
+ "probe: a known draft probed again": {
+  "exit": 1,
+  "failed": [
+   "probeLooks"
+  ],
+  "caught": true
+ },
+ "probe: a known suggestion probed again": {
+  "exit": 1,
+  "failed": [
+   "probeLooks"
+  ],
+  "caught": true
+ },
+ "F5: a session in front is probed": {
+  "exit": 1,
+  "failed": [
+   "neverProbedLooksAreDrafts"
+  ],
+  "caught": true
+ },
+ "F5: a slash command is probed": {
+  "exit": 1,
+  "failed": [
+   "neverProbedLooksAreDrafts"
+  ],
+  "caught": true
+ },
+ "F3: one clock for every wait": {
+  "exit": 1,
+  "failed": [
+   "eachWaitHasItsOwnClock"
+  ],
+  "caught": true
+ },
+ "F16: vim config ignored": {
+  "exit": 1,
+  "failed": [
+   "vimFromTheAccountConfig"
+  ],
+  "caught": true
+ },
+ "F22: the hint counts as empty after a paste": {
+  "exit": 1,
+  "failed": [
+   "takeBackAfterAPaste"
+  ],
+  "caught": true
+ },
+ "probe: suggestion not recognised": {
+  "exit": 1,
+  "failed": [
+   "probeFindsASuggestion"
+  ],
+  "caught": true
+ },
+ "probe: only a key at the end is a draft": {
+  "exit": 1,
+  "failed": [
+   "probeFindsADraftAtTheEndOrMidLine"
+  ],
+  "caught": true
+ },
+ "probe: any extra key reads as a draft": {
+  "exit": 1,
+  "failed": [
+   "probeOtherReadingsStop"
+  ],
+  "caught": true
+ },
+ "probe: draft undo not checked": {
+  "exit": 1,
+  "failed": [
+   "probeFindsADraftAtTheEndOrMidLine"
+  ],
+  "caught": true
+ },
+ "probe: suggestion undo not checked": {
+  "exit": 1,
+  "failed": [
+   "probeFindsASuggestion"
+  ],
+  "caught": true
+ },
+ "continuation indent not required": {
+  "exit": 1,
+  "failed": [
+   "badContinuationIsUnknown"
+  ],
+  "caught": true
+ },
+ "exact match keeps whitespace": {
+  "exit": 1,
+  "failed": [
+   "arabicAndEmojiCountScalars",
+   "continuationLinesUnwrap",
+   "exactMatchAndOthers",
+   "imagesThenWords",
+   "midWordWrapStillMatches",
+   "realDraftAfterNoBreakSpace",
+   "realNamedSessionRule"
+  ],
+  "caught": true
+ },
+ "an old pasted label accepted": {
+  "exit": 1,
+  "failed": [
+   "pastedTextLabel"
+  ],
+  "caught": true
+ },
+ "take back whatever is there": {
+  "exit": 1,
+  "failed": [
+   "pastedTextLabel",
+   "takeBackAfterAPaste",
+   "takeBackOnlyFerrysText"
+  ],
+  "caught": true
+ },
+ "mode cycle never stops": {
+  "exit": 1,
+  "failed": [
+   "modeSteps"
+  ],
+  "caught": true
+ },
+ "typing gate ignores the current session": {
+  "exit": 1,
+  "failed": [
+   "holdDecisions"
+  ],
+  "caught": true
+ },
+ "F3: the wait reason ignores the current session": {
+  "exit": 1,
+  "failed": [
+   "eachWaitHasItsOwnClock"
+  ],
+  "caught": true
+ },
+ "draft does not wait": {
+  "exit": 1,
+  "failed": [
+   "holdDecisions"
+  ],
+  "caught": true
+ },
+ "suspended reads as foreground": {
+  "exit": 1,
+  "failed": [
+   "foregroundDecisions"
+  ],
+  "caught": true
+ },
+ "no-break space not accepted": {
+  "exit": 1,
+  "failed": [
+   "neverProbedLooksAreDrafts",
+   "probeFindsADraftAtTheEndOrMidLine",
+   "probeFindsASuggestion",
+   "probeLooks",
+   "probeOtherReadingsStop",
+   "realDraftAfterNoBreakSpace",
+   "realNamedSessionRule",
+   "realPastedLabelIsADraft",
+   "realPromptSuggestionIsNotADraft",
+   "realSlashCommandList",
+   "takeBackAfterAPaste"
+  ],
+  "caught": true
+ },
+ "empty-input hint ignored": {
+  "exit": 1,
+  "failed": [
+   "emptyBoxWithSuggestion",
+   "probeLooks",
+   "realPromptSuggestionIsNotADraft",
+   "takeBackAfterAPaste"
+  ],
+  "caught": true
+ },
+ "history search in the footer ignored": {
+  "exit": 1,
+  "failed": [
+   "realHistorySearchIsBlocked"
+  ],
+  "caught": true
+ },
+ "menus named after dialogs": {
+  "exit": 1,
+  "failed": [
+   "realMenusAndTranscript"
+  ],
+  "caught": true
+ },
+ "gate 0 off (types during a turn)": {
+  "exit": 1,
+  "failed": [
+   "eachWaitHasItsOwnClock",
+   "holdDecisions"
+  ],
+  "caught": true
+ },
+ "command list's selected row not checked": {
+  "exit": 1,
+  "failed": [
+   "realSlashCommandList"
+  ],
+  "caught": true
+ },
+ "named rule not a rule": {
+  "exit": 1,
+  "failed": [
+   "realNamedSessionRule"
+  ],
+  "caught": true
+ },
+ "model with an argument allowed": {
+  "exit": 1,
+  "failed": [
+   "commandsThatEndOrMoveTheSession",
+   "shellAndCommands"
+  ],
+  "caught": true
+ },
+ "restored": true,
+ "F7: plan ignores the session count": {
+  "exit": 1,
+  "failed": [
+   "broadcastPlanByWindow"
+  ],
+  "caught": true
+ },
+ "F7: Esc and Shift+Tab watched like pastes": {
+  "exit": 1,
+  "failed": [
+   "broadcastPlanByWindow"
+  ],
+  "caught": true
+ },
+ "F7: keys go after broadcast was seen": {
+  "exit": 1,
+  "failed": [
+   "broadcastPlanByWindow"
+  ],
+  "caught": true
+ },
+ "F7: memory never expires": {
+  "exit": 1,
+  "failed": [
+   "broadcastMemoryLastsTenMinutesPerWindow"
+  ],
+  "caught": true
+ },
+ "F7: memory for every window": {
+  "exit": 1,
+  "failed": [
+   "broadcastMemoryLastsTenMinutesPerWindow"
+  ],
+  "caught": true
+ },
+ "F7: insertion rule off": {
+  "exit": 1,
+  "failed": [
+   "echoInAClaudePane",
+   "echoInAShellPane",
+   "echoesNamesTheSessions",
+   "probeKeyBroadcast",
+   "restoredAfterTheBackspaces"
+  ],
+  "caught": true
+ },
+ "F7: short words inserted without a prompt mark": {
+  "exit": 1,
+  "failed": [
+   "echoesNamesTheSessions",
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: replacement after a prompt mark off": {
+  "exit": 1,
+  "failed": [
+   "echoInAClaudePane"
+  ],
+  "caught": true
+ },
+ "F7: replacement after any character": {
+  "exit": 1,
+  "failed": [
+   "echoesNamesTheSessions",
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: count rule ignores the replaced lines": {
+  "exit": 1,
+  "failed": [
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: count rule off": {
+  "exit": 1,
+  "failed": [
+   "echoInAClaudePane",
+   "echoInAShellPane"
+  ],
+  "caught": true
+ },
+ "F7: short words matched by count": {
+  "exit": 1,
+  "failed": [
+   "echoesNamesTheSessions",
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: old labels count as new": {
+  "exit": 1,
+  "failed": [
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: label rule off": {
+  "exit": 1,
+  "failed": [
+   "echoInAClaudePane"
+  ],
+  "caught": true
+ },
+ "F7: lines that moved count as new": {
+  "exit": 1,
+  "failed": [
+   "noEchoWithoutFerrysText"
+  ],
+  "caught": true
+ },
+ "F7: restored ignores lost letters": {
+  "exit": 1,
+  "failed": [
+   "restoredAfterTheBackspaces"
+  ],
+  "caught": true
+ },
+ "F7: restored does not look for Ferry's text": {
+  "exit": 1,
+  "failed": [
+   "probeKeyBroadcast",
+   "restoredAfterTheBackspaces"
+  ],
+  "caught": true
+ },
+ "F7: probe broadcast without the Backspace half": {
+  "exit": 1,
+  "failed": [
+   "probeKeyBroadcast"
+  ],
+  "caught": true
+ },
+ "F7: an emptied Claude box not restored": {
+  "exit": 1,
+  "failed": [
+   "restoredAfterTheBackspaces"
+  ],
+  "caught": true
+ },
+ "F7: sessions missing from a reading judged": {
+  "exit": 1,
+  "failed": [
+   "echoesNamesTheSessions"
+  ],
+  "caught": true
+ }
+}

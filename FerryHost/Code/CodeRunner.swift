@@ -281,7 +281,7 @@ final class CodeRunner: @unchecked Sendable {
         }
     }
 
-    private func runSay(_ s: CodeSay, replied alreadyReplied: Bool, allowed: Allowed, done: @escaping Done) {
+    private func runSay(_ s: CodeSay, replied alreadyReplied: Bool, allowed: @escaping Allowed, done: @escaping Done) {
         let ctx = context()
         let ref = s.session
         var replied = alreadyReplied
@@ -315,6 +315,29 @@ final class CodeRunner: @unchecked Sendable {
         let first = live(ref, account, ctx.env)
         guard first.found else { return finish(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
         guard let entry = first.entry else { return finish(.failure(CommandFailure(.notFound, "This session is not running on the Mac."))) }
+        // A session living in iTerm: typed into its own iTerm session (lane tty, CODE-TTY-1 to 7).
+        if let target = Self.iTermTarget(ref, entry, account, ctx) {
+            switch TerminalTyping.commandKind(text) {
+            case .menu: return finish(.failure(CommandFailure(.unsupported, ITermWriter.Say.menuCommand)))
+            case .modelOrEffort: return finish(.failure(CommandFailure(.unsupported, ITermWriter.Say.modelCommand)))
+            case .endsSession: return finish(.failure(CommandFailure(.unsupported, ITermWriter.Say.endsSession)))
+            case .background: return finish(.failure(CommandFailure(.unsupported, ITermWriter.Say.useBring)))
+            case .plain: break
+            }
+            let turl = Transcripts.find(sessionID: ref.sessionID, in: account)
+            let tmark = turl.map(Self.size) ?? 0
+            HostLog.write("\(tag) start iTerm chars=\(text.count)" + (pics.isEmpty ? "" : " photos=\(pics.count)"))
+            let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { Self.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+            let typed = ITermWriter.shared.type(target, text: text, photos: pics, checks: checks) { w in
+                let outcome: CodeSayOutcome = w == .draft ? .waitingDraft : w == .typing ? .waitingTyping : .queued   // asking, busy
+                HostLog.write("\(tag) waits: \(w)")
+                if !replied { replied = true; done(.success(.codeSaid(outcome))) }
+            }
+            if case .failure(let f) = typed { return finish(.failure(f)) }
+            pastedAny = true
+            CodePhotos.markPasted(photoIDs)
+            return confirm(ref, account: account, url: turl, mark: tmark, text: TerminalTyping.sanitize(text), pics: pics, tag: tag, ctx: ctx, finish: finish)
+        }
         guard entry["kind"] as? String == "background", let bgID = entry["id"] as? String else {
             return finish(.failure(livesElsewhere(ref, entry, ctx)))
         }
@@ -462,8 +485,23 @@ final class CodeRunner: @unchecked Sendable {
             HostLog.write("\(tag) sent\(queuedAt == nil ? "" : String(format: " after %.1fs in the queue", Date().timeIntervalSince(queuedAt!)))")
             break
         }
-        // Delivered only when the transcript shows it.
-        let seen = Self.waitDelivered(url: url ?? Transcripts.find(sessionID: ref.sessionID, in: account), from: mark ?? 0, text: text,
+        confirm(ref, account: account, url: url, mark: mark ?? 0, text: text, pics: pics, tag: tag, ctx: ctx, finish: finish)
+    }
+
+    /// The iTerm session a live row runs in, when Ferry may type into it (lane tty, CODE-TTY): nil for a background
+    /// session, another terminal (Terminal.app, tmux, VS Code and the rest keep Type at the Mac), or the feature off.
+    static func iTermTarget(_ ref: CodeSessionRef, _ e: [String: Any], _ account: ClaudeAccount, _ ctx: Context) -> ITermWriter.Target? {
+        guard ITermWriter.enabled, e["kind"] as? String != "background" else { return nil }
+        let pid = Int32(e["pid"] as? Int ?? 0)
+        guard pid > 0, ctx.place(ref, pid).hasPrefix("iTerm"), let tty = CodeControls.tty(of: pid) else { return nil }
+        return ITermWriter.Target(ref: ref, account: account, pid: pid, tty: "/dev/\(tty)")
+    }
+
+    /// Delivered only when the transcript shows it (CODE-SAY-1, CODE-TTY-7).
+    private func confirm(_ ref: CodeSessionRef, account: ClaudeAccount, url start: URL?, mark: UInt64, text: String, pics: [URL], tag: String,
+                         ctx: Context, finish: (Result<ReplyValue, CommandFailure>) -> Void) {
+        var url = start
+        let seen = Self.waitDelivered(url: url ?? Transcripts.find(sessionID: ref.sessionID, in: account), from: mark, text: text,
                                       images: pics.count, paths: pics.map(\.path), timeout: Self.confirmLimit) {
             url = url ?? Transcripts.find(sessionID: ref.sessionID, in: account)
             return url
@@ -538,7 +576,7 @@ final class CodeRunner: @unchecked Sendable {
 
     // MARK: Interrupt and stop (CODE-SAY-2)
 
-    func interrupt(_ ref: CodeSessionRef, done: @escaping Done) {
+    func interrupt(_ ref: CodeSessionRef, allowed: @escaping Allowed = { nil }, done: @escaping Done) {
         work.async { [self] in
             let ctx = context()
             let tag = "code interrupt \(ref.sessionID.prefix(8))"
@@ -548,6 +586,31 @@ final class CodeRunner: @unchecked Sendable {
             let l = live(ref, account, ctx.env)
             guard l.found else { return done(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
             guard let e = l.entry else { return done(.failure(CommandFailure(.notFound, "This session is not running on the Mac."))) }
+            // One Esc into its iTerm session (lane tty, CODE-TTY-11).
+            if let target = Self.iTermTarget(ref, e, account, ctx) {
+                let url = Transcripts.find(sessionID: ref.sessionID, in: account)
+                let mark = url.map(Self.size) ?? 0
+                let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { Self.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+                let r = ITermWriter.shared.interrupt(target, checks: checks, working: { [self] in
+                    let x = live(ref, account, ctx.env)
+                    guard x.found else { return nil }
+                    return x.entry.map(Self.working) ?? false
+                }, interruptedInTranscript: {
+                    guard let url, let h = try? FileHandle(forReadingFrom: url) else { return false }
+                    defer { try? h.close() }
+                    try? h.seek(toOffset: mark)
+                    return ((try? h.readToEnd()) ?? Data()).range(of: Data("[Request interrupted".utf8)) != nil
+                })
+                ctx.changed(account.id)
+                switch r {
+                case .failure(let f): return done(.failure(f))
+                case .success(.putBack): return done(.success(.codeSaid(.putBack)))
+                case .success(.promptBack):
+                    ctx.note(ref, CodeEntry(id: "tty-\(UUID().uuidString)", kind: .note, text: ITermWriter.Say.promptBack, time: Date()))
+                    return done(.success(.done))
+                case .success: return done(.success(.done))
+                }
+            }
             guard e["kind"] as? String == "background", let bgID = e["id"] as? String else { return done(.failure(livesElsewhere(ref, e, ctx))) }
             guard Self.working(e) else {
                 HostLog.write("\(tag) nothing to interrupt (state=\(e["state"] ?? "-") status=\(e["status"] ?? "-"))")

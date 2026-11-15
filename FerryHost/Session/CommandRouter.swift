@@ -111,7 +111,7 @@ final class CommandRouter: @unchecked Sendable {
             done(.success(.done))
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
              .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands, .codeControl, .codeWatchSession,
-             .codePushRegister, .codeActivityRegister:
+             .codePushRegister, .codeActivityRegister, .codeITerm:
             done(.failure(CommandFailure(.failed, "Handled by the session.")))
         }
     }

@@ -127,6 +127,13 @@ final class CodeModel {
     private var queuedPhotos: [[CodeDraftPhoto]] = []
     /// What an interrupt or stop did, for a moment.
     private(set) var controlNote: String?
+    // Lane tty (CODE-TTY-8 to 10): a reply to a session in iTerm that waits for the owner's draft or typing at the
+    // Mac, the words of the last reply sent (an Interrupt can hand them back), the sessions whose first-time line was
+    // shown, and the menu command refused for an iTerm session (shown with Type at the Mac).
+    private(set) var ttyWait: CodeSayOutcome?
+    private var lastSent: String?
+    private(set) var ttyIntroShown: Set<String> = []
+    var ttyMenuRefusal: String?
     private var controlNoteClear: Task<Void, Never>?
     /// The composer has the keyboard, so the mode bar steps aside.
     var composing = false {
@@ -448,6 +455,8 @@ final class CodeModel {
         photos = []
         saying = false
         sayFailure = nil
+        ttyWait = nil
+        ttyMenuRefusal = nil
         queued = []
         queuedPhotos = []
         photosPreparing = 0
@@ -591,7 +600,9 @@ final class CodeModel {
         }) {
             queued.remove(at: q)
             if q < queuedPhotos.count { queuedPhotos.remove(at: q) }
+            if queued.isEmpty { ttyWait = nil }
         } else if e.kind == .note, e.isError, e.id.hasPrefix("ferry-"), !queued.isEmpty {
+            ttyWait = nil
             let text = queued.removeFirst()
             let pics = queuedPhotos.isEmpty ? [] : queuedPhotos.removeFirst()
             // The words and the photos come back; a photo-only reply's count word never lands in the field.
@@ -601,8 +612,10 @@ final class CodeModel {
         }
     }
 
+    /// The same words, whitespace and Claude Code's `<pasted_content>` wrapper aside, so a long reply's bubble settles
+    /// when the transcript shows it (lead 05:46, review F19).
     private static func same(_ a: String, _ b: String) -> Bool {
-        a.trimmingCharacters(in: .whitespacesAndNewlines) == b.trimmingCharacters(in: .whitespacesAndNewlines)
+        CodeDelivery.squash(a) == CodeDelivery.squash(b)
     }
 
     // MARK: Replying, interrupting, stopping (CODE-SAY-1, 2)
@@ -624,6 +637,34 @@ final class CodeModel {
     }
 
     var canAddPhoto: Bool { photos.count + photosPreparing < CodePhoto.maxPerReply }
+
+    /// The open session lives in iTerm and this Mac types into it (its welcome lists `TerminalTyping.feature`): the
+    /// composer works as for a background session (lane tty, CODE-TTY-8).
+    func typesIntoITerm(place: String, background: Bool) -> Bool {
+        guard !background, place.lowercased().hasPrefix("iterm") else { return false }
+        #if DEBUG
+        if CodeFixture.active { return true }
+        #endif
+        return AppModel.shared.connection?.welcome?.features?.contains(TerminalTyping.feature) == true
+    }
+
+    /// The first time a session in iTerm is opened, one quiet line says where the words go.
+    func ttyIntroSeen(_ ref: CodeSessionRef) { ttyIntroShown.insert("\(ref.account)/\(ref.sessionID)") }
+    func ttyIntroPending(_ ref: CodeSessionRef) -> Bool { !ttyIntroShown.contains("\(ref.account)/\(ref.sessionID)") }
+
+    /// Cancel on a reply waiting for the owner at the Mac: the Mac gives it up and the words come back here.
+    func cancelWaiting() {
+        guard let ref = openRef else { return }
+        ttyWait = nil
+        Task { [weak self] in
+            do { _ = try await self?.run(.codeITerm(CodeITermAction(session: ref, kind: .cancelReply)), timeout: 15) } catch {
+                self?.sayFailure = CodeModel.message(error)
+            }
+        }
+    }
+
+    /// Wait: the notice goes; the reply keeps waiting on the Mac (within its limit).
+    func keepWaiting() { ttyWait = nil }
 
     /// "Photo", "2 photos": whole phrases, so Arabic says each its own way: one (صورة), two in the dual (صورتان,
     /// review F13), and three or four, the most a reply holds (CodePhoto.maxPerReply), in the plural of 3 to 10.
@@ -708,7 +749,10 @@ final class CodeModel {
                 guard case .codeSaid(let outcome)? = v else { return }
                 if CodeModel.same(self.draft, text) { self.draft = "" }
                 if !sending.isEmpty { self.photos.removeAll { p in sending.contains { $0.id == p.id } } }
-                if outcome == .queued, !self.entries.contains(where: { $0.kind == .prompt && CodeModel.same($0.text, text) && $0.time > Date().addingTimeInterval(-60) }) {
+                self.lastSent = text
+                if outcome == .waitingDraft || outcome == .waitingTyping { self.ttyWait = outcome }
+                if outcome == .queued || outcome == .waitingDraft || outcome == .waitingTyping,
+                   !self.entries.contains(where: { $0.kind == .prompt && CodeModel.same($0.text, text) && $0.time > Date().addingTimeInterval(-60) }) {
                     self.queued.append(text.isEmpty ? CodeModel.photoCount(sending.count) : text)
                     self.queuedPhotos.append(sending)
                 }
@@ -752,8 +796,15 @@ final class CodeModel {
         Task { [weak self] in
             do {
                 // Both go through `claude attach` or `claude stop` on the Mac: allow it time.
-                _ = try await self?.run(what == .interrupt ? .codeInterrupt(ref) : .codeStop(ref), timeout: 45)
+                let v = try await self?.run(what == .interrupt ? .codeInterrupt(ref) : .codeStop(ref), timeout: 45)
                 guard let self, self.sessionGen == gen else { return }
+                // Esc came before Claude's answer began: Claude Code put the reply back in its box at the Mac, Ferry
+                // took it out, and the words come back here (CODE-TTY-11).
+                if case .codeSaid(.putBack)? = v {
+                    if let t = self.lastSent, self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { self.draft = t }
+                    self.showControlNote(String(localized: "Interrupted before Claude answered. Your words are back in the reply field."))
+                    return
+                }
                 self.showControlNote(what == .interrupt
                     ? String(localized: "Esc sent. The turn stops; the session stays.")
                     : String(localized: "Stop sent. The session ends; its conversation is kept."))
@@ -1123,10 +1174,7 @@ extension CodeModel {
     }
 
     /// Menus Claude Code draws only in the terminal when given no argument.
-    static let menuCommands: Set<String> = ["config", "settings", "mcp", "permissions", "hooks", "agents", "memory", "status",
-                                            "theme", "statusline", "ide", "login", "keybindings", "privacy-settings",
-                                            "release-notes", "tasks", "plugin", "rewind", "checkpoint", "undo", "output-style",
-                                            "context", "usage", "cost", "stats", "help", "doctor", "skills", "export", "copy"]
+    static let menuCommands: Set<String> = TerminalTyping.menuCommands.subtracting(["resume", "continue"])
 
     static func action(for c: CodeSlashCommand, argument: String?) -> CommandAction {
         let arg = (argument ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1153,6 +1201,24 @@ extension CodeModel {
         noteRecent(c.name)
         paletteOpen = false
         if draft.hasPrefix("/") { draft = "" }
+        // A session in iTerm (lane tty): plain commands are typed there; a menu only the terminal draws is refused with
+        // Type at the Mac; the model and effort stay as they are; the mode works.
+        if let info = openInfo, typesIntoITerm(place: info.place, background: info.kind == .background) {
+            switch Self.action(for: c, argument: argument) {
+            case .send(let text):
+                switch TerminalTyping.commandKind(text) {
+                case .plain: say(text: text)
+                case .menu: ttyMenuRefusal = String(localized: "/\(c.name) opens a menu in iTerm. Type at the Mac to use it.")
+                case .modelOrEffort: showControlNote(String(localized: "A session in iTerm keeps its model and effort. Bring it here to change them."))
+                case .endsSession: showControlNote(String(localized: "Ferry does not end a session in an iTerm window. Type at the Mac to do it there."))
+                case .background: showControlNote(String(localized: "Use Bring here in the session's menu to move it to the background."))
+                }
+            case .picker(.mode): pickerOpen = .mode
+            case .picker: showControlNote(String(localized: "A session in iTerm keeps its model and effort. Bring it here to change them."))
+            case .resume, .terminal: ttyMenuRefusal = String(localized: "/\(c.name) opens a menu in iTerm. Type at the Mac to use it.")
+            }
+            return
+        }
         switch Self.action(for: c, argument: argument) {
         case .send(let text): say(text: text)
         case .picker(let p): pickerOpen = p

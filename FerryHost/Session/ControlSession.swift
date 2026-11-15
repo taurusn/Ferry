@@ -178,6 +178,7 @@ final class ControlSession: @unchecked Sendable {
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
             features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature]
+                + (ITermWriter.enabled ? [TerminalTyping.feature] : [])
                 + (core.push.keyAvailable ? [codePushFeature] : []))
         channel.send(.welcome, json: welcome)
         if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
@@ -394,7 +395,12 @@ final class ControlSession: @unchecked Sendable {
                 let n = say.photos?.count ?? 0
                 let with = n == 0 ? "" : n == 1 ? " with a photo" : " with \(n) photos"
                 let what: String
-                if case .success(.codeSaid(.queued)) = r { what = "sent a reply\(with), held until Claude's question is answered" } else { what = "sent a reply\(with)" }
+                switch r {
+                case .success(.codeSaid(.queued)): what = "sent a reply\(with), held until Claude's question is answered"
+                case .success(.codeSaid(.waitingDraft)): what = "sent a reply\(with), held while words wait in Claude's prompt at the Mac"
+                case .success(.codeSaid(.waitingTyping)): what = "sent a reply\(with), held while someone types at the Mac"
+                default: what = "sent a reply\(with)"
+                }
                 self?.logCode(.reply, account: say.session.account, session: say.session.sessionID,
                               digest: CodeHistory.digest(say.text), what: what, r)
             }
@@ -408,7 +414,8 @@ final class ControlSession: @unchecked Sendable {
                 }
             }
         case .codeInterrupt(let ref):
-            core.code.interrupt(ref) { [weak self] r in
+            let core = core, phoneID = phone.id
+            core.code.interrupt(ref, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
                 self?.reply(env.id, r)
                 self?.logCode(.interrupt, account: ref.account, session: ref.sessionID, what: "interrupted the turn", r)
             }
@@ -447,7 +454,8 @@ final class ControlSession: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.reply(env.id, service.history(account, query: query)) }
         // Lane rest: Bring here, the command list, the quick controls (CODE-SAY-3, 4, CODE-CMD-1 to 6).
         case .codeBringHere(let ref):
-            core.code.bringHere(ref) { [weak self] r in
+            let core = core, phoneID = phone.id
+            core.code.bringHere(ref, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
                 self?.reply(env.id, r)
                 self?.logCode(.bring, account: ref.account, session: ref.sessionID, what: "brought the session here", r)
             }
@@ -468,6 +476,15 @@ final class ControlSession: @unchecked Sendable {
         case .codeWatchSession(let ref, let on):
             core.code.watchSession(ref, on)
             reply(env.id, .success(.done))
+        // Lane tty (CODE-TTY-9, 14): Type at the Mac selects that session's window, tab and pane; Cancel ends a
+        // reply that waits for the owner's draft or typing.
+        case .codeITerm(let a):
+            core.code.iTerm(a) { [weak self] r in
+                self?.reply(env.id, r)
+                if a.kind == .select {
+                    self?.logCode(.bring, account: a.session.account, session: a.session.sessionID, what: "brought the iTerm window forward", r)
+                }
+            }
         // Lane push: where this phone wants alerts through Apple (CODE-NOTE-2). The token and key are not secret;
         // the key only lets this Mac seal to the phone.
         case .codePushRegister(let r):

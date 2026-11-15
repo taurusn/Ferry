@@ -30,6 +30,8 @@ final class HostController {
     var codeMac: CodeService.MacView?
     /// Whether Ferry Host may send Apple Events to System Events (restart, shut down). Read off the main thread.
     var automation: AutomationState = .unknown
+    /// macOS Automation for iTerm, so Ferry can type into Claude Code sessions that live there (lane tty, CODE-TTY-15).
+    var itermAutomation: AutomationState = .unknown
     private let automationQueue = DispatchQueue(label: "ferry.host.automation")
     /// One read at a time, so polling does not pile up behind an open prompt.
     private var automationBusy = false
@@ -345,6 +347,20 @@ extension HostController {
                     let host = HostController.shared
                     host.automationBusy = false
                     if host.automation != s { host.automation = s }
+                }
+            }
+        }
+    }
+
+    /// Reads iTerm's Automation answer without asking; with `ask` (only from a button the owner pressed at the Mac),
+    /// lets macOS show its prompt (CODE-TTY-15). Off the main thread: the prompt blocks while it is up.
+    func refreshITermAutomation(ask: Bool = false) {
+        automationQueue.async {
+            let s = ITermWriter.automation(ask: ask && ITermChannel.isRunning)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let host = HostController.shared
+                    if host.itermAutomation != s { host.itermAutomation = s }
                 }
             }
         }

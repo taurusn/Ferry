@@ -137,7 +137,7 @@ final class CodeControls: @unchecked Sendable {
 
     // MARK: Bring here (CODE-SAY-4, spike S4)
 
-    func bringHere(_ ref: CodeSessionRef, done: @escaping Done) {
+    func bringHere(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping Done) {
         work.async { [self] in
             let ctx = context()
             let tag = "code bring \(ref.sessionID.prefix(8))"
@@ -164,11 +164,15 @@ final class CodeControls: @unchecked Sendable {
             let url = Transcripts.find(sessionID: ref.sessionID, in: account)
             let mark = url.map(CodeRunner.size) ?? 0
             HostLog.write("\(tag) /bg into iTerm session on \(tty)")
-            switch Self.writeToITerm(tty: "/dev/\(tty)", text: "/bg") {
-            case .failure(let f):
+            // Through the one writer (lane tty, CODE-TTY-13): the gates, a bracketed paste, the exact-box check and a
+            // separate Enter. A draft in the box stops it ("fix the/bg" can no longer happen).
+            let target = ITermWriter.Target(ref: ref, account: account, pid: pid, tty: "/dev/\(tty)")
+            // Claude at rest, nothing asked, no draft, nobody typing, or it fails at once (lead decision on review F2); Steer
+            // and the lock are checked again right before each key.
+            let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { CodeRunner.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+            if case .failure(let f) = ITermWriter.shared.type(target, text: "/bg", checks: checks, mode: .failAtOnce) {
                 HostLog.write("\(tag) failed: \(f.message)")
                 return done(.failure(f))
-            case .success: break
             }
             // The conversation goes on under a new id, named by the old transcript's `continued-in` (spike S4).
             var next: String?
@@ -189,6 +193,31 @@ final class CodeControls: @unchecked Sendable {
             ctx.changed(account.id)
             HostLog.write("\(tag) continues as \(sid.prefix(8)) bg=\(bg ?? "?")")
             done(.success(.codeStarted(CodeStarted(session: CodeSessionRef(account: account.id, sessionID: sid), backgroundID: bg, permissionMode: nil))))
+        }
+    }
+
+    // MARK: A session living in iTerm (lane tty, CODE-TTY-9, 14)
+
+    /// Type at the Mac selects the session's window, tab and pane; Cancel ends a reply waiting for the owner.
+    func iTerm(_ a: CodeITermAction, done: @escaping Done) {
+        work.async { [self] in
+            let ctx = context()
+            let ref = a.session
+            if a.kind == .cancelReply {
+                ITermWriter.shared.cancel(ref)
+                return done(.success(.done))
+            }
+            guard let account = account(ref.account, ctx.env) else { return done(.failure(CommandFailure(.notFound, "That account is not on this Mac."))) }
+            let (read, row) = live(ref, account, ctx.env)
+            guard read else { return done(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
+            guard let e = row else { return done(.failure(CommandFailure(.notFound, "This session is not running on the Mac."))) }
+            guard let target = CodeRunner.iTermTarget(ref, e, account, ctx) else {
+                return done(.failure(CommandFailure(.unsupported, "This session does not live in iTerm.")))
+            }
+            switch ITermWriter.shared.select(target) {
+            case .success: done(.success(.done))
+            case .failure(let f): done(.failure(f))
+            }
         }
     }
 
@@ -214,41 +243,6 @@ final class CodeControls: @unchecked Sendable {
         return nil
     }
 
-    /// Writes `text` and Enter into the iTerm session whose tty is `tty`, by that session alone, never the window in
-    /// front (spike S4). macOS asks the owner once, at the Mac, whether Ferry Host may control iTerm.
-    static func writeToITerm(tty: String, text: String) -> Result<Void, CommandFailure> {
-        guard tty.hasPrefix("/dev/tty"), tty.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "/" }),
-              text.allSatisfy({ $0 != "\"" && $0 != "\\" && !$0.isNewline }) else {
-            return .failure(CommandFailure(.failed, "Could not find this session's terminal on the Mac."))
-        }
-        let script = """
-        tell application id "com.googlecode.iterm2"
-          repeat with w in windows
-            repeat with t in tabs of w
-              repeat with s in sessions of t
-                if tty of s is "\(tty)" then
-                  tell s to write text "\(text)"
-                  return "sent"
-                end if
-              end repeat
-            end repeat
-          end repeat
-        end tell
-        return "none"
-        """
-        let (code, out, err) = CodeLaunch.run("/usr/bin/osascript", ["-e", script], env: ProcessInfo.processInfo.environment, cwd: nil, timeout: 60)
-        let said = out.trimmingCharacters(in: .whitespacesAndNewlines)
-        if code == 0, said == "sent" { return .success(()) }
-        if code == 0, said == "none" { return .failure(CommandFailure(.notFound, "That iTerm window is gone.")) }
-        if err.contains("-1743") || err.lowercased().contains("not authorized") {
-            return .failure(CommandFailure(.permissionMissing, "Let Ferry Host control iTerm at the Mac (System Settings, Privacy & Security, Automation), then try again."))
-        }
-        if code == -2 {
-            return .failure(CommandFailure(.permissionMissing, "macOS is asking at the Mac whether Ferry Host may control iTerm. Allow it there, then try again."))
-        }
-        return .failure(CommandFailure(.failed, "iTerm did not take the command: \(CodeRunner.firstLine(err) ?? "no reason given")."))
-    }
-
     // MARK: Quick controls (CODE-SAY-3, CODE-CMD-4)
 
     func control(_ c: CodeControl, allowed: @escaping CodeRunner.Allowed, done: @escaping Done) {
@@ -262,6 +256,23 @@ final class CodeControls: @unchecked Sendable {
             let (read, row) = live(ref, account, ctx.env)
             guard read else { return done(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
             guard let e = row else { return done(.failure(CommandFailure(.notFound, "This session is not running on the Mac."))) }
+            // A session living in iTerm: the mode by Shift+Tab through the writer, the footer read after every step
+            // (lane tty, CODE-TTY-12); its model and effort stay as they are.
+            if let target = CodeRunner.iTermTarget(ref, e, account, ctx) {
+                if c.model != nil || c.effort != nil { return done(.failure(CommandFailure(.unsupported, ITermWriter.Say.modelCommand))) }
+                guard let mode = c.mode else { return done(.success(.codeControlled(CodeControlled()))) }
+                if let why = allowed() { return done(.failure(CommandFailure(.notPermitted, why))) }
+                let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { CodeRunner.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+                switch ITermWriter.shared.cycleMode(target, to: mode, checks: checks) {
+                case .success(let m):
+                    ctx.changed(account.id)
+                    HostLog.write("\(tag) iTerm mode=\(m)")
+                    return done(.success(.codeControlled(CodeControlled(mode: m))))
+                case .failure(let f):
+                    HostLog.write("\(tag) iTerm mode: \(f.message)")
+                    return done(.failure(f))
+                }
+            }
             guard e["kind"] as? String == "background", let bgID = e["id"] as? String else {
                 return done(.failure(CommandFailure(.unsupported, "This session lives in a terminal app. Type at the Mac, or bring it here.")))
             }

@@ -191,6 +191,26 @@ enum TestHooks {
             guard let r = decode(CodeSessionRef.self) else { return true }
             service.watchSession(r, true)
             record(.success(.done))
+        // Lane tty: `code-iterm:<CodeITermAction>` (Type at the Mac's select, Cancel), and
+        // `code-tty-typing:<seconds>`, which makes gate 4 read the owner as typing for that long, so the check never
+        // fakes his keyboard (0 ends it).
+        case "code-iterm":
+            guard let a = decode(CodeITermAction.self) else { return true }
+            service.iTerm(a, done: record)
+        case "code-tty-vim":
+            ITermWriter.testVimAccount = arg.isEmpty ? nil : arg
+            record(.success(.done))
+        case "code-tty-typing":
+            let secs = Double(arg) ?? 0
+            ITermWriter.testTyping = secs > 0 ? Date().addingTimeInterval(secs) : nil
+            record(.success(.done))
+        // `code-tty-broadcast:<tty>`: the window holding that session counts as one where Ferry's text showed up in
+        // another session just now (Broadcast Input, review F7); empty clears every window.
+        case "code-tty-broadcast":
+            DispatchQueue.global().async {
+                record(ITermWriter.shared.testBroadcast(tty: arg) ? .success(.done)
+                       : .failure(CommandFailure(.notFound, "No iTerm session on that tty.")))
+            }
         default:
             return false
         }

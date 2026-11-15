@@ -98,6 +98,23 @@ public enum CodeSayOutcome: String, Codable, Sendable {
     case delivered
     /// Claude is asking something; the reply waits in Ferry Host's queue and goes once the dialog has closed.
     case queued
+    // Lane tty (CODE-TTY-10), only for a session living in iTerm on a Mac that lists `TerminalTyping.feature`:
+    /// The owner left words in Claude's prompt at the Mac; the reply waits for the box to be empty (drafts are never
+    /// cut). The phone offers Wait, Cancel (`codeITerm` cancelReply) and Type at the Mac.
+    case waitingDraft
+    /// Someone is typing in that window at the Mac; the reply waits for 5 quiet seconds, up to 30 s.
+    case waitingTyping
+    /// The answer to an Interrupt: Claude Code had put Ferry's last reply back in its box (Esc before the answer
+    /// began); Ferry took it out again, and the phone puts the words back in its composer.
+    case putBack
+}
+
+/// What `codeITerm` asks of a session living in iTerm (lane tty).
+public struct CodeITermAction: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable { case select, cancelReply }
+    public var session: CodeSessionRef
+    public var kind: Kind
+    public init(session: CodeSessionRef, kind: Kind) { self.session = session; self.kind = kind }
 }
 
 public struct CodeSay: Codable, Sendable, Equatable {

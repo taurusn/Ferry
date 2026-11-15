@@ -57,6 +57,8 @@ struct WireCommandsTests {
         .codeWatchSession(CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), true),
         .codePushRegister(CodePushRegistration(token: Data([1, 2, 3]), publicKey: Data(repeating: 5, count: 32), sandbox: true, topic: "com.hatim.ferry")),
         .codeActivityRegister(CodeActivityRegistration(token: Data([4]), activityID: "a1", sandbox: true, topic: "com.hatim.ferry")),
+        .codeITerm(CodeITermAction(session: CodeSessionRef(account: "~/.claude", sessionID: "s1"), kind: .select)),
+        .codeITerm(CodeITermAction(session: CodeSessionRef(account: "~/.claude", sessionID: "s1"), kind: .cancelReply)),
     ]
 
     static func caseName(_ c: Command) -> String {
@@ -117,10 +119,11 @@ struct WireCommandsTests {
         case .codeWatchSession: "codeWatchSession"
         case .codePushRegister: "codePushRegister"
         case .codeActivityRegister: "codeActivityRegister"
+        case .codeITerm: "codeITerm"
         }
     }
 
-    static let commandCaseCount = 56
+    static let commandCaseCount = 57
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -175,6 +178,7 @@ struct WireCommandsTests {
             (.codeBringHere(CodeSessionRef(account: "a", sessionID: "s")), .codeSteer),
             (.codeCommands(CodeSessionRef(account: "a", sessionID: "s")), .codeAnswer),
             (.codeControl(CodeControl(session: CodeSessionRef(account: "a", sessionID: "s"), mode: "plan")), .codeSteer),
+            (.codeITerm(CodeITermAction(session: CodeSessionRef(account: "a", sessionID: "s"), kind: .select)), .codeSteer),
             (.codeWatchSession(CodeSessionRef(account: "a", sessionID: "s"), true), .codeAnswer),
             (.codePushRegister(CodePushRegistration(token: Data(), publicKey: Data(), sandbox: true, topic: "t")), .codeAnswer),
             (.codeActivityRegister(CodeActivityRegistration(token: nil, activityID: "a", sandbox: true, topic: "t")), .codeAnswer),

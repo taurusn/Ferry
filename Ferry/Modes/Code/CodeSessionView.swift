@@ -16,6 +16,8 @@ struct CodeSessionView: View {
     @State private var confirmStop = false
     @State private var confirmRemove = false
     @State private var confirmBring = false
+    /// A reply starting with `!` runs a shell command in that iTerm window: asked first (CODE-TTY-10).
+    @State private var confirmShell = false
     @State private var typeFailure: String?
     /// Photos for the reply (spike S14): Apple's library picker and the system camera.
     @State private var libraryOpen = false
@@ -52,8 +54,23 @@ struct CodeSessionView: View {
 
     private var showsTerminal: Bool { tab == .terminal && background && code.openRef != nil }
 
+    /// The session lives in iTerm and this Mac types into it (lane tty, CODE-TTY-8): the composer, photos and
+    /// Interrupt as for a background session; Bring here and Type at the Mac in the bar's menu.
+    private var iTermTyping: Bool { code.typesIntoITerm(place: place, background: background) }
+
     var body: some View {
-        withSheets(withNavigation(page))
+        withShellConfirm(withSheets(withNavigation(page)))
+    }
+
+    /// A reply starting with `!` typed into iTerm runs a shell command there: asked first (CODE-TTY-10).
+    private func withShellConfirm(_ content: some View) -> some View {
+        content
+        .confirmationDialog("Run a shell command?", isPresented: $confirmShell, titleVisibility: .visible) {
+            Button("Send") { code.say() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This runs a shell command in that window.")
+        }
     }
 
     private var page: some View {
@@ -86,6 +103,24 @@ struct CodeSessionView: View {
         .modifier(NavSubtitle(text: whereText))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if iTermTyping {
+                    // A session typed into iTerm (CODE-TTY-9): Bring here and Type at the Mac in Apple's menu; the
+                    // terminal and the model stay in iTerm, each with one line why.
+                    Menu {
+                        Section {
+                            if grant.contains(.codeSteer), controls {
+                                Button { confirmBring = true } label: { Label("Bring here", systemImage: "square.stack") }
+                                    .disabled(code.openAsk != nil || code.controlBusy)
+                            }
+                            Button { typeAtMac() } label: { Label("Type at the Mac", systemImage: "keyboard") }
+                        }
+                        Section {
+                            Text("The terminal stays in iTerm on the Mac. Bring here to open it on the phone.")
+                            Text("The model and effort stay as the session in iTerm has them.")
+                        }
+                    } label: { Label("Session", systemImage: "ellipsis.circle") }
+                    .accessibilityLabel("Session actions")
+                } else {
                 // Conversation or Terminal (figure 09): one bar button that shows the other side, so the switch takes
                 // no row of the page (review F8). The bar's only native two-way switch is a segmented control in its
                 // middle, which would take the session's title.
@@ -95,6 +130,7 @@ struct CodeSessionView: View {
                     } else {
                         Label("Show the terminal", systemImage: "apple.terminal")
                     }
+                }
                 }
                 Button { field = false; factsOpen = true } label: { Label("Facts", systemImage: "info.circle") }
                     .accessibilityHint("Model, permission mode, folder and session ID")
@@ -610,7 +646,7 @@ struct CodeSessionView: View {
             } else if let n = code.controlNote {
                 CodeNotice(icon: "checkmark", text: Text(verbatim: n))
             }
-            if !background {
+            if !background, !iTermTyping {
                 terminalApp
             } else if !grant.contains(.codeSteer) {
                 quietField(icon: "lock", text: Text("Replying needs Steer. Turn it on at the Mac."))
@@ -639,9 +675,22 @@ struct CodeSessionView: View {
                         .accessibilityLabel("Commands")
                         // How careful and the model: Apple's menus with their checkmarks (lane threads T3).
                         modeMenu
-                        if let m = modelID { modelMenu(m) }
+                        if !iTermTyping, let m = modelID { modelMenu(m) }
                     }
-                    if !stopped {
+                    if iTermTyping {
+                        // Interrupt only: ending a session in someone's window is the window's job (CODE-TTY-8).
+                        Button { confirmInterrupt = true } label: {
+                            // A button, not a menu: no chevron.
+                            HStack(spacing: 5) {
+                                Icon(name: "stop.circle", size: 15)
+                                Text("Interrupt").lineLimit(1)
+                            }
+                            .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                            .padding(.horizontal, 10).frame(height: 30).glass()
+                        }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Interrupt the turn")
+                    } else if !stopped {
                         Menu {
                             Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
                             Button { confirmStop = true } label: { Label("Stop the session", systemImage: "power") }
@@ -674,16 +723,17 @@ struct CodeSessionView: View {
                 }
                 .padding(.vertical, 1)
             }
+            if iTermTyping { ttyNotes }
             if !code.photos.isEmpty || code.photosPreparing > 0 { photoStrip }
             HStack(alignment: .bottom, spacing: 8) {
                 if code.photosSupported { photoMenu }
-                TextField("Reply to Claude", text: $code.draft, axis: .vertical)
+                TextField(iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude", text: $code.draft, axis: .vertical)
                     .font(Tok.sans(15)).foregroundStyle(palette.head)
                     .lineLimit(1...5)
                     .focused($field)
                     .disabled(code.saying)
                     .padding(.vertical, 15)
-                Button { code.say() } label: {
+                Button { send() } label: {
                     Group {
                         if code.saying {
                             WeaveIndicator(color: palette.onAccent, lineWidth: 1.3).frame(width: 24)
@@ -704,6 +754,42 @@ struct CodeSessionView: View {
             .padding(.leading, code.photosSupported ? 4 : 14).padding(.trailing, 6)
             .frame(minHeight: 52)
             .glass()
+        }
+    }
+
+    /// Send, asking first for a shell command typed into iTerm.
+    private func send() {
+        if iTermTyping, TerminalTyping.isShellCommand(code.draft) { field = false; confirmShell = true } else { code.say() }
+    }
+
+    /// Lane tty's lines over the composer (CODE-TTY-8, 10): where the words go (first time per session), a reply that
+    /// waits for the owner's words or typing at the Mac, a menu command refused.
+    @ViewBuilder private var ttyNotes: some View {
+        if let r = code.openRef, code.ttyIntroPending(r) {
+            CodeNotice(icon: "macwindow", text: Text("Types into iTerm on the Mac"))
+                .onDisappear { code.ttyIntroSeen(r) }
+                .task { try? await Task.sleep(for: .seconds(6)); code.ttyIntroSeen(r) }
+        }
+        if code.ttyWait == .waitingDraft {
+            VStack(alignment: .leading, spacing: 8) {
+                CodeNotice(icon: "text.cursor", text: Text("You left words in Claude's prompt at the Mac. The reply goes once the prompt is empty."))
+                HStack(spacing: 8) {
+                    Button("Wait") { code.keepWaiting() }.buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+                    Button("Cancel") { code.cancelWaiting() }.buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+                    Button("Type at the Mac") { typeAtMac() }.buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+                }
+            }
+        } else if code.ttyWait == .waitingTyping {
+            CodeNotice(icon: "keyboard", text: Text("Waiting: someone is typing in that window at the Mac."))
+        }
+        if let m = code.ttyMenuRefusal {
+            VStack(alignment: .leading, spacing: 8) {
+                CodeNotice(icon: "list.bullet", text: Text(verbatim: m))
+                HStack(spacing: 8) {
+                    Button("Type at the Mac") { code.ttyMenuRefusal = nil; typeAtMac() }.buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+                    Button("Close") { code.ttyMenuRefusal = nil }.buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+                }
+            }
         }
     }
 
@@ -923,7 +1009,7 @@ struct CodeSessionView: View {
     private func keys() {
         if showsTerminal, term.isOpen {
             term.canvas?.toggleKeyboard()
-        } else if !background {
+        } else if !background, !iTermTyping {
             typeAtMac()
         } else if let ask = code.openAsk {
             code.open(ask.id)
@@ -953,7 +1039,16 @@ struct CodeSessionView: View {
             return
         }
         let where_ = MacWords.local(place)
+        // On a Mac that types into iTerm, Type at the Mac selects that session's own window, tab and pane first
+        // (CODE-TTY-14), never just the app.
+        let selectSession = place.lowercased().hasPrefix("iterm") && c.welcome?.features?.contains(TerminalTyping.feature) == true
         Task {
+            // Selecting the session needs Steer; without it, or if it fails, iTerm comes forward as before (review F17).
+            if selectSession, let ref = code.openRef, (try? await c.run(.codeITerm(CodeITermAction(session: ref, kind: .select)))) != nil {
+                withAnimation(Tok.feedback) { model.mode = .pad }
+                model.keyboardOpen = true
+                return
+            }
             if let bundle {
                 do { _ = try await c.run(.activateApp(bundleID: bundle)) } catch {
                     typeFailure = CodeModel.message(error)
