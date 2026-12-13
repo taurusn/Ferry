@@ -53,6 +53,7 @@ final class CodeService: @unchecked Sendable {
     private var publishQueued = false
 
     // C2 (PRD-code 6.4 to 6.6): conversations, follows, replies and starts.
+    let codex = CodexSessions()
     private let conversations = ConversationCache()
     private var follows: CodeFollows!
     private var actions: CodeRunner!
@@ -60,6 +61,8 @@ final class CodeService: @unchecked Sendable {
     /// Where the work is and the watchdog (lane rest, PRD-code 6.12, 6.13).
     private let watchdog = CodeWatchdog(directory: HookInstaller.support)
     private var lastReview = Date.distantPast
+    /// Starts waiting on the owner's answer at the Mac, newest first (on `queue`).
+    private var macAnswers: [MacAnswer] = []
 
     init() {
         follows = CodeFollows(backgroundID: { [unowned self] ref in
@@ -119,6 +122,20 @@ final class CodeService: @unchecked Sendable {
         var helperRuns: Bool
         var waiting: Int
         var sessions: Int
+        /// Starts that wait on the owner's answer to Claude Code, offered as Answer at the Mac (lane new-session).
+        var atMac: [MacAnswer] = []
+    }
+
+    /// A start Claude Code would not make without the owner's answer (its trust question, the home folder, its warning
+    /// about skipped permissions), refused on a phone that could not show the question. One click in Ferry Host's
+    /// menu runs the same launch in his own terminal, where Claude Code asks him; Ferry never answers it.
+    struct MacAnswer: Sendable, Equatable, Identifiable {
+        let id: UUID
+        let account: String
+        let folder: String
+        /// The launch as one shell line (`ClaudeStart.shellLine`).
+        let line: String
+        let at: Date
     }
 
     /// Read on the main thread for the menu and Settings; the service's queue never waits on the main thread.
@@ -126,7 +143,8 @@ final class CodeService: @unchecked Sendable {
         queue.sync {
             MacView(claudePath: env.claudePath, version: env.version, versionSupported: env.versionSupported, files: fileStates,
                     accounts: env.accounts, lastEvent: lastEvent, helperRuns: HookInstaller.helperRuns, waiting: order.count,
-                    sessions: tracks.values.filter { $0.info.state != .stopped }.count)
+                    sessions: tracks.values.filter { $0.info.state != .stopped }.count,
+                    atMac: macAnswers.filter { Date().timeIntervalSince($0.at) < Self.macAnswerLife })
         }
     }
 
@@ -339,7 +357,12 @@ final class CodeService: @unchecked Sendable {
         }
     }
 
+    func watchCodex(_ session: ObjectIdentifier, _ on: Bool) {
+        codex.watch(session, on: on) { [weak self] in self?.republish() }
+    }
+
     func sessionEnded(_ session: ObjectIdentifier) {
+        watchCodex(session, false)
         queue.async { [self] in watchers.remove(session) }
         follows.stop(session)
     }
@@ -348,7 +371,8 @@ final class CodeService: @unchecked Sendable {
 
     /// For History (CODE-HOST-4): the account's name and the session's title, as the service knows them now.
     func describe(account id: String, session: String?) -> (account: String, title: String?) {
-        queue.sync {
+        if id == CodeSessionRef.codexAccount { return ("Codex", nil) }
+        return queue.sync {
             let name = env.accounts.first { $0.id == id }?.name ?? id
             let title = session.flatMap { s in tracks["\(id)/\(s)"]?.info.title ?? holds.values.first { $0.ask.account == id && $0.ask.sessionID == s }?.ask.sessionTitle }
             return (name, title)
@@ -551,7 +575,9 @@ final class CodeService: @unchecked Sendable {
             }
             let place = kind == .background ? "Background" : (t?.info.place ?? self.place(pid: pid ?? 0))
             let held = holds.values.first { $0.ask.account == account.id && $0.ask.sessionID == sid }
-            let (state, waiting, latest) = Self.state(entry: e, kind: kind, summary: summary, held: held?.ask)
+            // Claude Code's own status for the session (`shell` between turns with background shells, spike S16).
+            let file = Transcript.liveStatus(pid: pid ?? 0, sessionID: sid, in: account)
+            let (state, waiting, latest) = Self.state(entry: e, kind: kind, summary: summary, held: held?.ask, file: file)
             let title = summary?.title ?? (e["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 ?? summary?.lastPrompt.map { String($0.prefix(80)) } ?? "Claude Code session"
             let started = Date(timeIntervalSince1970: (e["startedAt"] as? Double ?? 0) / 1000)
@@ -565,12 +591,19 @@ final class CodeService: @unchecked Sendable {
         for key in tracks.keys where key.hasPrefix(account.id + "/") && !seen.contains(key) {
             if !holds.values.contains(where: { "\($0.ask.account)/\($0.ask.sessionID)" == key }) { tracks[key] = nil }
         }
+        // The watchdog counts this good read: who is there, with which process (lane new-session, bug 2026-11-21).
+        var pids: [String: Int32?] = [:]
+        // `updateValue`: a session listed without a pid is still there (a nil assigned by subscript would drop it).
+        for key in seen { pids.updateValue(tracks[key]?.pid, forKey: key) }
+        watchdog.listRead(account: account.id, seen: pids)
         review()
         publish()
     }
 
-    /// CODE-LIST-3: state by what Claude Code says, with Ferry's own holds first.
-    static func state(entry e: [String: Any], kind: CodeSessionInfo.Kind, summary: Transcript.Summary?, held: CodeAsk?)
+    /// CODE-LIST-3: state by what Claude Code says, with Ferry's own holds first. Working means a turn is running
+    /// (FerryKit `CodeTurn`, lane busy-fix): background shells or a subagent running between turns are not work, so the
+    /// row, the header's "working" time, the watchdog, the Live Activity and the widgets leave them out (spike S16).
+    static func state(entry e: [String: Any], kind: CodeSessionInfo.Kind, summary: Transcript.Summary?, held: CodeAsk?, file: String? = nil)
         -> (CodeSessionState, String?, String?) {
         if let held {
             let what = held.kind == .question ? "question" : held.kind == .plan ? "plan" : "approval"
@@ -590,8 +623,11 @@ final class CodeService: @unchecked Sendable {
         }
         // A background session's `status` wins when present: after an interrupt it reads `state: working,
         // status: idle` (C2, 14:44), and after a refusal `state: blocked, status: idle` (spike S3).
-        if status == "waiting" || (status == nil && bg == "blocked") { return (.needsYou, e["waitingFor"] as? String, summary?.latestStep) }
-        if status == "busy" || (status == nil && bg == "working") { return (.working, nil, summary?.latestStep) }
+        switch CodeTurn.live(status: status, state: bg, file: file, transcript: summary?.turn) {
+        case .asking: return (.needsYou, e["waitingFor"] as? String, summary?.latestStep)
+        case .turn: return (.working, nil, summary?.latestStep)
+        case .rest: break
+        }
         switch bg {
         case "done": return (.done, nil, "Finished")
         case "failed": return (.failed, nil, "Stopped with an error")
@@ -639,7 +675,38 @@ final class CodeService: @unchecked Sendable {
                 }
             },
             note: { [unowned self] ref, entry in self.follows.addNote(ref, entry) },
-            folder: { [unowned self] ref in self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.info.folder } })
+            folder: { [unowned self] ref in self.queue.sync { self.tracks["\(ref.account)/\(ref.sessionID)"]?.info.folder } },
+            atMac: { [unowned self] l in self.offerAtMac(l) })
+    }
+
+    // MARK: Answer at the Mac (lane new-session)
+
+    static let macAnswerLife: TimeInterval = 30 * 60
+
+    private func offerAtMac(_ l: CodeRunner.Launch) {
+        let line = ClaudeStart.shellLine(claude: l.claude, configDir: l.account.configDir, folder: l.folder, arguments: l.args)
+        let a = MacAnswer(id: UUID(), account: l.account.name, folder: l.folder, line: line, at: Date())
+        queue.async { [self] in
+            // One per folder and account, the newest; at most five.
+            macAnswers.removeAll { ($0.account == a.account && $0.folder == a.folder) || Date().timeIntervalSince($0.at) >= Self.macAnswerLife }
+            macAnswers.insert(a, at: 0)
+            if macAnswers.count > 5 { macAnswers.removeLast(macAnswers.count - 5) }
+            HostLog.write("code answer at the Mac offered: \(a.account) in \(ClaudeEnvironment.tilde(URL(fileURLWithPath: a.folder)))")
+        }
+    }
+
+    /// The owner's click: the launch typed into a new iTerm window (or Terminal when iTerm is not running), where
+    /// Claude Code shows its question to him. Removed from the menu once used.
+    func answerAtMac(_ id: UUID, done: @escaping @Sendable (String?) -> Void) {
+        let a: MacAnswer? = queue.sync {
+            guard let i = macAnswers.firstIndex(where: { $0.id == id }) else { return nil }
+            return macAnswers.remove(at: i)
+        }
+        guard let a else { return done("That start is no longer waiting.") }
+        HostLog.write("code answer at the Mac: \(a.account) in \(ClaudeEnvironment.tilde(URL(fileURLWithPath: a.folder)))")
+        DispatchQueue.global(qos: .userInitiated).async {
+            done(MacTerminal.open(typing: a.line))
+        }
     }
 
     /// A followed session started a tool call: a working row names it at once (the list itself is read every 4 s).
@@ -666,6 +733,7 @@ final class CodeService: @unchecked Sendable {
 
     /// A page of the conversation (CODE-READ-1, 3, 4). Call off the service's queue.
     func read(_ ref: CodeSessionRef, before: String?, limit: Int) -> Result<ReplyValue, CommandFailure> {
+        if ref.isCodex { return codex.read(ref, before: before, limit: limit) }
         let key = "\(ref.account)/\(ref.sessionID)"
         guard let account = account(ref.account) else { return .failure(CommandFailure(.notFound, "That account is not on this Mac.")) }
         var (url, bg, tracked) = queue.sync { (tracks[key]?.transcript, tracks[key]?.bgID, tracks[key] != nil) }
@@ -704,20 +772,33 @@ final class CodeService: @unchecked Sendable {
     /// Follows one session for one phone (CODE-READ-2); nil stops. False when the account is unknown.
     @discardableResult
     func follow(_ ref: CodeSessionRef?, for owner: ObjectIdentifier, send: @escaping @Sendable (CodeEntriesDelta) -> Void) -> Bool {
-        guard let ref else { follows.stop(owner); return true }
+        codex.follow(ref?.isCodex == true ? ref : nil, owner: owner, send: send)
+        guard let ref, !ref.isCodex else { follows.stop(owner); return true }
         guard let account = account(ref.account) else { return false }
         follows.follow(ref, account: account, for: owner, send: send)
         return true
     }
 
-    func say(_ s: CodeSay, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
-        actions.say(s, allowed: allowed, done: done)
+    func replies(for owner: String) -> [CodeReply] { actions.replies.snapshot(for: owner) }
+
+    func cancelReply(_ ref: CodeSessionRef, owner: String, id: UUID?) -> Bool {
+        actions.replies.cancel(owner: owner, session: ref, id: id)
+    }
+
+    func say(_ s: CodeSay, owner: String = "", allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
+        if s.session.isCodex { codex.say(s, allowed: allowed, done: done); return }
+        actions.say(s, owner: owner, changed: { [weak self] in self?.republish() }, allowed: allowed, done: done)
     }
     func interrupt(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) { actions.interrupt(ref, allowed: allowed, done: done) }
     func stop(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.stop(ref, done: done) }
     func removeSession(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.remove(ref, done: done) }
     func start(_ n: CodeNewSession, done: @escaping CodeRunner.Done) { actions.start(n, done: done) }
     func resume(_ ref: CodeSessionRef, done: @escaping CodeRunner.Done) { actions.resume(ref, done: done) }
+    /// A start or resume in a terminal the phone can take over if Claude Code asks (lane new-session, CODE-ASK-7).
+    func startIn(_ s: CodeStartIn, id: UInt32, done: @escaping @Sendable (Result<CodeRunner.StartIn, CommandFailure>) -> Void,
+                 finished: @escaping @Sendable (CodeStartDone) -> Void) {
+        actions.startIn(s, id: id, done: done, finished: finished)
+    }
     func folders(_ account: String) -> Result<ReplyValue, CommandFailure> { actions.folders(account) }
     // Lane rest: Bring here, the command list, the quick controls (CODE-SAY-3, 4, CODE-CMD-1 to 6).
     func bringHere(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) { controls.bringHere(ref, allowed: allowed, done: done) }

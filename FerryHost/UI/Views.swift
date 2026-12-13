@@ -50,6 +50,15 @@ struct MenuView: View {
             Divider().overlay(Tok.rule).padding(.vertical, 6)
             Eyebrow(text: "Claude Code").padding(.vertical, 4)
             MenuRow(icon: "chevron.right", title: host.codeLine) { host.refreshCode(); host.windows.showSettings() }
+            // Starts a phone could not show Claude Code's question for (lane new-session): his click runs the launch in
+            // his own terminal, where Claude Code asks him.
+            if let waiting = host.codeMac?.atMac, !waiting.isEmpty {
+                Text("Answer at the Mac: Claude Code asks first").font(Tok.sans(12)).foregroundStyle(Tok.sage).padding(.top, 4)
+                ForEach(waiting) { a in
+                    MenuRow(icon: "terminal", title: a.folder == NSHomeDirectory() ? "Home" : (a.folder as NSString).lastPathComponent,
+                            hint: a.account) { host.answerAtMac(a) }
+                }
+            }
             Divider().overlay(Tok.rule).padding(.vertical, 6)
             Eyebrow(text: "Permissions").padding(.vertical, 4)
             PermissionRow(title: "Accessibility", ok: host.permissions.accessibility && host.permissions.postEvents)
@@ -330,6 +339,8 @@ struct SettingsView: View {
         (.clipboard, "Clipboard"), (.files, "Files"), (.shortcuts, "Shortcuts"), (.restart, "Restart and shut down"),
         (.codeAnswer, "Claude Code: see and answer"), (.codeSteer, "Claude Code: steer"),
         (.codeTerminal, "Claude Code: terminal"), (.codeWhileLocked, "Claude Code: also while the Mac is locked"),
+        (.codexRead, "Codex: see sessions"), (.codexReply, "Codex: reply"),
+        (.away, "Allow from away, through the relay"),
     ]
     @State private var previewFile: URL?
 
@@ -343,13 +354,14 @@ struct SettingsView: View {
                     Toggle(isOn: Binding(get: { host.startsAtLogin }, set: { host.startsAtLogin = $0 })) {
                         Text("Start at login").font(Tok.sans(14)).foregroundStyle(Tok.ink2)
                     }.toggleStyle(.switch).tint(Tok.ink).padding(.vertical, 8)
-                    Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "stayAwakeWhileConnected") },
-                                         set: { UserDefaults.standard.set($0, forKey: "stayAwakeWhileConnected") })) {
+                    Toggle(isOn: Binding(get: { HostLane.defaults.bool(forKey: "stayAwakeWhileConnected") },
+                                         set: { HostLane.defaults.set($0, forKey: "stayAwakeWhileConnected") })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Keep the Mac awake while a phone is connected").font(Tok.sans(14)).foregroundStyle(Tok.ink2)
                             Text("Only on power. The display may still sleep.").font(Tok.sans(12.5)).foregroundStyle(Tok.sage)
                         }
                     }.toggleStyle(.switch).tint(Tok.ink).padding(.vertical, 8)
+                    RelaySettingsSection()
                     Eyebrow(text: "Phones").padding(.top, 18)
                     ForEach(host.phones) { phone in
                         VStack(alignment: .leading, spacing: 6) {
@@ -392,6 +404,61 @@ struct SettingsView: View {
         .onAppear { host.refreshCode() }
         .sheet(item: Binding(get: { previewFile.map(PreviewTarget.init) }, set: { previewFile = $0?.url })) { target in
             CodeConnectPreview(file: target.url) { previewFile = nil }.environment(host)
+        }
+    }
+}
+
+// MARK: From away (CONN-29, CONN-30)
+
+/// The relay switch, its address and what the link is doing, in words.
+struct RelaySettingsSection: View {
+    @Environment(HostController.self) private var host
+    @State private var address = RelayClient.address
+    @State private var badAddress = false
+
+    var body: some View {
+        @Bindable var host = host
+        VStack(alignment: .leading, spacing: 0) {
+            Eyebrow(text: "From away").padding(.top, 18)
+            Toggle(isOn: $host.relayEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reach this Mac from away").font(Tok.sans(14)).foregroundStyle(Tok.ink2)
+                    Text("Phones with Allow from away reach this Mac from any network through the relay. The relay passes only encrypted data and cannot pair a phone.")
+                        .font(Tok.sans(12.5)).foregroundStyle(Tok.sage).fixedSize(horizontal: false, vertical: true)
+                }
+            }.toggleStyle(.switch).tint(Tok.ink).padding(.vertical, 8)
+            if host.relayEnabled {
+                HStack(spacing: 10) {
+                    Text("Relay").font(Tok.sans(13)).foregroundStyle(Tok.ink2)
+                    TextField("host:port", text: $address)
+                        .textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced)).frame(width: 220)
+                        .onSubmit { badAddress = !host.setRelayAddress(address) }
+                    if badAddress { Text("Write it as host:port").font(Tok.sans(12)).foregroundStyle(Tok.rust) }
+                }
+                .padding(.vertical, 4)
+                Text(statusText).font(Tok.sans(12.5)).foregroundStyle(statusIsTrouble ? Tok.rust : Tok.sage)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.vertical, 4)
+            }
+        }
+    }
+
+    private var statusIsTrouble: Bool {
+        switch host.relay {
+        case .refused, .failed: true
+        default: false
+        }
+    }
+
+    private var statusText: String {
+        let dial = host.core?.relay.dial ?? ""
+        switch host.relay {
+        case .off: return "Starting."
+        case .connecting: return "Connecting to the relay."
+        case .registered: return "Connected to the relay. This Mac's relay ID: \(dial)"
+        case .refused(let why) where why.hasPrefix("not-allowed"):
+            return "The relay does not know this Mac yet. Add its relay ID to the relay's list: \(dial)"
+        case .refused(let why): return "The relay refused this Mac (\(why))."
+        case .failed(let why): return "Cannot reach the relay (\(why)). Trying again."
         }
     }
 }

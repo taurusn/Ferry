@@ -104,6 +104,9 @@ public enum CodeSayOutcome: String, Codable, Sendable {
     case waitingDraft
     /// Someone is typing in that window at the Mac; the reply waits for 5 quiet seconds, up to 30 s.
     case waitingTyping
+    /// Lane busy-fix (spike S16), only to a phone whose `CodeSay.turnWait` is true: Claude is in a turn (not asking);
+    /// the reply waits in Ferry Host and goes once the turn ends. Older phones hear `.queued` instead.
+    case waitingTurn
     /// The answer to an Interrupt: Claude Code had put Ferry's last reply back in its box (Esc before the answer
     /// began); Ferry took it out again, and the phone puts the words back in its composer.
     case putBack
@@ -123,8 +126,14 @@ public struct CodeSay: Codable, Sendable, Equatable {
     /// Photos sent before this reply with `codePhoto`, by id, in order; Claude Code attaches each one (spike S14). The
     /// words may be empty when there are photos. Sent only to a Mac whose welcome lists `codePhotosFeature`.
     public var photos: [String]?
-    public init(session: CodeSessionRef, text: String, photos: [String]? = nil) {
-        self.session = session; self.text = text; self.photos = photos?.isEmpty == true ? nil : photos
+    /// The phone shows `CodeSayOutcome.waitingTurn` (lane busy-fix). Absent from older phones, which the Mac answers
+    /// with `.queued` for a reply waiting on a turn, so they never meet a value they cannot read.
+    public var turnWait: Bool?
+    /// Set only after negotiating codeReplyFeature. The command acknowledges receipt.
+    public var replyID: UUID?
+    public init(session: CodeSessionRef, text: String, photos: [String]? = nil, turnWait: Bool? = nil, replyID: UUID? = nil) {
+        self.replyID = replyID
+        self.session = session; self.text = text; self.photos = photos?.isEmpty == true ? nil : photos; self.turnWait = turnWait
     }
 }
 
@@ -205,8 +214,11 @@ public struct CodeFolder: Codable, Sendable, Equatable, Identifiable {
     public var lastUsed: Date
     /// Whether that account trusts it (a `--bg` start in an untrusted folder exits, CODE-ASK-7).
     public var trusted: Bool?
-    public init(path: String, account: String, lastUsed: Date, trusted: Bool? = nil) {
-        self.path = path; self.account = account; self.lastUsed = lastUsed; self.trusted = trusted
+    /// Every account on the Mac that trusts it (ids); nil from a Mac before lane new-session. The home folder is never
+    /// in it: Claude Code keeps no trust for it (spike S17).
+    public var trustedBy: [String]?
+    public init(path: String, account: String, lastUsed: Date, trusted: Bool? = nil, trustedBy: [String]? = nil) {
+        self.path = path; self.account = account; self.lastUsed = lastUsed; self.trusted = trusted; self.trustedBy = trustedBy
     }
 }
 

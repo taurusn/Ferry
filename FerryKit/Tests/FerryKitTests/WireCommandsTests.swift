@@ -58,7 +58,11 @@ struct WireCommandsTests {
         .codePushRegister(CodePushRegistration(token: Data([1, 2, 3]), publicKey: Data(repeating: 5, count: 32), sandbox: true, topic: "com.hatim.ferry")),
         .codeActivityRegister(CodeActivityRegistration(token: Data([4]), activityID: "a1", sandbox: true, topic: "com.hatim.ferry")),
         .codeITerm(CodeITermAction(session: CodeSessionRef(account: "~/.claude", sessionID: "s1"), kind: .select)),
+        .codeCancelReply(CodeSessionRef(account: "~/.claude", sessionID: "s1"), UUID()),
         .codeITerm(CodeITermAction(session: CodeSessionRef(account: "~/.claude", sessionID: "s1"), kind: .cancelReply)),
+        .codeStartIn(CodeStartIn(new: CodeNewSession(account: "~/.claude-personal", folder: "~", prompt: "fig", care: .skip),
+                                 size: CodeTermSize(cols: 58, rows: 30))),
+        .codeStartIn(CodeStartIn(resume: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), size: CodeTermSize(cols: 58, rows: 30))),
     ]
 
     static func caseName(_ c: Command) -> String {
@@ -120,10 +124,12 @@ struct WireCommandsTests {
         case .codePushRegister: "codePushRegister"
         case .codeActivityRegister: "codeActivityRegister"
         case .codeITerm: "codeITerm"
+        case .codeCancelReply: "codeCancelReply"
+        case .codeStartIn: "codeStartIn"
         }
     }
 
-    static let commandCaseCount = 57
+    static let commandCaseCount = 59
 
     @Test("every Command case is sampled")
     func everyCommandIsSampled() {
@@ -179,6 +185,8 @@ struct WireCommandsTests {
             (.codeCommands(CodeSessionRef(account: "a", sessionID: "s")), .codeAnswer),
             (.codeControl(CodeControl(session: CodeSessionRef(account: "a", sessionID: "s"), mode: "plan")), .codeSteer),
             (.codeITerm(CodeITermAction(session: CodeSessionRef(account: "a", sessionID: "s"), kind: .select)), .codeSteer),
+            (.codeCancelReply(CodeSessionRef(account: "a", sessionID: "s"), UUID()), .codeSteer),
+            (.codeStartIn(CodeStartIn(resume: CodeSessionRef(account: "a", sessionID: "s"), size: CodeTermSize(cols: 80, rows: 24))), .codeTerminal),
             (.codeWatchSession(CodeSessionRef(account: "a", sessionID: "s"), true), .codeAnswer),
             (.codePushRegister(CodePushRegistration(token: Data(), publicKey: Data(), sandbox: true, topic: "t")), .codeAnswer),
             (.codeActivityRegister(CodeActivityRegistration(token: nil, activityID: "a", sandbox: true, topic: "t")), .codeAnswer),
@@ -251,6 +259,8 @@ struct WireCommandsTests {
         .codeCommands(CodeCommandList(commands: [CodeSlashCommand(name: "compact", hint: "[instructions]", description: "Free up context", source: .builtin)],
                                       fromSession: false, at: Date(timeIntervalSince1970: 1_794_000_000))),
         .codeControlled(CodeControlled(said: "Set model to Haiku 5.5 for this session only")),
+        .codeStartAsks(CodeStartAsks(terminal: CodeTermOpened(id: 8, backgroundID: "", size: CodeTermSize(cols: 58, rows: 30)), question: .home,
+                                     account: "~/.claude-personal", folder: "/Users/x")),
     ]
 
     static func valueName(_ v: ReplyValue) -> String {
@@ -277,12 +287,13 @@ struct WireCommandsTests {
         case .codeTermOpened: "codeTermOpened"
         case .codeCommands: "codeCommands"
         case .codeControlled: "codeControlled"
+        case .codeStartAsks: "codeStartAsks"
         }
     }
 
     @Test("every reply value and every failure kind round trips")
     func replies() throws {
-        #expect(Set(Self.values.map(Self.valueName)).count == 22)
+        #expect(Set(Self.values.map(Self.valueName)).count == 23)
         for (i, v) in Self.values.enumerated() {
             let r = Reply(id: UInt32(i), result: .success(v))
             #expect(try WireJSON.decode(Reply.self, from: WireJSON.encode(r)) == r, "\(v)")
@@ -327,6 +338,8 @@ struct WireCommandsTests {
         .addresses([HostAddress("10.2.30.15", kind: .lan), HostAddress("100.64.0.1", kind: .tunnel)]),
         .code(CodeSnapshot(status: CodeStatus(hooks: .connected, claudeVersion: "2.1.322"), at: Date(timeIntervalSince1970: 1_794_000_000))),
         .codeEntries(CodeEntriesDelta(session: CodeSessionRef(account: "~/.claude-humain", sessionID: "s1"), entries: [CodeEntry(id: "r1", kind: .reply, text: "**done**", time: Date(timeIntervalSince1970: 1_794_000_002))], continuedIn: nil)),
+        .codeStartDone(CodeStartDone(terminalID: 8, started: nil, message: "Nothing was started.")),
+        .relay(RelayRoute(host: "57.129.119.244", port: 47900, dial: "6Py5CDkKMPqxTyaqhOwHQw")), .relay(nil),
     ]
 
     static func eventName(_ e: HostEvent) -> String {
@@ -350,12 +363,14 @@ struct WireCommandsTests {
         case .addresses: "addresses"
         case .code: "code"
         case .codeEntries: "codeEntries"
+        case .codeStartDone: "codeStartDone"
+        case .relay: "relay"
         }
     }
 
     @Test("every host event round trips, including nil payloads and 64-bit times above 2^53")
     func hostEvents() throws {
-        #expect(Set(Self.events.map(Self.eventName)).count == 19)
+        #expect(Set(Self.events.map(Self.eventName)).count == 21)
         for e in Self.events {
             #expect(try WireJSON.decode(HostEvent.self, from: WireJSON.encode(e)) == e, "\(e)")
         }

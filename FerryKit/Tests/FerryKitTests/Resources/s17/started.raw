@@ -1,0 +1,6 @@
+Starting background service…
+backgrounded · [36m1f70d035[39m · ferry-new-pty-humain-plain
+[2m  claude agents             list sessions[22m
+[2m  claude attach 1f70d035    open in this terminal[22m
+[2m  claude logs 1f70d035      show recent output[22m
+[2m  claude stop 1f70d035      stop this session[22m

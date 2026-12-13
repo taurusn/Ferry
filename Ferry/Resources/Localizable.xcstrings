@@ -1,6 +1,236 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Switch Mac to Finder" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التبديل إلى فايندر على الـ Mac"
+          }
+        }
+      }
+    },
+    "Cancelled before typing" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُلغي الرد قبل كتابته"
+          }
+        }
+      }
+    },
+    "Check the session" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحقق من الجلسة"
+          }
+        }
+      }
+    },
+    "Checking again. Claude’s session list is unavailable." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قائمة جلسات Claude غير متاحة. نحاول مجددًا."
+          }
+        }
+      }
+    },
+    "Checking delivery" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نتحقق من وصول الرد"
+          }
+        }
+      }
+    },
+    "Checking the session" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ التحقق من الجلسة"
+          }
+        }
+      }
+    },
+    "Could not cancel. Check the session before sending again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الإلغاء. تحقق من الجلسة قبل إعادة الإرسال."
+          }
+        }
+      }
+    },
+    "Delivered" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وصل الرد"
+          }
+        }
+      }
+    },
+    "Delivery is unknown. Check the session before sending again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم نتأكد من وصول الرد. تحقق من الجلسة قبل إعادة الإرسال."
+          }
+        }
+      }
+    },
+    "Edit reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعديل الرد"
+          }
+        }
+      }
+    },
+    "Entering your reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إدخال ردك"
+          }
+        }
+      }
+    },
+    "Ferry could not verify the Mac prompt. Switch away from iTerm and try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر على Ferry التحقق من حقل الكتابة على الـ Mac. انتقل من iTerm إلى تطبيق آخر وحاول مجددًا."
+          }
+        }
+      }
+    },
+    "Sending to the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرسل إلى الـ Mac"
+          }
+        }
+      }
+    },
+    "Stopped before Enter. Check the Mac prompt before trying again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقّف الرد قبل الضغط على مفتاح الإدخال. تحقق من حقل الكتابة على الـ Mac قبل المحاولة مجددًا."
+          }
+        }
+      }
+    },
+    "Stopping the reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إيقاف الرد"
+          }
+        }
+      }
+    },
+    "The photo did not attach. Check the Mac prompt before trying again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تُرفق الصورة. تحقق من حقل الكتابة على الـ Mac قبل المحاولة مجددًا."
+          }
+        }
+      }
+    },
+    "The session changed during the paste. Check the Mac before trying again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّرت الجلسة أثناء اللصق. تحقق من الـ Mac قبل المحاولة مجددًا."
+          }
+        }
+      }
+    },
+    "This could be a suggestion or a draft. Switch away from iTerm on the Mac so Ferry can check." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يكون النص اقتراحًا أو مسودة. انتقل من iTerm إلى تطبيق آخر على الـ Mac ليتحقق Ferry."
+          }
+        }
+      }
+    },
+    "Too many pending replies. Wait for one to finish." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هناك ردود كثيرة قيد الانتظار. انتظر حتى يكتمل إرسال أحدها."
+          }
+        }
+      }
+    },
+    "Update Ferry Host to track replies." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حدّث Ferry Host لتتمكن من تتبّع الردود."
+          }
+        }
+      }
+    },
+    "Wait for the previous upload to finish." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتظر حتى يكتمل الرفع السابق."
+          }
+        }
+      }
+    },
+    "Waiting for the previous reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بانتظار الرد السابق"
+          }
+        }
+      }
+    },
+    "Your reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ردك"
+          }
+        }
+      }
+    },
     "" : {},
     " · %@" : {
       "localizations" : {
@@ -102,6 +332,26 @@
         }
       }
     },
+    "%@ has not trusted this folder yet, so Claude Code asks first, and this phone cannot show the question yet. Turn on Terminal for this phone at the Mac, or pick a folder it trusts." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يثق حساب %@ بهذا المجلد بعد، لذا يسأل Claude Code أولًا، ولا يستطيع هذا الهاتف عرض السؤال بعد. فعّل الطرفية لهذا الهاتف على الـ Mac، أو اختر مجلدًا يثق به."
+          }
+        }
+      }
+    },
+    "%@ has not trusted this folder yet, so Claude Code asks you first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يثق حساب %@ بهذا المجلد بعد، لذا يسألك Claude Code أولًا. أجب عنه على الـ Mac: في قائمة Ferry Host خيار Answer at the Mac."
+          }
+        }
+      }
+    },
     "%@ has not trusted this folder yet, so Claude Code would not start there. Trust it once at the Mac by running claude in this folder and answering its question. Ferry never answers it for you." : {
       "localizations" : {
         "ar" : {
@@ -168,6 +418,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ يتحكم الآن"
+          }
+        }
+      }
+    },
+    "%@ is no longer on the Mac. Pick another folder." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يعد %@ على الـ Mac. اختر مجلدًا آخر."
           }
         }
       }
@@ -854,6 +1114,26 @@
         }
       }
     },
+    "Allow Codex or Claude Code for this phone in Ferry Host settings on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسمح لهذا الهاتف باستخدام Codex أو Claude Code من إعدادات Ferry Host على الـ Mac."
+          }
+        }
+      }
+    },
+    "Allow Codex replies for this phone in Ferry Host settings." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسمح لهذا الهاتف بالرد في Codex من إعدادات Ferry Host."
+          }
+        }
+      }
+    },
     "Allow Ferry Host to control iTerm at the Mac." : {
       "localizations" : {
         "ar" : {
@@ -1044,6 +1324,16 @@
         }
       }
     },
+    "Answer in Codex on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجب في Codex على الـ Mac."
+          }
+        }
+      }
+    },
     "Answered on %@ first. Nothing was sent." : {
       "localizations" : {
         "ar" : {
@@ -1080,6 +1370,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أُجيب عنه على الـ Mac."
+          }
+        }
+      }
+    },
+    "Answering Claude Code on the phone needs Terminal for this phone. Turn it on at the Mac, in Ferry Host's settings under Phones." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإجابة عن Claude Code على الهاتف تحتاج إذن الطرفية لهذا الهاتف. شغّله على الـ Mac من إعدادات Ferry Host، الهواتف."
           }
         }
       }
@@ -1324,6 +1624,16 @@
         }
       }
     },
+    "Background work is still running in that session. Bring it here once that ends." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما زال عمل يجري في الخلفية في تلك الجلسة. انقلها إلى هنا حين ينتهي."
+          }
+        }
+      }
+    },
     "Balanced" : {
       "localizations" : {
         "ar" : {
@@ -1484,6 +1794,16 @@
         }
       }
     },
+    "Cancel the start" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ألغِ البدء"
+          }
+        }
+      }
+    },
     "Cancelled. Nothing was typed at the Mac." : {
       "localizations" : {
         "ar" : {
@@ -1510,6 +1830,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اللوحة"
+          }
+        }
+      }
+    },
+    "Check Codex on the Mac before sending again. Delivery is uncertain." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تأكيد وصول الرد. تحقّق من Codex على الـ Mac قبل إعادة الإرسال."
           }
         }
       }
@@ -1560,6 +1890,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إصدار Claude Code %@ أقدم مما يدعمه Ferry. حدّثه على الـ Mac."
+          }
+        }
+      }
+    },
+    "Claude Code asks" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code يسأل"
+          }
+        }
+      }
+    },
+    "Claude Code asks about it at every start; you answer on the phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code عنه في كل بدء، وتجيب على الهاتف."
+          }
+        }
+      }
+    },
+    "Claude Code asks about the home folder at every start, and this phone cannot show the question yet. Turn on Terminal for this phone at the Mac, or answer it at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code عن مجلد المنزل في كل بدء، ولا يستطيع هذا الهاتف عرض السؤال بعد. فعّل الطرفية لهذا الهاتف على الـ Mac، أو أجب عنه على الـ Mac."
+          }
+        }
+      }
+    },
+    "Claude Code asks about the home folder at every start, so %@ needs your answer first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code عن مجلد المنزل في كل بدء، لذا يحتاج حساب %@ إجابتك أولًا. أجب عنه على الـ Mac: في قائمة Ferry Host خيار Answer at the Mac."
+          }
+        }
+      }
+    },
+    "Claude Code asks about the home folder at every start. You answer it here, on the phone, before the session starts." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code عن مجلد المنزل في كل بدء. تجيب عنه هنا على الهاتف قبل أن تبدأ الجلسة."
+          }
+        }
+      }
+    },
+    "Claude Code asks first in %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code أولًا في حساب %@"
+          }
+        }
+      }
+    },
+    "Claude Code asks whether %@ trusts this folder. Read it, choose with ↑ and ↓, then press ⏎. Ferry never answers for you." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code هل يثق حساب %@ بهذا المجلد. اقرأ السؤال، واختر بـ ↑ و↓، ثم اضغط ⏎. لا يجيب Ferry بدلًا منك أبدًا."
+          }
+        }
+      }
+    },
+    "Claude Code asks whether %@ trusts your home folder, for this session only. Read it, choose with ↑ and ↓, then press ⏎. Ferry never answers for you." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code هل يثق حساب %@ بمجلد المنزل، لهذه الجلسة فقط. اقرأ السؤال، واختر بـ ↑ و↓، ثم اضغط ⏎. لا يجيب Ferry بدلًا منك أبدًا."
           }
         }
       }
@@ -1620,6 +2030,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "رفضه Claude Code على الـ Mac."
+          }
+        }
+      }
+    },
+    "Claude Code did not finish starting within 30 seconds. Look in agent view at the Mac before you start it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُكمل Claude Code البدء خلال 30 ثانية. راجع عرض الوكلاء على الـ Mac قبل أن تبدأه مجددًا."
+          }
+        }
+      }
+    },
+    "Claude Code did not start the session. It said: %@" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يبدأ Claude Code الجلسة. قال: %@"
+          }
+        }
+      }
+    },
+    "Claude Code ended (exit %@) without starting the session and gave no reason." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهى Claude Code (رمز الخروج %@) دون أن يبدأ الجلسة ولم يذكر سببًا."
           }
         }
       }
@@ -1694,6 +2134,16 @@
         }
       }
     },
+    "Claude Code is asking something before it starts. Read it and answer with the keys below. Ferry never answers for you." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسأل Claude Code عن شيء قبل أن يبدأ. اقرأه وأجب بالمفاتيح أدناه. لا يجيب Ferry بدلًا منك أبدًا."
+          }
+        }
+      }
+    },
     "Claude Code is off for this phone" : {
       "localizations" : {
         "ar" : {
@@ -1744,12 +2194,32 @@
         }
       }
     },
+    "Claude Code started the session." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدأ Claude Code الجلسة."
+          }
+        }
+      }
+    },
     "Claude Code trusts the home folder one session at a time; pick a project folder." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "يثق Claude Code بمجلد المنزل جلسةً واحدة في كل مرة؛ اختر مجلد مشروع."
+          }
+        }
+      }
+    },
+    "Claude Code wants you to accept its warning about skipping permissions first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac. Or pick Auto or Ask first." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يطلب Claude Code أن تقبل أولًا تحذيره من العمل دون استئذان. أجب عنه على الـ Mac: في قائمة Ferry Host خيار Answer at the Mac. أو اختر «تلقائي» أو «اسأل أولًا»."
           }
         }
       }
@@ -1770,6 +2240,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أُطفئ Claude Code لهذا الهاتف من الـ Mac."
+          }
+        }
+      }
+    },
+    "Claude Code will ask whether %@ trusts this folder before it starts. You answer it here, on the phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيسأل Claude Code هل يثق حساب %@ بهذا المجلد قبل أن يبدأ. تجيب عنه هنا على الهاتف."
           }
         }
       }
@@ -2146,6 +2626,36 @@
         }
       }
     },
+    "Code access changed on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّرت صلاحيات البرمجة على الـ Mac."
+          }
+        }
+      }
+    },
+    "Code is off for this phone" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البرمجة غير مفعّلة لهذا الهاتف"
+          }
+        }
+      }
+    },
+    "Codex declined the reply. Check the session on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفض Codex الرد. تحقّق من الجلسة على الـ Mac."
+          }
+        }
+      }
+    },
     "Commands" : {
       "localizations" : {
         "ar" : {
@@ -2292,6 +2802,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "انسخ الشيفرة"
+          }
+        }
+      }
+    },
+    "Could not open a terminal for Claude Code on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر فتح طرفية لـ Claude Code على الـ Mac."
           }
         }
       }
@@ -3216,6 +3736,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مرّر لتحريك المؤشر. الصورة المكبّرة تتبعه."
+          }
+        }
+      }
+    },
+    "Hangs up Claude Code on the Mac; nothing starts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُنهي Claude Code على الـ Mac، ولا يبدأ شيء"
           }
         }
       }
@@ -4558,6 +5088,16 @@
         }
       }
     },
+    "Nothing was started." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يبدأ شيء."
+          }
+        }
+      }
+    },
     "Nothing was started. Ferry never answers Claude Code's trust question for you." : {
       "localizations" : {
         "ar" : {
@@ -4686,6 +5226,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "افتح Ferry لقراءة الأمر كاملًا."
+          }
+        }
+      }
+    },
+    "Open a session on the Mac. Sessions allowed for this phone appear here." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح جلسة على الـ Mac. تظهر هنا الجلسات المسموح بها لهذا الهاتف."
           }
         }
       }
@@ -4886,6 +5436,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اختياري"
+          }
+        }
+      }
+    },
+    "Or turn on Terminal for this phone at the Mac (Ferry Host, Settings, Phones), then answer Claude Code's question here." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أو فعّل الطرفية لهذا الهاتف على الـ Mac (Ferry Host، الإعدادات، الهواتف)، ثم أجب عن سؤال Claude Code هنا."
+          }
+        }
+      }
+    },
+    "Or update Ferry Host on the Mac, then answer Claude Code's question here." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أو حدّث Ferry Host على الـ Mac، ثم أجب عن سؤال Claude Code هنا."
           }
         }
       }
@@ -5717,6 +6287,16 @@
         }
       }
     },
+    "Reply in Codex on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أرسل ردك في Codex على الـ Mac."
+          }
+        }
+      }
+    },
     "Reply in iTerm on the Mac" : {
       "localizations" : {
         "ar" : {
@@ -5733,6 +6313,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "رُدّ على Claude"
+          }
+        }
+      }
+    },
+    "Reply to Codex" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الرد على Codex"
           }
         }
       }
@@ -6207,6 +6797,16 @@
         }
       }
     },
+    "See Codex sessions" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عرض جلسات Codex"
+          }
+        }
+      }
+    },
     "See and answer" : {
       "localizations" : {
         "ar" : {
@@ -6327,6 +6927,26 @@
         }
       }
     },
+    "Send to Codex" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إرسال إلى Codex"
+          }
+        }
+      }
+    },
+    "Send up to 32 KB of text to Codex." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أرسل نصًا بحجم ٣٢ كيلوبايت كحد أقصى إلى Codex."
+          }
+        }
+      }
+    },
     "Sends" : {
       "localizations" : {
         "ar" : {
@@ -6343,6 +6963,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يرسل %@"
+          }
+        }
+      }
+    },
+    "Sends once Claude's prompt at the Mac is empty" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرسل حين يفرغ مربع Claude على الـ Mac"
+          }
+        }
+      }
+    },
+    "Sends once no one is typing in that window at the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرسل حين تتوقف الكتابة في تلك النافذة على الـ Mac"
+          }
+        }
+      }
+    },
+    "Sends when Claude finishes this turn" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُرسل حين ينهي Claude هذا الدور"
           }
         }
       }
@@ -6493,6 +7143,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اعرض %lld من الجلسات الفاشلة والمتوقفة"
+          }
+        }
+      }
+    },
+    "Show Ferry's test folders (%lld)" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعرض مجلدات اختبار Ferry (%lld)"
           }
         }
       }
@@ -6745,6 +7405,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Started in %1$@, not %2$@: the account's settings on the Mac decided."
+          }
+        }
+      }
+    },
+    "Starting Claude Code on the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يبدأ Claude Code على الـ Mac"
           }
         }
       }
@@ -7050,6 +7720,26 @@
         }
       }
     },
+    "Test folders" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مجلدات الاختبار"
+          }
+        }
+      }
+    },
+    "That Codex conversation is no longer available." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تعد محادثة Codex هذه متاحة."
+          }
+        }
+      }
+    },
     "That account is not on this Mac." : {
       "localizations" : {
         "ar" : {
@@ -7240,6 +7930,16 @@
         }
       }
     },
+    "The Mac is locked" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الـ Mac مقفل"
+          }
+        }
+      }
+    },
     "The Mac is locked." : {
       "localizations" : {
         "ar" : {
@@ -7380,6 +8080,16 @@
         }
       }
     },
+    "The connection to the Mac dropped, so the start was cancelled. Nothing was started." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقطع الاتصال بالـ Mac، فأُلغي البدء. لم يبدأ شيء."
+          }
+        }
+      }
+    },
     "The display is off." : {
       "localizations" : {
         "ar" : {
@@ -7490,6 +8200,16 @@
         }
       }
     },
+    "The start was cancelled before Claude Code's question reached the phone. Nothing was started." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُلغي البدء قبل أن يصل سؤال Claude Code إلى الهاتف. لم يبدأ شيء."
+          }
+        }
+      }
+    },
     "The terminal blocks this at about %@ if nobody answers." : {
       "localizations" : {
         "ar" : {
@@ -7576,6 +8296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لا يوجد ما يُرسل."
+          }
+        }
+      }
+    },
+    "There is nothing to start." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يوجد ما يُبدأ."
           }
         }
       }
@@ -8141,6 +8871,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "فك ربط %@"
+          }
+        }
+      }
+    },
+    "Unlock the Mac and allow Codex for this phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح قفل الـ Mac واسمح لهذا الهاتف باستخدام Codex."
+          }
+        }
+      }
+    },
+    "Unlock the Mac and allow Codex replies for this phone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح قفل الـ Mac واسمح لهذا الهاتف بالرد في Codex."
+          }
+        }
+      }
+    },
+    "Unlock the Mac to see sessions." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح قفل الـ Mac لعرض الجلسات."
           }
         }
       }

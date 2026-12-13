@@ -26,9 +26,7 @@ enum HookInstaller {
     /// Ferry holds a prompt up to 10 minutes; the hook's own limit is longer, so Ferry's always comes first (CODE-ASK-3).
     static let blockTimeout = 900
 
-    static var support: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Ferry Host", isDirectory: true)
-    }
+    static var support: URL { HostLane.support }
     static var helperPath: URL { support.appendingPathComponent("bin/ferry-hook") }
     static var socketPath: URL { support.appendingPathComponent("hook.sock") }
     static var bundledHelper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/ferry-hook") }

@@ -42,6 +42,11 @@ final class MacConnection {
     private var channel: SecureChannel?
     /// Where the control channel reached the Mac; the video channel goes to the same place.
     private(set) var endpoint: NWEndpoint?
+    /// The relay's DIAL line while the session runs through the relay (CONN-28); Screen and files send it too.
+    private(set) var relayPreamble: Data?
+    var onRelay: Bool { relayPreamble != nil }
+    /// A race toward a local route while the session runs through the relay (CONN-32).
+    private var localRace: RouteRace?
     /// Mac clock minus phone clock, in nanoseconds.
     var clockOffset: Int64? { clock.offset }
     private(set) var screenError: String?
@@ -152,11 +157,19 @@ final class MacConnection {
     /// Something suggests the Mac may be reachable now (Bonjour, the network, a touch, the app coming back): try at
     /// once. A race already running takes the news as new candidates (PRD CONN-16).
     func kick(reason: String) {
+        // On the relay, the Mac seen nearby or a new network may mean a local route is back (CONN-32).
+        if channel != nil, onRelay, reason == "bonjour" || reason == "network" { tryLocal(reason: reason); return }
         guard wantConnected, channel == nil, UIApplication.shared.applicationState != .background else { return }
         if case .stopped = state { return }
         if race == nil, uptime - lastKick < 0.3 { return }
         lastKick = uptime
         startRace(reason: reason)
+    }
+
+    /// A new link to where the control channel reached the Mac, through the relay when the session runs there (CONN-28).
+    func openLink(serviceClass: NWParameters.ServiceClass) -> TCPLink? {
+        guard let endpoint else { return nil }
+        return TCPLink(endpoint: endpoint, serviceClass: serviceClass, preamble: relayPreamble)
     }
 
     /// Every route worth trying now: the saved ones in plan order, and the Bonjour service if the browser sees it.
@@ -242,6 +255,7 @@ final class MacConnection {
         channel = ch
         link = win.link
         endpoint = win.route ?? win.candidate.endpoint
+        relayPreamble = win.candidate.preamble
         wonRoute = win.route
         liveStage = .alive
         betterPath = false
@@ -406,6 +420,38 @@ final class MacConnection {
         if !events.isEmpty { ConnectionLog.write("flushed gen=\(generation) events=\(events.count)") }
     }
 
+    // MARK: Back to local (CONN-32)
+
+    /// On the relay: race the local routes only, and move the session to one that answers when nothing is held.
+    private func tryLocal(reason: String) {
+        guard onRelay, channel != nil, state == .connected, standby == nil, race == nil, localRace == nil else { return }
+        let bonjour = AppModel.shared.discovery.endpoint(for: mac)
+        // Only when the Mac may be near: Bonjour sees it, or a saved route is on this network. On a café's Wi-Fi or on
+        // cellular the timer then knocks on nobody's door.
+        let subnets = IPv4Subnet.current()
+        guard bonjour != nil || currentMac.routeBook.contains(where: { r in subnets.contains { $0.contains(r.address) } }) else { return }
+        let list = RouteRace.candidates(for: currentMac, bonjour: bonjour, relay: false)
+        guard !list.isEmpty else { return }
+        let gen = generation
+        ConnectionLog.write("local-try gen=\(gen) reason=\(reason) candidates=\(list.count)")
+        let r = RouteRace(remoteKey: mac.publicKey, identity: AppModel.shared.identity, label: "ferry.phone.control", tag: "gen=\(gen) local",
+                          onWin: { [weak self] win in self?.localWon(win, gen: gen) },
+                          onExhausted: { [weak self] in if self?.generation == gen { self?.localRace = nil } })
+        localRace = r
+        r.add(list)
+    }
+
+    private func localWon(_ win: RouteRace.Win, gen: Int) {
+        if generation == gen { localRace = nil }
+        guard gen == generation, onRelay, channel != nil, state == .connected, standby == nil, heldKeys.isEmpty, heldButtons.isEmpty else {
+            win.channel.close()
+            return
+        }
+        ConnectionLog.write(String(format: "local gen=%d via=%@ after=%.0fms path=%@", gen, win.candidate.via, win.elapsed * 1000, win.path))
+        standby = win
+        promote()
+    }
+
     private func raceFailed(gen: Int) {
         guard gen == generation else { return }
         race = nil
@@ -428,12 +474,15 @@ final class MacConnection {
     }
 
     private func sendHello() {
-        let hello = Hello(role: .control, appVersion: DeviceInfo.appVersion, deviceName: DeviceInfo.name, deviceModel: DeviceInfo.model)
+        var hello = Hello(role: .control, appVersion: DeviceInfo.appVersion, deviceName: DeviceInfo.name, deviceModel: DeviceInfo.model)
+        hello.supportsCodex = true
         channel?.send(.hello, json: hello)
     }
 
     private func teardown(sendGoodbye: Bool) {
         teardowns += 1
+        localRace?.cancel()
+        localRace = nil
         liveness?.stop()
         liveness = nil
         link = nil
@@ -532,13 +581,21 @@ final class MacConnection {
             flushHeld()
             if keepAwakeWanted { perform(.keepAwake(true)) }
             if w.addresses != nil || w.port != nil { AppModel.shared.noteHostAddresses(w.addresses ?? [], port: w.port, hostID: mac.hostID) }
-            if case let .hostPort(host, _)? = wonRoute, !isTestRoute { AppModel.shared.noteSuccess(address: "\(host)", hostID: mac.hostID) }
+            // The relay's own address is never a route to the Mac.
+            if case let .hostPort(host, _)? = wonRoute, !isTestRoute, !onRelay { AppModel.shared.noteSuccess(address: "\(host)", hostID: mac.hostID) }
+            if w.features?.contains(relayFeature) == true { AppModel.shared.noteRelay(w.relay, hostID: mac.hostID) }
+            if onRelay {
+                let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tryLocal(reason: "tick") } }
+                RunLoop.main.add(t, forMode: .common)
+                timers.append(t)
+            }
             AppModel.shared.macConnected(self, welcome: w)
             // Lane push: register for alerts through Apple with a Mac that sends them (CODE-NOTE-2).
             PushAgent.shared?.connected(self)
             // Ferry Code: a phone without the grant keeps nothing; one with it asks for the list again (CODE-LIST-1).
-            if !w.permissions.contains(.codeAnswer) || !supportsCode { AppModel.shared.code.reset() }
+            if !w.permissions.seesCode || !supportsCode { AppModel.shared.code.reset() }
             else {
+                if !w.permissions.contains(.codeSteer) { AppModel.shared.code.forgetReplies() }
                 AppModel.shared.code.sendWatch(self)
                 // The Mac's follow lived on the old session: an open conversation reads again and follows again.
                 AppModel.shared.code.reconnected()
@@ -603,7 +660,11 @@ final class MacConnection {
             epochResets += 1
         case .volume(let v): volume = v
         case .nowPlaying(let n): nowPlaying = n
-        case .locked(let l): state = l ? .locked : .connected
+        case .locked(let l):
+            state = l ? .locked : .connected
+            if l, permissions.contains(.codexRead) {
+                AppModel.shared.code.removeCodex()
+            } else if !l { AppModel.shared.code.sendWatch(self) }
         case .paused(let p): paused = p
         case .goingToSleep:
             state = .asleep
@@ -613,18 +674,32 @@ final class MacConnection {
             standby?.channel.close()
             standby = nil
         case .permissions(let p):
+            let prior = permissions
             permissions = p
-            // Revoked at the Mac: open cards and the list go at once (CODE-SET-5).
-            if !p.contains(.codeAnswer) { AppModel.shared.code.reset() }
+            let code = AppModel.shared.code
+            if !p.seesCode || (prior.contains(.codeAnswer) && !p.contains(.codeAnswer)) {
+                code.reset()
+            } else if !p.contains(.codexRead) { code.removeCodex() }
+            if !p.contains(.codeSteer) { code.forgetReplies() }
+            if p.seesCode { code.sendWatch(self) }
         case .displays(let d): displays = d
         case .addresses(let list): AppModel.shared.noteHostAddresses(list, hostID: mac.hostID)
+        case .relay(let route): AppModel.shared.noteRelay(route, hostID: mac.hostID)
         case .code(let snap):
+            if permissions.seesCode { AppModel.shared.code.apply(snap) }
             if permissions.contains(.codeAnswer) {
-                AppModel.shared.code.apply(snap)
                 PushAgent.shared?.reconcile(host: mac.hostID, open: snap.asks.map(\.id))
-                ActivityAgent.shared.snapshot(snap, from: self)
+                var claude = snap
+                claude.replies = nil
+                claude.sessions.removeAll { $0.account == CodeSessionRef.codexAccount }
+                claude.status.accounts.removeAll { $0.id == CodeSessionRef.codexAccount }
+                ActivityAgent.shared.snapshot(claude, from: self)
             }
-        case .codeEntries(let delta): if permissions.contains(.codeAnswer) { AppModel.shared.code.applyEntries(delta) }
+        case .codeEntries(let delta):
+            if delta.session.isCodex ? (permissions.contains(.codexRead) && state != .locked) : permissions.contains(.codeAnswer) {
+                AppModel.shared.code.applyEntries(delta)
+            }
+        case .codeStartDone(let d): if permissions.contains(.codeTerminal) { AppModel.shared.code.applyStartDone(d) }
         case .capabilities, .pairing: break
         case .localInput:
             lastLocalInput = Date()
@@ -741,6 +816,10 @@ final class MacConnection {
             if !(supportsCode && welcome?.features?.contains(TerminalTyping.feature) == true) {
                 throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
             }
+        case .codeStartIn:
+            if !supportsStartIn {
+                throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
+            }
         case .codeBringHere, .codeCommands, .codeControl:
             if !supportsControls {
                 throw CommandFailure(.unsupported, String(localized: "Ferry Host on this Mac is too old for this. Update it on the Mac."))
@@ -759,6 +838,15 @@ final class MacConnection {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             ConnectionLog.write("code command link wait over (\(state))")
+        }
+        let needsReplyIDs: Bool
+        switch command {
+        case .codeCancelReply: needsReplyIDs = true
+        case .codeSay(let say): needsReplyIDs = say.replyID != nil
+        default: needsReplyIDs = false
+        }
+        if needsReplyIDs, welcome?.features?.contains(codeReplyFeature) != true {
+            throw CommandFailure(.unsupported, "Update Ferry Host to track replies.")
         }
         let lockedOK = command.allowedWhileLocked
             || (command.isCode && command.codeLockable && permissions.contains(.codeWhileLocked))
@@ -835,6 +923,8 @@ final class MacConnection {
     var supportsControls: Bool { supportsCode && welcome?.features?.contains(codeControlsFeature) == true }
     /// Remove from list for background sessions (`codeRemoveFeature`, 2026-11-11).
     var supportsRemove: Bool { supportsCode && welcome?.features?.contains(codeRemoveFeature) == true }
+    /// Starts in a terminal, so Claude Code's question can be answered on the phone (lane new-session, `codeStartInFeature`).
+    var supportsStartIn: Bool { supportsTerminal && welcome?.features?.contains(codeStartInFeature) == true }
 
     var canSendInput: Bool { state == .connected && !paused && controlledBy == nil && permissions.contains(.input) }
 }

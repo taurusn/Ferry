@@ -76,11 +76,51 @@ final class CodeTerminalModel {
         open()
     }
 
-    /// A new session with the Mac: its terminal went with the old one, so open again while the tab shows.
+    /// A new session with the Mac: its terminal went with the old one, so open again while the tab shows. A start's
+    /// terminal is not opened again: the Mac hung its `claude --bg` up with the old session, so nothing started.
     func reconnected() {
         id = nil
+        if ref == nil, phase == .open || phase == .opening {
+            phase = .ended(String(localized: "The connection to the Mac dropped, so the start was cancelled. Nothing was started."))
+            return
+        }
         guard wanted, ref != nil else { return }
         open()
+    }
+
+    // MARK: A start in a terminal (lane new-session, CODE-ASK-7)
+
+    /// A start is on its way to the Mac in a terminal of this size. If Claude Code asks, the reply names the terminal,
+    /// and its first output can arrive just before that reply: held until `adopt`.
+    func expectStart(size s: CodeTermSize) {
+        hide()
+        ref = nil
+        size = s.clamped
+        emulator = TerminalEmulator(cols: size.cols, rows: size.rows)
+        emulator.respond = { [weak self] d in self?.send(d) }
+        frames &+= 1
+        canvas?.contentChanged()
+        phase = .opening
+    }
+
+    /// Claude Code asked: the Mac's terminal is this phone's now, showing its question for the owner to answer.
+    func adopt(_ o: CodeTermOpened) {
+        id = o.id
+        phase = .open
+        let held = early
+        early = []
+        earlyBytes = 0
+        for m in held where m.id == o.id { apply(m) }
+        if size != o.size { sendResize() }
+        if let f = TerminalInput.focus(true, modes: emulator.modes) { send(f) }
+    }
+
+    /// The start did not ask (it started, or was refused): nothing to show.
+    func endStart() {
+        guard ref == nil, phase == .opening else { return }
+        early = []
+        earlyBytes = 0
+        phase = .idle
     }
 
     /// The phone lost its grant or switched Macs.
@@ -657,7 +697,8 @@ struct TerminalCanvasView: UIViewRepresentable {
 
 /// The Terminal tab: the canvas on the Night ground, its states, and the key row (CODE-TERM-1 to 3).
 struct CodeTerminalPane: View {
-    let ref: CodeSessionRef
+    /// The session to attach to; nil for a start's terminal, which the New sheet opens and closes itself (lane new-session).
+    let ref: CodeSessionRef?
     let granted: Bool
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
@@ -676,25 +717,32 @@ struct CodeTerminalPane: View {
                         .clipShape(RoundedRectangle(cornerRadius: Tok.corner))
                         .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(Tok.paper.opacity(0.14), lineWidth: 1))
                         .environment(\.layoutDirection, .leftToRight)
-                    status.padding(10)
+                    // A start's end is said by the New sheet under the screen, so Claude Code's last words stay visible.
+                    if ref != nil || !startEnded { status.padding(10) }
                 }
                 keyRow
             }
         }
-        .onAppear { if granted { term.show(ref, size: term.size) } }
-        .onDisappear { term.hide() }
-        .onChange(of: granted) { _, on in if on { term.show(ref, size: term.size) } else { term.hide() } }
+        .onAppear { if granted, let ref { term.show(ref, size: term.size) } }
+        .onDisappear { if ref != nil { term.hide() } }
+        .onChange(of: granted) { _, on in
+            guard let ref else { return }
+            if on { term.show(ref, size: term.size) } else { term.hide() }
+        }
         .onChange(of: scenePhase) { _, phase in
+            guard let ref else { return }
             if phase == .background { term.hide() } else if phase == .active, granted { term.show(ref, size: term.size) }
         }
     }
+
+    private var startEnded: Bool { if case .ended = term.phase { true } else { false } }
 
     @ViewBuilder private var status: some View {
         switch term.phase {
         case .opening:
             HStack(spacing: 10) {
                 WeaveIndicator(color: Tok.paper, lineWidth: 1.4).frame(width: 30, height: 12)
-                Text("Opening the session's terminal on the Mac").font(Tok.sans(13)).foregroundStyle(Tok.paper)
+                Text(ref == nil ? "Starting Claude Code on the Mac" : "Opening the session's terminal on the Mac").font(Tok.sans(13)).foregroundStyle(Tok.paper)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -711,11 +759,13 @@ struct CodeTerminalPane: View {
                     .padding(.horizontal, 12).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: Tok.corner).fill(Tok.ink))
                 }
-                Button { term.retry() } label: {
-                    HStack(spacing: 8) { Icon(name: "arrow.clockwise", size: 16); Text("Open the terminal again") }
+                if ref != nil {
+                    Button { term.retry() } label: {
+                        HStack(spacing: 8) { Icon(name: "arrow.clockwise", size: 16); Text("Open the terminal again") }
+                    }
+                    .buttonStyle(LoomButtonStyle(kind: .fill, height: 44))
+                    .environment(\.palette, .night)
                 }
-                .buttonStyle(LoomButtonStyle(kind: .fill, height: 44))
-                .environment(\.palette, .night)
             }
         default:
             EmptyView()

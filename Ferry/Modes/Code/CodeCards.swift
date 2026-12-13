@@ -525,6 +525,8 @@ struct CodeTrustCard: View {
     var folder: String
     /// The Mac's own sentence when a start was refused ("Personal has not trusted this folder yet. …").
     var message: String? = nil
+    /// How this phone could answer Claude Code's question itself, when it cannot yet (lane new-session).
+    var phoneWay: String? = nil
     var onClose: () -> Void
     @Environment(\.palette) private var palette
 
@@ -540,6 +542,10 @@ struct CodeTrustCard: View {
                 .padding(.top, 4).environment(\.layoutDirection, .leftToRight)
             if let message {
                 CodeNotice(icon: "lock", text: Text(verbatim: MacWords.local(message))).padding(.top, 16)
+                if let phoneWay {
+                    Text(verbatim: phoneWay).font(Tok.sans(13)).foregroundStyle(palette.text).padding(.top, 10)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Nothing was started. Ferry never answers Claude Code's trust question for you.")
                     .font(Tok.sans(13)).foregroundStyle(palette.text).padding(.top, 10)
                     .fixedSize(horizontal: false, vertical: true)

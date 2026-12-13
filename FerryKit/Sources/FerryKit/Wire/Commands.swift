@@ -105,6 +105,11 @@ public enum Command: Codable, Sendable, Equatable {
     /// the Mac, or cancel a reply waiting for the owner's draft or typing. Sent only to a Mac whose welcome lists
     /// `TerminalTyping.feature`.
     case codeITerm(CodeITermAction)
+    case codeCancelReply(CodeSessionRef, UUID)
+    /// Lane new-session (CODE-ASK-7, spike S17): a start or resume run in a terminal on the Mac, so Claude Code can ask
+    /// its own trust question and the owner answers it on the phone. Sent only to a Mac whose welcome lists
+    /// `codeStartInFeature`; needs Terminal (with Steer and Answer).
+    case codeStartIn(CodeStartIn)
 
     /// Commands that change something on the Mac; the phone never resends these after a reconnect.
     public var changesState: Bool {
@@ -123,7 +128,7 @@ public enum Command: Codable, Sendable, Equatable {
         switch self {
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeFolders,
              .codeHistory, .codeResume, .codeTermOpen, .codeTermResize, .codeTermClose, .codeBringHere, .codeCommands,
-             .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister, .codeITerm: true
+             .codeControl, .codeWatchSession, .codePushRegister, .codeActivityRegister, .codeITerm, .codeCancelReply, .codeStartIn: true
         default: false
         }
     }
@@ -163,14 +168,19 @@ public enum Command: Codable, Sendable, Equatable {
         case .pasteToMac, .copyFromMac: .clipboard
         case .openBulk: .files
         case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
+        case .codeRead(let ref, _, _) where ref.isCodex: .codexRead
+        case .codeFollow(let ref?) where ref.isCodex: .codexRead
+        case .codeSay(let say) where say.session.isCodex: [.codexRead, .codexReply]
         // Steer is checked by the Mac against the ask itself (CodeDecision.needsSteer with its questions).
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory, .codeCommands, .codeWatchSession,
              .codePushRegister, .codeActivityRegister: .codeAnswer
         // The phone's own words or a session started, stopped, moved or switched: Steer, which also needs Answer
         // (normalizedForCode).
-        case .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl, .codeITerm: .codeSteer
+        case .codeSay, .codePhoto, .codeInterrupt, .codeStop, .codeRemove, .codeNew, .codeResume, .codeBringHere, .codeControl, .codeITerm, .codeCancelReply: .codeSteer
         // The raw terminal, which also needs Steer and Answer (normalizedForCode); never while the Mac is locked.
         case .codeTermOpen, .codeTermResize, .codeTermClose: .codeTerminal
+        // A start whose question the owner answers in a terminal: Terminal, which also needs Steer and Answer.
+        case .codeStartIn: .codeTerminal
         }
     }
 
@@ -345,6 +355,8 @@ public enum ReplyValue: Codable, Sendable, Equatable {
     case codeTermOpened(CodeTermOpened)
     case codeCommands(CodeCommandList)
     case codeControlled(CodeControlled)
+    /// `codeStartIn`: Claude Code asked before it started; the terminal is the phone's (lane new-session).
+    case codeStartAsks(CodeStartAsks)
 }
 
 public struct Reply: Codable, Sendable, Equatable {
@@ -414,10 +426,15 @@ public enum HostEvent: Codable, Sendable, Equatable {
     case screenError(String)
     /// The Mac's addresses changed (CONN-17); older phones cannot decode this and ignore it.
     case addresses([HostAddress])
+    /// The relay route changed (CONN-28): nil when this phone may no longer come from away or the Mac left the relay.
+    /// Sent only to phones whose welcome listed `relayFeature`; older phones cannot decode it and ignore it.
+    case relay(RelayRoute?)
     /// Ferry Code changed: sessions, asks or withdrawals (PRD-code). Sent only to phones with the Claude Code grant.
     case code(CodeSnapshot)
     /// New entries in the session this phone follows (CODE-READ-2).
     case codeEntries(CodeEntriesDelta)
+    /// A start that asked has ended: started, or why not (lane new-session). Sent only to the phone that started it.
+    case codeStartDone(CodeStartDone)
 }
 
 /// When one input reached the Mac: the phone computes latency as injected minus offset minus touchTime.

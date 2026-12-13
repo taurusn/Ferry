@@ -58,6 +58,8 @@ enum TestOverrides {
         }
     }()
     static var endpoint: NWEndpoint? { endpoints.first }
+    /// `-FerryTestRelayOnly`: races only the saved relay route, as on a network that cannot see the Mac (CONN-28).
+    static let relayOnly = ProcessInfo.processInfo.arguments.contains("-FerryTestRelayOnly")
     /// `-FerryTestOneShot`: the app never connects by itself; one Siri-style command runs through the one-shot path.
     static let oneShotOnly = ProcessInfo.processInfo.arguments.contains("-FerryTestOneShot")
 }

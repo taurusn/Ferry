@@ -43,6 +43,7 @@ struct CodeSessionView: View {
         return c?.permissions ?? []
     }
 
+    private var isCodex: Bool { code.openRef?.isCodex == true }
     private var info: CodeSessionInfo? { code.openInfo }
     private var hint: CodeModel.SessionHint? { code.openHint }
     private var title: String { info?.title ?? hint?.title ?? "" }
@@ -52,7 +53,7 @@ struct CodeSessionView: View {
     private var background: Bool { info.map { $0.kind == .background } ?? hint?.background ?? true }
     private var modelID: String? { code.facts?.model ?? info?.model }
 
-    private var showsTerminal: Bool { tab == .terminal && background && code.openRef != nil }
+    private var showsTerminal: Bool { !isCodex && tab == .terminal && background && code.openRef != nil }
 
     /// The session lives in iTerm and this Mac types into it (lane tty, CODE-TTY-8): the composer, photos and
     /// Interrupt as for a background session; Bring here and Type at the Mac in the bar's menu.
@@ -81,7 +82,7 @@ struct CodeSessionView: View {
             if showsTerminal, let r = code.openRef {
                 CodeTerminalPane(ref: r, granted: grant.normalizedForCode.contains(.codeTerminal))
                     .padding(.top, vSize == .compact ? 4 : 8).padding(.bottom, 8)
-            } else if tab == .terminal, !background {
+            } else if !isCodex, tab == .terminal, !background {
                 // A session living in a terminal app has no terminal Ferry can attach to until it runs in the
                 // background here (CODE-SAY-4): say so, and offer Bring here and Type at the Mac.
                 terminalAppPane.padding(.top, 12)
@@ -120,7 +121,7 @@ struct CodeSessionView: View {
                         }
                     } label: { Label("Session", systemImage: "ellipsis.circle") }
                     .accessibilityLabel("Session actions")
-                } else {
+                } else if !isCodex {
                 // Conversation or Terminal (figure 09): one bar button that shows the other side, so the switch takes
                 // no row of the page (review F8). The bar's only native two-way switch is a segmented control in its
                 // middle, which would take the session's title.
@@ -290,7 +291,7 @@ struct CodeSessionView: View {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private var accountWord: String? { code.showsAccounts ? code.openRef.map { code.accountName($0.account) } : nil }
+    private var accountWord: String? { (isCodex || code.showsAccounts) ? code.openRef.map { code.accountName($0.account) } : nil }
 
     /// Before iOS 26, under the bar: `Personal · Satr · Opus 5.5 · sync-p2p · Background`, the account too, since the
     /// bar has no subtitle there (review F20).
@@ -330,13 +331,14 @@ struct CodeSessionView: View {
                     if let note = code.startedNote {
                         CodeNotice(icon: "info.circle", text: Text(verbatim: note)).padding(.top, 12)
                     }
-                    if top.isEmpty, code.queued.isEmpty {
+                    if top.isEmpty, code.queued.isEmpty, code.pendingReplies.isEmpty {
                         Text("Nothing in this conversation yet.").font(Tok.sans(14)).foregroundStyle(palette.text).padding(.top, 20)
                     }
                     ForEach(top) { e in entry(e, kids: kids[e.id] ?? []) }
-                    ForEach(Array(code.queued.enumerated()), id: \.offset) { _, q in queuedReply(q) }
+                    ForEach(Array(code.queued.enumerated()), id: \.offset) { i, q in queuedReply(q, why: code.queuedReason(i)) }
                     working
                 }
+                ForEach(code.pendingReplies) { item in trackedReply(item) }
             }
             .padding(.top, 8).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -432,8 +434,78 @@ struct CodeSessionView: View {
     /// blocks' raised ink (review F22; tokens only).
     private var promptGround: Color { palette.isNight ? Tok.inkPressed : Tok.tint1 }
 
-    /// A reply Ferry Host holds until Claude's question is answered (CODE-SAY-1).
-    private func queuedReply(_ text: String) -> some View {
+    private func replyStatus(_ item: CodeModel.Reply) -> Text {
+        if item.uploading { return Text("Sending to the Mac") }
+        switch item.receipt.state {
+        case .previous: return Text("Waiting for the previous reply")
+        case .checking: return Text("Checking the session")
+        case .reconnecting: return Text("Checking again. Claude’s session list is unavailable.")
+        case .turn: return Text("Sends when Claude finishes this turn")
+        case .question: return Text("Waits until Claude's question is answered")
+        case .typing: return Text("Sends once no one is typing in that window at the Mac")
+        case .draft: return Text("Sends once Claude's prompt at the Mac is empty")
+        case .unclear: return Text("This could be a suggestion or a draft. Switch away from iTerm on the Mac so Ferry can check.")
+        case .sending: return Text("Entering your reply")
+        case .stopping: return Text("Stopping the reply")
+        case .confirming: return Text("Checking delivery")
+        case .cancelled: return Text("Cancelled before typing")
+        case .failed, .uncertain: return Text(verbatim: MacWords.local(item.receipt.message ?? "Delivery is unknown. Check the session before sending again."))
+        case .delivered: return Text("Delivered")
+        }
+    }
+
+    private func trackedReply(_ item: CodeModel.Reply) -> some View {
+        let state = item.receipt.state
+        let count = item.receipt.photos
+        return VStack(alignment: .leading, spacing: 6) {
+            Group {
+                if state == .uncertain { Text("Check the session") }
+                else if state.final { Text("Not sent") }
+                else { Text("Your reply") }
+            }
+            .textCase(.uppercase).font(Tok.sans(10, medium: true, fixed: true)).tracking(1.2).foregroundStyle(palette.quiet)
+            if !item.text.isEmpty {
+                Text(verbatim: item.text).font(Tok.sans(15.5)).foregroundStyle(palette.head).lineLimit(5).ownDirection(item.text)
+            }
+            if count > 0 {
+                Text(verbatim: CodeModel.photoCount(count)).font(Tok.sans(12)).foregroundStyle(palette.text)
+            }
+            replyStatus(item).font(Tok.sans(13)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
+            if state == .unclear, grant.contains(.apps) {
+                Button("Switch Mac to Finder") {
+                    Task {
+                        guard code.pendingReplies.contains(where: { $0.id == item.id && $0.receipt.state == .unclear }) else { return }
+                        do { _ = try await code.run(.activateApp(bundleID: "com.apple.finder")) }
+                        catch { typeFailure = CodeModel.message(error) }
+                    }
+                }
+                .buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+            }
+            if state.canCancel && !item.uploading {
+                Button("Cancel") { code.cancel(item) }
+                    .buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+            } else if state.final {
+                HStack(spacing: 8) {
+                    if item.hasOriginal {
+                        Button("Edit reply") { code.dismiss(item, restore: true) }
+                            .disabled(!code.draft.isEmpty || !code.photos.isEmpty || code.photosPreparing > 0 || code.saying)
+                    }
+                    Button("Dismiss") { code.dismiss(item, restore: false) }
+                }
+                .buttonStyle(LoomButtonStyle(kind: .line, height: 40))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tok.corner).stroke(palette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        .overlay(alignment: .leading) { Rectangle().fill(Tok.tint3).frame(width: 2) }
+        .padding(.top, 14).padding(.bottom, 6)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A reply Ferry Host holds (CODE-SAY-1, CODE-TTY-10), with why it waits: Claude's question, Claude's turn (lane
+    /// busy-fix: never worded as a question when there is none), or the prompt at the Mac.
+    private func queuedReply(_ text: String, why: CodeSayOutcome) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("You · queued").textCase(.uppercase)
                 .font(Tok.sans(10, medium: true, fixed: true)).tracking(1.2).foregroundStyle(palette.quiet)
@@ -442,7 +514,12 @@ struct CodeSessionView: View {
                 .ownDirection(text)
             HStack(spacing: 6) {
                 Icon(name: "clock", size: 13)
-                Text("Waits until Claude's question is answered")
+                switch why {
+                case .waitingTurn: Text("Sends when Claude finishes this turn")
+                case .waitingDraft: Text("Sends once Claude's prompt at the Mac is empty")
+                case .waitingTyping: Text("Sends once no one is typing in that window at the Mac")
+                default: Text("Waits until Claude's question is answered")
+                }
             }
             .font(Tok.sans(12)).foregroundStyle(palette.text).padding(.top, 2)
         }
@@ -646,7 +723,19 @@ struct CodeSessionView: View {
             } else if let n = code.controlNote {
                 CodeNotice(icon: "checkmark", text: Text(verbatim: n))
             }
-            if !background, !iTermTyping {
+            if isCodex {
+                if c?.state == .locked {
+                    quietField(icon: "lock", text: Text("The Mac is locked. Unlock it to reply."))
+                } else if info?.state == .needsYou {
+                    quietField(icon: "macbook", text: Text("Answer in Codex on the Mac."))
+                } else if info?.codexCanReply != true {
+                    quietField(icon: "macbook", text: Text("Reply in Codex on the Mac."))
+                } else if !grant.contains(.codexReply) {
+                    quietField(icon: "lock", text: Text("Allow Codex replies for this phone in Ferry Host settings."))
+                } else {
+                    replyField
+                }
+            } else if !background, !iTermTyping {
                 terminalApp
             } else if !grant.contains(.codeSteer) {
                 quietField(icon: "lock", text: Text("Replying needs Steer. Turn it on at the Mac."))
@@ -661,7 +750,6 @@ struct CodeSessionView: View {
     }
 
     private var composer: some View {
-        @Bindable var code = model.code
         let stopped = info?.state == .stopped
         return VStack(alignment: .leading, spacing: 8) {
             // One row, as figure 08 draws it: Commands, how careful, the model, Interrupt or stop (CODE-SAY-2, 3).
@@ -725,36 +813,41 @@ struct CodeSessionView: View {
             }
             if iTermTyping { ttyNotes }
             if !code.photos.isEmpty || code.photosPreparing > 0 { photoStrip }
-            HStack(alignment: .bottom, spacing: 8) {
-                if code.photosSupported { photoMenu }
-                TextField(iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude", text: $code.draft, axis: .vertical)
-                    .font(Tok.sans(15)).foregroundStyle(palette.head)
-                    .lineLimit(1...5)
-                    .focused($field)
-                    .disabled(code.saying)
-                    .padding(.vertical, 15)
-                Button { send() } label: {
-                    Group {
-                        if code.saying {
-                            WeaveIndicator(color: palette.onAccent, lineWidth: 1.3).frame(width: 24)
-                        } else {
-                            Icon(name: "arrow.up", size: 20)
-                        }
-                    }
-                    .foregroundStyle(palette.onAccent)
-                    .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.accent))
-                }
-                .buttonStyle(.plain)
-                .disabled(code.saying || !sendable)
-                .opacity(!sendable && !code.saying ? 0.4 : 1)
-                .padding(.bottom, 6)
-                .accessibilityLabel("Send to Claude")
-            }
-            .padding(.leading, code.photosSupported ? 4 : 14).padding(.trailing, 6)
-            .frame(minHeight: 52)
-            .glass()
+            replyField
         }
+    }
+
+    private var replyField: some View {
+        @Bindable var code = model.code
+        return HStack(alignment: .bottom, spacing: 8) {
+            if code.photosSupported { photoMenu }
+            TextField(isCodex ? "Reply to Codex" : (iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude"), text: $code.draft, axis: .vertical)
+                .font(Tok.sans(15)).foregroundStyle(palette.head)
+                .lineLimit(1...5)
+                .focused($field)
+                .disabled(code.saying)
+                .padding(.vertical, 15)
+            Button { send() } label: {
+                Group {
+                    if code.saying {
+                        WeaveIndicator(color: palette.onAccent, lineWidth: 1.3).frame(width: 24)
+                    } else {
+                        Icon(name: "arrow.up", size: 20)
+                    }
+                }
+                .foregroundStyle(palette.onAccent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: Tok.corner).fill(palette.accent))
+            }
+            .buttonStyle(.plain)
+            .disabled(code.saying || !sendable)
+            .opacity(!sendable && !code.saying ? 0.4 : 1)
+            .padding(.bottom, 6)
+            .accessibilityLabel(isCodex ? "Send to Codex" : "Send to Claude")
+        }
+        .padding(.leading, code.photosSupported ? 4 : 14).padding(.trailing, 6)
+        .frame(minHeight: 52)
+        .glass()
     }
 
     /// Send, asking first for a shell command typed into iTerm.
@@ -863,6 +956,7 @@ struct CodeSessionView: View {
 
     /// The Mac serves the palette and the quick controls (lane rest).
     private var controls: Bool {
+        if isCodex { return false }
         #if DEBUG
         if CodeFixture.active { return true }
         #endif
@@ -1007,7 +1101,9 @@ struct CodeSessionView: View {
     /// field when it can reply, Type at the Mac for a session in a terminal app; Ferry's Mac keyboard (which shows
     /// what it types) only when the session takes no typing here.
     private func keys() {
-        if showsTerminal, term.isOpen {
+        if isCodex {
+            field = info?.codexCanReply == true && grant.contains(.codexReply) && c?.state != .locked
+        } else if showsTerminal, term.isOpen {
             term.canvas?.toggleKeyboard()
         } else if !background, !iTermTyping {
             typeAtMac()

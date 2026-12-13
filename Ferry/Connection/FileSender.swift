@@ -54,7 +54,7 @@ final class FileSender {
     }
 
     private func run() async {
-        guard let c = AppModel.shared.connection, let welcome = c.welcome, let endpoint = c.endpoint else {
+        guard let c = AppModel.shared.connection, let welcome = c.welcome, c.endpoint != nil else {
             failAll(String(localized: "Not connected to the Mac."))
             return
         }
@@ -63,7 +63,7 @@ final class FileSender {
         let moved = { AppModel.shared.connection !== c || c.teardowns != generation }
         do {
             guard case .channelToken(let token) = try await c.run(.openBulk) else { return }
-            let link = TCPLink(endpoint: endpoint, serviceClass: .background)
+            guard let link = c.openLink(serviceClass: .background) else { throw CommandFailure(.failed, String(localized: "Not connected to the Mac.")) }
             let ch = try SecureChannel(link: link, side: .initiator(role: .bulk, remoteStatic: c.mac.publicKey),
                                        localStatic: AppModel.shared.identity, label: "ferry.phone.bulk")
             channel = ch

@@ -95,7 +95,7 @@ struct ClaudeEnvironment: Sendable {
     /// The plain `~/.claude` (Default, read and answer only) and every `~/.claude-<name>` that holds a sign-in.
     static func discoverAccounts() -> [ClaudeAccount] {
         let fm = FileManager.default
-        let names = UserDefaults.standard.dictionary(forKey: "codeAccountNames") as? [String: String] ?? [:]
+        let names = HostLane.defaults.dictionary(forKey: "codeAccountNames") as? [String: String] ?? [:]
         var list: [ClaudeAccount] = []
         let entries = (try? fm.contentsOfDirectory(atPath: home.path)) ?? []
         for e in entries.sorted() where e.hasPrefix(".claude-") {

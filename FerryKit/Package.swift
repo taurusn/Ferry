@@ -12,7 +12,7 @@ let package = Package(
         .testTarget(
             name: "FerryKitTests",
             dependencies: ["FerryKit"],
-            resources: [.copy("Resources/noise-vectors.json")]
+            resources: [.copy("Resources/noise-vectors.json"), .copy("Resources/s17")]
         ),
     ]
 )

@@ -89,6 +89,8 @@ public struct CodeSessionInfo: Codable, Sendable, Equatable, Identifiable {
     public var model: String?
     /// Where the work is (CODE-PROG-1 to 6) and the watchdog's word on it (CODE-WATCH-1 to 9); nil from older Macs.
     public var progress: CodeProgress?
+    /// True only for a loaded, addressable Codex thread. Missing or false is read-only.
+    public var codexCanReply: Bool?
 
     public init(account: String, sessionID: String, title: String, folder: String, branch: String?, kind: Kind, place: String,
                 state: CodeSessionState, waitingFor: String? = nil, latest: String? = nil, since: Date,
@@ -251,6 +253,8 @@ public struct CodeSnapshot: Codable, Sendable, Equatable {
     public var asks: [CodeAsk]
     /// Asks that left in the last minute, newest first, so an open card can say what happened to it.
     public var withdrawn: [CodeWithdrawal]
+    /// Added per connection only. Never included in push notifications or shared snapshots.
+    public var replies: [CodeReply]?
     public var at: Date
 
     public init(status: CodeStatus, sessions: [CodeSessionInfo] = [], asks: [CodeAsk] = [], withdrawn: [CodeWithdrawal] = [], at: Date) {

@@ -167,7 +167,18 @@ public enum TerminalTyping {
         while let last = lines.last, last.isEmpty { lines.removeLast() }
         lines = Array(lines.suffix(tailLines))
         guard let bottom = lines.lastIndex(where: isRule) else { return .blocked(obstacle(lines)) }
-        let footer = lines[(bottom + 1)...].map(String.init)
+        var footer = lines[(bottom + 1)...].map(String.init)
+        // Claude Code 2.1.330 draws the session's teammates under the footer ("⏺ main", "◯ name  what  idle"; lane
+        // new-session, 2026-11-21). Taken off before the footer is judged; anything under it that is not a teammate row
+        // (a selected row, a shell) fails closed.
+        switch agentsPanel(footer) {
+        case .none: break
+        case .panel(let start): footer = Array(footer[..<start])
+        case .invalid: return .blocked(footer.contains { $0.hasPrefix("❯ ") } ? .menu : obstacle(lines))
+        }
+        // The focus left the box for the footer's task pill or the panel ("enter to view tasks", "↑/↓ to select"):
+        // keys would not reach the box.
+        if footer.contains(where: { f in panelFocusWords.contains { f.lowercased().contains($0) } }) { return .blocked(.menu) }
         // A slash command's list under the box (2.1.325): "  ❯ /background (bg)   Send this session to the background".
         let command = commandList(footer)
         guard command != nil || (footer.count <= maxFooter && footer.contains(where: { f in footerWords.contains { f.lowercased().contains($0) } })) else {
@@ -201,6 +212,35 @@ public enum TerminalTyping {
         let hinted = footer.contains { f in emptyInputHints.contains { f.lowercased().contains($0) } }
         let suggestion = !shell && hinted && out.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return .prompt(PromptBox(lines: out, footer: command == nil ? footer : [], isSuggestion: suggestion, selectedCommand: command))
+    }
+
+    /// The agents panel under the footer: where it starts in the lines under the box's lower rule.
+    enum Panel: Equatable { case none, panel(start: Int), invalid }
+
+    /// At most this many teammate rows (and blank lines) in the panel.
+    static let maxPanel = 16
+
+    /// What Claude Code's footer says while the focus is in its task pill or the agents panel, not in the box.
+    static let panelFocusWords = ["enter to view", "↑/↓ to select"]
+
+    /// A teammate row: "  ⏺ main", "  ◯ sleeper  Start sleeper teammate   idle" (no `❯`: a selected row is a menu).
+    static func isAgentRow(_ l: String) -> Bool {
+        l.wholeMatch(of: /\s{0,4}[⏺◯●○◉◎◐◑◒◓]\s+\S.*/) != nil
+    }
+
+    /// The panel starts at the first teammate row after the footer's first line (with the blank lines before it), and
+    /// everything from there on must be teammate rows or blank lines.
+    static func agentsPanel(_ under: [String]) -> Panel {
+        guard under.count >= 2, let first = under.indices.dropFirst().first(where: { i in
+            isAgentRow(under[i]) || (under[i].hasPrefix("❯ ") && isAgentRow(String(under[i].dropFirst(2))))
+        }) else { return .none }
+        var start = first
+        while start > 1, under[start - 1].trimmingCharacters(in: .whitespaces).isEmpty { start -= 1 }
+        let rest = under[start...]
+        guard rest.count <= maxPanel, rest.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty || isAgentRow($0) }) else {
+            return .invalid
+        }
+        return .panel(start: start)
     }
 
     /// The selected row of Claude Code's command list under the box, as its name and aliases; nil when the lines
@@ -238,6 +278,8 @@ public enum TerminalTyping {
         case empty
         /// The very reading the last probe found to be the owner's draft: wait, and never probe his words again.
         case draft
+        /// The foreground pane has no reliable empty-input hint. Do not send a probe.
+        case unclear
         /// Text that may be a suggestion or a draft: probe, once every gate before the key has passed.
         case probe
     }
@@ -247,18 +289,18 @@ public enum TerminalTyping {
     /// `knownSuggestion` is the box's lines when a probe last found only a suggestion: the same reading again is still
     /// that suggestion (the writer goes round every gate once more after a probe, so the paste follows fresh reads).
     /// `current`: the session is iTerm's current one and iTerm is the front app, so the owner may be writing there right
-    /// now; an unclear box counts as his draft and gets no key (review F5).
+    /// now. An unclear box gets no key (review F5).
     public static func look(_ box: PromptBox, knownDraft: [String]?, knownSuggestion: [String]? = nil, current: Bool = false) -> BoxLook {
-        if box.isEmpty { return .empty }
         if let knownDraft, knownDraft == box.lines { return .draft }
-        if let knownSuggestion, knownSuggestion == box.lines { return .empty }
         // Claude Code never suggests these, so they are his words (lead decision on review F5): a slash command (its list
         // may show under the box), a shell command, a picture or pasted-text label.
         let t = box.text.trimmingCharacters(in: .whitespaces)
         if box.selectedCommand != nil || t.hasPrefix("/") || t.hasPrefix("!") || !imageLabels(t).isEmpty || !pastedLabels(t).isEmpty {
             return .draft
         }
-        if current { return .draft }
+        if box.isEmpty { return .empty }
+        if current { return .unclear }
+        if let knownSuggestion, knownSuggestion == box.lines { return .empty }
         return .probe
     }
 
@@ -437,9 +479,11 @@ public enum TerminalTyping {
     public struct HoldFacts: Equatable, Sendable {
         public var locked: Bool
         public var asking: Bool
-        /// A turn is running (gate 0): `claude agents` does not say idle.
+        /// A turn is running (gate 0): `CodeTurn.live` says `.turn`. Background shells or a subagent running between
+        /// turns are not a turn (lane busy-fix, spike S16).
         public var busy: Bool
         public var draft: Bool
+        public var unclear = false
         /// The session is iTerm's current one and iTerm is the front app.
         public var current: Bool
         /// Seconds since the last key-down on the Mac's own keyboard.
@@ -454,7 +498,7 @@ public enum TerminalTyping {
         }
     }
 
-    public enum Wait: String, Codable, Sendable, Equatable { case asking, busy, draft, typing }
+    public enum Wait: String, Codable, Sendable, Equatable { case asking, busy, draft, typing, unclear }
 
     public enum Hold: Equatable, Sendable {
         case go
@@ -470,6 +514,7 @@ public enum TerminalTyping {
         if f.busy { return .busy }
         if f.draft { return .draft }
         if f.current, f.keyboardQuiet < quietNeeded { return .typing }
+        if f.unclear { return .unclear }
         return nil
     }
 
@@ -504,6 +549,7 @@ public enum TerminalTyping {
         if f.current, f.keyboardQuiet < quietNeeded {
             return f.typingWaited >= typingLimit ? .fail(.typing) : .wait(.typing)
         }
+        if f.unclear { return f.waited >= queueLimit ? .fail(.unclear) : .wait(.unclear) }
         return .go
     }
 

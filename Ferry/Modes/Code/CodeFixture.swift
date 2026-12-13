@@ -29,6 +29,7 @@ enum CodeFixture {
 
     static var grant: Permissions {
         switch env["FERRY_CODE_GRANT"] {
+        case "tracked": [.codeAnswer, .codeSteer, .apps]
         case "answer": [.codeAnswer]
         case "none": []
         default: [.codeAnswer, .codeSteer, .codeTerminal]
@@ -52,7 +53,16 @@ enum CodeFixture {
             model.openFromList(s)
             if s.state == .needsYou, env["FERRY_CODE_OPEN"] == nil { model.closed() }
             switch env["FERRY_CODE_COMPOSER"] {
+            case "tracked":
+                if var snapshot = model.snapshot, let ref = model.openRef {
+                    let first = CodeSay(session: ref, text: "Check the route again.", replyID: UUID())
+                    let next = CodeSay(session: ref, text: "Check the route again.", photos: ["fixture"], replyID: UUID())
+                    snapshot.replies = [CodeReply(first, id: first.replyID!, state: .unclear),
+                                        CodeReply(next, id: next.replyID!, state: .previous)]
+                    model.apply(snapshot)
+                }
             case "queued": model.fixtureSeed(queued: ["Also log which route won, at info level, so the next stall is easy to read."])
+            case "turnwait": model.fixtureSeed(queued: ["Also log which route won, at info level, so the next stall is easy to read."], why: .waitingTurn)
             case "failed": model.fixtureSeed(draft: "Also log which route won.", failure: MacWords.local("The reply did not show in the conversation. Check the session before sending it again."))
             case "draft": model.fixtureSeed(draft: "Also log which route won, at info level.")
             default: break
@@ -244,10 +254,31 @@ extension CodeFixture {
                                                       facts: facts(ref.sessionID, now: now)))
         case .codeFollow:
             return .done
+        case .activateApp(bundleID: "com.apple.finder"):
+            if var snap = model.snapshot, let i = snap.replies?.firstIndex(where: { $0.state == .unclear }) {
+                snap.replies?[i].state = .draft
+                snap.replies?[i].revision += 1
+                model.apply(snap)
+            }
+            return .done
+        case .codeCancelReply(_, let id):
+            if var snap = model.snapshot, let i = snap.replies?.firstIndex(where: { $0.id == id }) {
+                snap.replies?[i].state = .cancelled
+                snap.replies?[i].revision += 1
+                model.apply(snap)
+            }
+            return .done
         case .codeSay(let say):
+            if let id = say.replyID, var snap = model.snapshot {
+                snap.replies = (snap.replies ?? []) + [CodeReply(say, id: id, state: .turn)]
+                model.apply(snap)
+                return .done
+            }
             switch env["FERRY_CODE_SAY"] {
             case "queued":
                 return .codeSaid(.queued)
+            case "turnwait":
+                return .codeSaid(say.turnWait == true ? .waitingTurn : .queued)
             case "queuedfail":
                 // Ferry Host held it, then gave up: an error note whose id starts with `ferry-` (lane c2-mac).
                 Task { @MainActor in

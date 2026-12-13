@@ -8,7 +8,7 @@ import FerryKit
 final class FileReceiver: @unchecked Sendable {
     /// The size cap from Ferry Host's settings (default 2 GB, PRD FILE-1).
     static var maxSize: UInt64 {
-        let v = UserDefaults.standard.integer(forKey: "maxFileSizeMB")
+        let v = HostLane.defaults.integer(forKey: "maxFileSizeMB")
         return UInt64(v > 0 ? v : 2048) * 1_048_576
     }
     static let maxConcurrent = 4

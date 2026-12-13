@@ -25,6 +25,8 @@ final class WindowManager {
     }
 
     private func present(_ w: NSWindow) {
+        // A lane's Debug host opens nothing on the owner's screen (HostLane); test hooks answer what it asks.
+        if HostLane.on { HostLog.write("lane: window \"\(w.title)\" not shown"); return }
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()
@@ -57,6 +59,7 @@ final class WindowManager {
     // MARK: Control pill (PRD HOST-3)
 
     func showPill(for session: String?) {
+        if HostLane.on { return }
         if pill == nil { pill = PillPanel() }
         pill?.show(for: session)
     }

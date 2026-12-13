@@ -28,6 +28,8 @@ final class HostController {
     var codeSessions = 0
     var codeNote: (text: String, at: Date)?
     var codeMac: CodeService.MacView?
+    /// The relay link (CONN-29), for Settings.
+    var relay: RelayClient.Status = .off
     /// Whether Ferry Host may send Apple Events to System Events (restart, shut down). Read off the main thread.
     var automation: AutomationState = .unknown
     /// macOS Automation for iTerm, so Ferry can type into Claude Code sessions that live there (lane tty, CODE-TTY-15).
@@ -43,8 +45,7 @@ final class HostController {
     private var permissionTimer: Timer?
 
     private init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Ferry Host", isDirectory: true)
+        let support = HostLane.support
         let claim = SingleInstance.claim(in: support)
         if claim == .elsewhere {
             // Another copy (a second build, or one started from the shell) is already running. Before this, the second
@@ -70,7 +71,8 @@ final class HostController {
             startupError = error.localizedDescription
             HostLog.write("start failed: \(error.localizedDescription)")
         }
-        hotkey = Hotkey { [weak self] in self?.togglePause() }
+        // A lane's Debug host leaves the owner's ⌃⌥⌘P to his own Ferry Host (HostLane).
+        if !HostLane.on { hotkey = Hotkey { [weak self] in self?.togglePause() } }
         if let core {
             focus.onFrontApp = { id, name in core.frontAppChanged(bundleID: id, name: name) }
             focus.onFocus = { field in
@@ -163,6 +165,8 @@ final class HostController {
         case .codeAnswered(let name, let text):
             codeNote = ("\(name) \(text)", Date())
             windows.pillActivity()
+        case .relay(let s):
+            relay = s
         }
     }
 
@@ -205,10 +209,29 @@ final class HostController {
             // Terminal needs Steer and Steer needs Answer (CODE-SET-5); turning one on turns on what it needs.
             if on, p == .codeSteer || p == .codeTerminal || p == .codeWhileLocked { phone.permissions.insert(.codeAnswer) }
             if on, p == .codeTerminal { phone.permissions.insert(.codeSteer) }
+            if on, p == .codexReply { phone.permissions.insert(.codexRead) }
             phone.permissions = phone.permissions.normalizedForCode
         }
         core?.permissionsChanged(phoneID: phone.id)
         phones = core?.trust.all ?? []
+    }
+
+    /// "Reach this Mac from away" (CONN-29): the relay link on or off.
+    var relayEnabled: Bool {
+        get { _ = relay; return RelayClient.enabled }
+        set {
+            HostLane.defaults.set(newValue, forKey: RelayClient.enabledKey)
+            core?.relaySettingsChanged()
+            HostLog.write("relay \(newValue ? "on" : "off") in Settings")
+        }
+    }
+
+    /// The relay's "host:port"; an address that does not read as one is not saved.
+    func setRelayAddress(_ text: String) -> Bool {
+        guard let c = RelayClient.Config(text) else { return false }
+        HostLane.defaults.set(c.text, forKey: RelayClient.addressKey)
+        core?.relaySettingsChanged()
+        return true
     }
 
     var startsAtLogin: Bool {
@@ -261,6 +284,19 @@ final class HostController {
             notice = "Ferry's hooks were removed. Everything else in the file is as it was."
         } catch {
             notice = error.localizedDescription
+        }
+    }
+
+    /// Answer at the Mac (lane new-session): the start runs in his own terminal, where Claude Code asks him.
+    func answerAtMac(_ a: CodeService.MacAnswer) {
+        guard let core else { return }
+        core.code.answerAtMac(a.id) { problem in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    HostController.shared.notice = problem ?? "Claude Code asks in the new terminal window. Your answer there starts the session."
+                    HostController.shared.codeMac = core.code.macView()
+                }
+            }
         }
     }
 
@@ -418,7 +454,7 @@ enum HostLog {
     nonisolated(unsafe) private static var handle: FileHandle? = {
         // Kept across launches so a drop can be explained after a restart; past 1 MB the old log moves to `.1`.
         let fm = FileManager.default
-        let url = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/Ferry Host.log")
+        let url = HostLane.log
         if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? UInt64, size > 1_048_576 {
             let old = url.appendingPathExtension("1")
             try? fm.removeItem(at: old)

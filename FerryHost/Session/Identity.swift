@@ -13,7 +13,7 @@ struct HostIdentity: Sendable {
     private static let account = "static-key"
 
     static func loadOrCreate() throws -> HostIdentity {
-        let defaults = UserDefaults.standard
+        let defaults = HostLane.defaults
         let hostID: String
         if let id = defaults.string(forKey: "hostID") {
             hostID = id

@@ -45,6 +45,8 @@ struct PairedMac: Codable, Identifiable, Equatable, Sendable {
     var pairedAt: Date
     /// Saved routes with their kind and history (PRD CONN-17). Nil in files from older builds.
     var routes: [SavedRoute]? = nil
+    /// The way to this Mac through the Ferry relay, while the Mac allows this phone from away (CONN-28).
+    var relay: RelayRoute? = nil
     var id: String { hostID }
 
     /// The saved routes, built from the plain addresses when an older build saved this Mac.

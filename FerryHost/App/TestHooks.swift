@@ -26,6 +26,17 @@ enum TestHooks {
                     host.togglePause()
                 case "stop":
                     host.stopSessions()
+                case let c where c.hasPrefix("render-menu:"):
+                    // Lane new-session: the menu drawn offscreen to a PNG (the Answer at the Mac rows), no window.
+                    let target = URL(fileURLWithPath: String(c.dropFirst(12)))
+                    host.codeMac = host.core?.code.macView()
+                    let r = ImageRenderer(content: MenuView().environment(host))
+                    r.scale = 2
+                    if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                       let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: target)
+                        HostLog.write("test rendered the menu to \(target.path)")
+                    }
                 case let c where c.hasPrefix("render-settings:"):
                     // Lane c4: Settings drawn offscreen to a PNG, so no window opens on the owner's screen.
                     // `render-settings:code:<png>` draws the Claude Code section instead (lane rest: the progress tool row),
@@ -81,9 +92,11 @@ enum TestHooks {
             if words.contains("steer") { want.insert(.codeSteer) }
             if words.contains("terminal") { want.insert(.codeTerminal) }
             if words.contains("locked") { want.insert(.codeWhileLocked) }
+            if words.contains("codex") { want.insert(.codexRead) }
+            if words.contains("reply") { want.insert(.codexReply) }
             let host = HostController.shared
             for phone in host.phones where phone.name == parts[0] {
-                for flag in [Permissions.codeAnswer, .codeSteer, .codeTerminal, .codeWhileLocked] {
+                for flag in [Permissions.codeAnswer, .codeSteer, .codeTerminal, .codeWhileLocked, .codexRead, .codexReply] {
                     host.setPermission(phone, flag, on: want.contains(flag))
                 }
                 HostLog.write("test code grant \(phone.name): \(parts[1])")

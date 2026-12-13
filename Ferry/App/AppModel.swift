@@ -210,6 +210,14 @@ final class AppModel {
         store.save(macs)
     }
 
+    /// The Mac's relay route as it says now (CONN-28); nil forgets it.
+    func noteRelay(_ route: RelayRoute?, hostID: String) {
+        guard let i = macs.firstIndex(where: { $0.hostID == hostID }), macs[i].relay != route else { return }
+        macs[i].relay = route
+        store.save(macs)
+        ConnectionLog.write("relay route \(route.map { "\($0.host):\($0.port)" } ?? "forgotten")")
+    }
+
     /// A session reached the Mac at this address: try it first next time (PRD CONN-17).
     func noteSuccess(address: String, hostID: String) {
         guard let i = macs.firstIndex(where: { $0.hostID == hostID }) else { return }

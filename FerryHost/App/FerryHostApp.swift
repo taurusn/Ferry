@@ -8,7 +8,8 @@ struct FerryHostApp: App {
     @State private var host = HostController.shared
 
     var body: some Scene {
-        MenuBarExtra {
+        // A lane's Debug host puts no second Ferry mark in the owner's menu bar (HostLane).
+        MenuBarExtra(isInserted: .constant(!HostLane.on)) {
             MenuView().environment(host)
         } label: {
             Image(nsImage: MarkImage.menuBar(filled: host.activeSession != nil))

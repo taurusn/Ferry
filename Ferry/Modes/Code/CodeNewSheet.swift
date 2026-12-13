@@ -25,10 +25,21 @@ struct CodeNewSheet: View {
     @State private var foldersFailure: String?
     @State private var choosingFolder = false
     @State private var folderQuery = ""
+    /// The folder search is active. Ended when a folder is picked: left active, iOS 26 kept its field floating over
+    /// the sheet after the picker closed, over Claude Code's question and its Cancel (lane new-session, 14:15).
+    @State private var folderSearching = false
     @State private var starting = false
     @State private var failure: String?
     /// The Mac refused a start in a folder the account has not trusted: the trust card shows its sentence.
     @State private var trust: (folder: String, message: String)?
+    /// Claude Code asked before it started (lane new-session, CODE-ASK-7): its own screen, for him to answer.
+    @State private var asking: CodeStartAsks?
+    @State private var askHint: CodeModel.SessionHint?
+    @State private var askCare: CodeCare?
+    /// How a start that asked ended without a session (his No, or Claude Code stopping), in the Mac's words.
+    @State private var askEnded: String?
+    /// Ferry's own test folders are listed too (off by default; the Mac's lanes leave many).
+    @State private var showTests = UserDefaults.standard.bool(forKey: "codeShowTestFolders")
     // Resume
     @State private var query = ""
     @State private var history: [CodePastSession]?
@@ -45,6 +56,14 @@ struct CodeNewSheet: View {
         return model.connection?.permissions ?? []
     }
     private var accounts: [CodeAccount] { code.snapshot?.status.accounts.filter(\.canStart) ?? [] }
+    /// Claude Code's question can be answered here: this phone has Terminal and the Mac starts in a terminal
+    /// (lane new-session). Otherwise a folder that needs an answer is refused, as before, with where to answer it.
+    private var canAnswer: Bool {
+        #if DEBUG
+        if CodeFixture.active { return grant.contains(.codeTerminal) }
+        #endif
+        return grant.normalizedForCode.contains(.codeTerminal) && (model.connection?.supportsStartIn ?? false)
+    }
     private var accountName: String { code.accountName(account) }
 
     var body: some View {
@@ -53,7 +72,9 @@ struct CodeNewSheet: View {
         NavigationStack {
             Group {
                 if let trust {
-                    CodeTrustCard(accountName: accountName, folder: trust.folder, message: trust.message) { self.trust = nil }
+                    CodeTrustCard(accountName: accountName, folder: trust.folder, message: trust.message, phoneWay: phoneWay) { self.trust = nil }
+                } else if let asking {
+                    askView(asking)
                 } else {
                     main
                 }
@@ -61,7 +82,7 @@ struct CodeNewSheet: View {
             .background(palette.raised)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if trust == nil {
+                if trust == nil, asking == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { code.newOpen = false } }
                     ToolbarItem(placement: .principal) {
                         Picker("Start", selection: $tab) {
@@ -79,11 +100,92 @@ struct CodeNewSheet: View {
                     .background(palette.raised)
                     .navigationTitle("Folder")
                     .navigationBarTitleDisplayMode(.inline)
-                    .searchable(text: $folderQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search folders, or type a path"))
-                    .onDisappear { folderQuery = "" }
+                    .searchable(text: $folderQuery, isPresented: $folderSearching, placement: .navigationBarDrawer(displayMode: .always),
+                                prompt: Text("Search folders, or type a path"))
+                    .onDisappear { folderQuery = ""; folderSearching = false }
             }
         }
         .task { setUp() }
+        .onChange(of: code.startDone) { _, d in
+            guard let d, let a = asking, d.terminalID == a.terminal.id else { return }
+            if let s = d.started {
+                code.terminal.hide()
+                asking = nil
+                code.started(s, hint: askHint ?? .init(title: "", folder: a.folder, place: "Background", background: true), asked: askCare)
+            } else {
+                askEnded = d.message ?? ClaudeStart.nothingStarted
+            }
+        }
+        // Closing the sheet while Claude Code asks hangs its start up on the Mac: nothing starts.
+        .onDisappear { if asking != nil { code.terminal.hide() } }
+    }
+
+    /// How this phone could answer Claude Code's question itself, when it cannot yet.
+    private var phoneWay: String? {
+        if canAnswer { return nil }
+        if !grant.normalizedForCode.contains(.codeTerminal) {
+            return String(localized: "Or turn on Terminal for this phone at the Mac (Ferry Host, Settings, Phones), then answer Claude Code's question here.")
+        }
+        return String(localized: "Or update Ferry Host on the Mac, then answer Claude Code's question here.")
+    }
+
+    // MARK: Claude Code asks (lane new-session, CODE-ASK-7)
+
+    /// Claude Code's own screen, its question for him: Ferry shows it and passes his keys, never answers.
+    private func askView(_ a: CodeStartAsks) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Eyebrow(text: "Claude Code asks")
+                Spacer()
+                CodeTag(text: code.accountName(a.account))
+            }
+            .padding(.top, 14)
+            Text(verbatim: CodeWords.isHome(a.folder) ? String(localized: "Home") : CodeWords.folderName(a.folder))
+                .font(Tok.serif(23)).foregroundStyle(palette.head).padding(.top, 6)
+            Text(askLine(a)).font(Tok.sans(13.5)).foregroundStyle(palette.text)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 10)
+            CodeTerminalPane(ref: nil, granted: true)
+                .environment(\.palette, .night)
+            VStack(spacing: 9) {
+                // The Mac's end (his No, Claude Code stopping), or the terminal's own (a lost link, a lock, Terminal
+                // turned off), which the pane does not draw over Claude Code's last screen (self-review F20).
+                if let ended = askEnded ?? terminalEnd {
+                    CodeNotice(icon: "info.circle", text: Text(verbatim: MacWords.local(ended)))
+                    Button("Back") {
+                        code.terminal.hide()
+                        asking = nil
+                        askEnded = nil
+                    }
+                    .buttonStyle(LoomButtonStyle(kind: .line, height: 50))
+                } else {
+                    Button("Cancel the start") {
+                        code.terminal.hide()
+                        asking = nil
+                    }
+                    .buttonStyle(LoomButtonStyle(kind: .line, height: 50))
+                    .accessibilityHint("Hangs up Claude Code on the Mac; nothing starts")
+                }
+            }
+            .padding(.top, 10).padding(.bottom, 8)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var terminalEnd: String? {
+        if case .ended(let why) = code.terminal.phase { return why }
+        return nil
+    }
+
+    private func askLine(_ a: CodeStartAsks) -> String {
+        let name = code.accountName(a.account)
+        switch a.question {
+        case .home:
+            return String(localized: "Claude Code asks whether \(name) trusts your home folder, for this session only. Read it, choose with ↑ and ↓, then press ⏎. Ferry never answers for you.")
+        case .trust:
+            return String(localized: "Claude Code asks whether \(name) trusts this folder. Read it, choose with ↑ and ↓, then press ⏎. Ferry never answers for you.")
+        case .other:
+            return String(localized: "Claude Code is asking something before it starts. Read it and answer with the keys below. Ferry never answers for you.")
+        }
     }
 
     // MARK: The sheet
@@ -140,9 +242,8 @@ struct CodeNewSheet: View {
                         .accessibilityLabel(Text("Starts as \(launchLine)"))
                     if let reason { why(icon: "checkmark", Text(verbatim: reason)).padding(.top, 7) }
                     folderField.padding(.top, 4)
-                    if untrusted {
-                        CodeNotice(icon: "lock", text: Text("\(accountName) has not trusted this folder yet, so Claude Code would not start there. Trust it once at the Mac, or pick a folder it trusts."))
-                            .padding(.top, 10)
+                    if asksFirst {
+                        asksNotice.padding(.top, 10)
                     }
                     promptBox.padding(.top, 14)
                     Eyebrow(text: "How careful").padding(.top, 18)
@@ -291,16 +392,40 @@ struct CodeNewSheet: View {
         let request = CodeNewSession(account: account, folder: folder, prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
                                      name: trimmedName.isEmpty ? nil : trimmedName, model: modelAlias, care: care)
         let asked = care
+        let hint = CodeModel.SessionHint(title: request.name ?? request.prompt, folder: request.folder, place: "Background", background: true)
         Task {
             do {
-                // `claude --bg`, then the Mac finds its session id: allow it time.
-                let v = try await code.run(.codeNew(request), timeout: 45)
+                // `claude --bg`, then the Mac finds its session id: allow it time. In a terminal when Claude Code's
+                // question can be answered here (lane new-session).
+                let v: ReplyValue
+                if canAnswer {
+                    let size = code.terminal.size
+                    code.terminal.expectStart(size: size)
+                    code.startDone = nil
+                    v = try await code.run(.codeStartIn(CodeStartIn(new: request, size: size)), timeout: ClaudeStart.phoneWait)
+                } else {
+                    v = try await code.run(.codeNew(request), timeout: ClaudeStart.phoneWait)
+                }
                 starting = false
-                guard case .codeStarted(let s) = v else { return }
-                code.started(s, hint: .init(title: request.name ?? request.prompt, folder: request.folder, place: "Background", background: true),
-                             asked: asked)
+                switch v {
+                case .codeStarted(let s):
+                    code.terminal.endStart()
+                    code.started(s, hint: hint, asked: asked)
+                case .codeStartAsks(let a):
+                    code.terminal.adopt(a.terminal)
+                    // The sheet was closed while the start was on its way: hang it up, so no `claude --bg` waits on
+                    // the Mac for an answer nobody can give (self-review F1).
+                    guard code.newOpen else { code.terminal.hide(); return }
+                    askHint = hint
+                    askCare = asked
+                    askEnded = nil
+                    asking = a
+                default:
+                    code.terminal.endStart()
+                }
             } catch {
                 starting = false
+                code.terminal.endStart()
                 let m = CodeModel.message(error)
                 if Self.isTrust(error) { trust = (request.folder, m) } else { failure = m }
             }
@@ -352,10 +477,11 @@ struct CodeNewSheet: View {
         return paths.lazy.compactMap(CodeWords.home(of:)).first ?? "~"
     }
 
-    /// The folder this account used last, never Home: Claude Code trusts the home folder one session at a time, so
-    /// a session started from the phone can never run there (lane c2-mac). Nil when the account has no other folder.
+    /// Where the sheet starts for this account (lane new-session): its newest trusted folder, so nothing is asked;
+    /// when it trusts none (Personal, whose launch is the home folder), its newest folder, if Claude Code's question
+    /// can be answered here; never one of Ferry's test folders.
     private func defaultFolder(for id: String) -> String? {
-        (folders[id] ?? []).filter { !CodeWords.isHome($0.path) }.max { $0.lastUsed < $1.lastUsed }?.path
+        ClaudeStart.defaultFolder(folders[id] ?? [], account: id, home: home, canAnswer: canAnswer)
     }
 
     static let homeReason = String(localized: "Claude Code trusts the home folder one session at a time; pick a project folder.")
@@ -364,11 +490,35 @@ struct CodeNewSheet: View {
         !(folders[id] ?? []).contains { $0.trusted == true }
     }
 
-    /// The chosen folder is one this account has not trusted, said before Start (CODE-NEW-5).
-    private var untrusted: Bool {
-        guard let folder, foldersLoaded, !CodeWords.isHome(folder) else { return false }
-        if let f = folders[account]?.first(where: { $0.path == folder }) { return f.trusted == false }
+    /// Claude Code will ask before it starts in the chosen folder: the home folder always, or a folder this account
+    /// has not trusted. Said before Start (CODE-NEW-5).
+    private var asksFirst: Bool {
+        guard let folder, foldersLoaded else { return false }
+        if CodeWords.isHome(folder) { return true }
+        if let t = trusts(folder) { return !t }
         return trustsNothing(account)
+    }
+
+    /// Whether the chosen account trusts this folder, from any account's row the Mac sent; nil when unknown.
+    private func trusts(_ path: String) -> Bool? {
+        if CodeWords.isHome(path) { return false }
+        let rows = (folders[account] ?? []).filter { $0.path == path } + folders.values.flatMap { $0 }.filter { $0.path == path }
+        return rows.lazy.compactMap { ClaudeStart.trusts(account, $0) }.first
+    }
+
+    private var asksNotice: some View {
+        let home = folder.map(CodeWords.isHome) ?? false
+        return Group {
+            if canAnswer {
+                CodeNotice(icon: "info.circle",
+                           text: home ? Text("Claude Code asks about the home folder at every start. You answer it here, on the phone, before the session starts.")
+                                      : Text("Claude Code will ask whether \(accountName) trusts this folder before it starts. You answer it here, on the phone."))
+            } else {
+                CodeNotice(icon: "lock",
+                           text: home ? Text("Claude Code asks about the home folder at every start, and this phone cannot show the question yet. Turn on Terminal for this phone at the Mac, or answer it at the Mac.")
+                                      : Text("\(accountName) has not trusted this folder yet, so Claude Code asks first, and this phone cannot show the question yet. Turn on Terminal for this phone at the Mac, or pick a folder it trusts."))
+            }
+        }
     }
 
     private func pick(account id: String) {
@@ -381,6 +531,7 @@ struct CodeNewSheet: View {
     private func pick(folder path: String, ranBy: String?) {
         folder = path
         folderPicked = true
+        folderSearching = false
         choosingFolder = false
         folderQuery = ""
         let names = Set(accounts.map(\.id))
@@ -405,10 +556,11 @@ struct CodeNewSheet: View {
         UserDefaults.standard.set(map, forKey: "codeFolderAccounts")
     }
 
-    /// Every account's folders in one list, each under the account that ran there last, newest first.
-    private var recent: [CodeFolder] {
+    /// Every account's folders in one list, each under the account that ran there last, newest first; Ferry's own
+    /// test folders apart (lane new-session: the Mac's lanes leave many, and they are noise in his list).
+    private func listed(tests: Bool) -> [CodeFolder] {
         var newest: [String: CodeFolder] = [:]
-        for f in folders.values.flatMap({ $0 }) where !CodeWords.isHome(f.path) {
+        for f in folders.values.flatMap({ $0 }) where !CodeWords.isHome(f.path) && ClaudeStart.isTestFolder(f.path, home: home) == tests {
             if let have = newest[f.path], have.lastUsed >= f.lastUsed { continue }
             newest[f.path] = f
         }
@@ -417,6 +569,9 @@ struct CodeNewSheet: View {
             .filter { q.isEmpty || $0.path.localizedCaseInsensitiveContains(q) }
             .sorted { $0.lastUsed > $1.lastUsed }
     }
+
+    private var recent: [CodeFolder] { listed(tests: false) }
+    private var testFolders: [CodeFolder] { listed(tests: true) }
 
     /// Who ran a session in Home last, for its tag.
     private var homeFolder: CodeFolder? {
@@ -431,25 +586,38 @@ struct CodeNewSheet: View {
         return nil
     }
 
+    /// The row's line about the chosen account's trust: whether Claude Code asks first there.
+    private func trustNote(_ path: String) -> String? {
+        if CodeWords.isHome(path) {
+            return canAnswer ? String(localized: "Claude Code asks about it at every start; you answer on the phone.") : nil
+        }
+        guard trusts(path) == false else { return nil }
+        return String(localized: "Claude Code asks first in \(accountName)")
+    }
+
     private var folderPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let p = typedPath {
                         folderRow(icon: "plus", title: CodeWords.folderName(p), sub: CodeWords.shortPath(p), account: nil, when: nil,
-                                  disabledReason: CodeWords.isHome(p) ? Self.homeReason : nil) {
+                                  note: trustNote(p), disabledReason: CodeWords.isHome(p) && !canAnswer ? Self.homeReason : nil) {
                             pick(folder: p, ranBy: nil)
                         }
                     }
                     groupHeader("Recent").padding(.top, 14)
                     if folderQuery.isEmpty, let h = homeFolder {
-                        // Home stays in the list, so it is clear why it cannot be picked.
+                        // Home stays in the list: picked when Claude Code's question can be answered here (his
+                        // Personal launch), else greyed with the reason.
                         folderRow(icon: "house", title: String(localized: "Home"), sub: "~", account: h.account, when: h.lastUsed,
-                                  disabledReason: Self.homeReason) {}
+                                  note: trustNote(h.path), disabledReason: canAnswer ? nil : Self.homeReason) {
+                            // Both accounts run in Home: the account stays as chosen.
+                            pick(folder: h.path, ranBy: nil)
+                        }
                     }
                     ForEach(recent) { f in
                         folderRow(icon: "folder", title: CodeWords.folderName(f.path), sub: CodeWords.parentPath(f.path),
-                                  account: f.account, when: f.lastUsed) { pick(folder: f.path, ranBy: f.account) }
+                                  account: f.account, when: f.lastUsed, note: trustNote(f.path)) { pick(folder: f.path, ranBy: f.account) }
                     }
                     if !foldersLoaded {
                         HStack(spacing: 10) {
@@ -459,9 +627,29 @@ struct CodeNewSheet: View {
                         .padding(.top, 16)
                     } else if let f = foldersFailure {
                         CodeFailLine(text: f).padding(.top, 12)
-                    } else if recent.isEmpty, !folderQuery.isEmpty, typedPath == nil {
-                        Text("No folder matches. Type a path that starts with ~/ to use another one.")
-                            .font(Tok.sans(13)).foregroundStyle(palette.text).padding(.top, 14)
+                    } else {
+                        if recent.isEmpty, testFolders.isEmpty, !folderQuery.isEmpty, typedPath == nil {
+                            Text("No folder matches. Type a path that starts with ~/ to use another one.")
+                                .font(Tok.sans(13)).foregroundStyle(palette.text).padding(.top, 14)
+                        }
+                        let tests = testFolders
+                        if !tests.isEmpty {
+                            Toggle(isOn: Binding(get: { showTests }, set: { on in
+                                showTests = on
+                                UserDefaults.standard.set(on, forKey: "codeShowTestFolders")
+                            })) {
+                                Text("Show Ferry's test folders (\(tests.count))").font(Tok.sans(14)).foregroundStyle(palette.text)
+                            }
+                            .tint(palette.isNight ? Tok.paper : Tok.ink)
+                            .padding(.top, 18)
+                            if showTests {
+                                groupHeader("Test folders").padding(.top, 10)
+                                ForEach(tests) { f in
+                                    folderRow(icon: "folder", title: CodeWords.folderName(f.path), sub: CodeWords.parentPath(f.path),
+                                              account: f.account, when: f.lastUsed, note: trustNote(f.path)) { pick(folder: f.path, ranBy: f.account) }
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, 20)
@@ -479,8 +667,8 @@ struct CodeNewSheet: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func folderRow(icon: String, title: String, sub: String, account: String?, when: Date?, disabledReason: String? = nil,
-                           action: @escaping () -> Void) -> some View {
+    private func folderRow(icon: String, title: String, sub: String, account: String?, when: Date?, note: String? = nil,
+                           disabledReason: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Icon(name: icon, size: 17).foregroundStyle(palette.isNight ? Tok.paper : Tok.ink)
@@ -495,6 +683,9 @@ struct CodeNewSheet: View {
                     if let disabledReason {
                         Text(verbatim: disabledReason).font(Tok.sans(12.5)).foregroundStyle(palette.text)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 3)
+                    } else if let note {
+                        Text(verbatim: note).font(Tok.sans(12.5)).foregroundStyle(palette.text)
+                            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                 }
                 Spacer(minLength: 6)
@@ -508,7 +699,7 @@ struct CodeNewSheet: View {
                 }
             }
             .frame(minHeight: 60)
-            .padding(.vertical, disabledReason == nil ? 0 : 6)
+            .padding(.vertical, disabledReason == nil && note == nil ? 0 : 6)
             .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
             .contentShape(Rectangle())
         }
@@ -621,12 +812,35 @@ struct CodeNewSheet: View {
         historyFailure = nil
         Task {
             do {
-                let v = try await code.run(.codeResume(p.session), timeout: 45)
+                // In a terminal when Claude Code's question can be answered here: Personal's sessions live in the home
+                // folder, which Claude Code asks about at every start (lane new-session).
+                let v: ReplyValue
+                if canAnswer {
+                    let size = code.terminal.size
+                    code.terminal.expectStart(size: size)
+                    code.startDone = nil
+                    v = try await code.run(.codeStartIn(CodeStartIn(resume: p.session, size: size)), timeout: ClaudeStart.phoneWait)
+                } else {
+                    v = try await code.run(.codeResume(p.session), timeout: ClaudeStart.phoneWait)
+                }
                 resuming = nil
-                guard case .codeStarted(let s) = v else { return }
-                code.started(s, hint: hint, asked: nil)
+                switch v {
+                case .codeStarted(let s):
+                    code.terminal.endStart()
+                    code.started(s, hint: hint, asked: nil)
+                case .codeStartAsks(let a):
+                    code.terminal.adopt(a.terminal)
+                    guard code.newOpen else { code.terminal.hide(); return }
+                    askHint = hint
+                    askCare = nil
+                    askEnded = nil
+                    asking = a
+                default:
+                    code.terminal.endStart()
+                }
             } catch {
                 resuming = nil
+                code.terminal.endStart()
                 let m = CodeModel.message(error)
                 if Self.isTrust(error) { trust = (p.folder, m) } else { historyFailure = m }
             }

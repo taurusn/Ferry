@@ -49,14 +49,23 @@ final class HostServer: @unchecked Sendable {
             onAdvertising(.starting)
             do {
                 let l: NWListener
-                if let p = NWEndpoint.Port(rawValue: wantedPort()), let fixed = try? NWListener(using: TCPLink.parameters(), on: p) {
+                if HostLane.on {
+                    // A lane's Debug host: loopback only, its own port, no Bonjour, so no phone but the simulator
+                    // pointed at it (`-FerryTestEndpoint`) ever finds it (HostLane).
+                    let p = TCPLink.parameters()
+                    p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: HostLane.port) ?? 47_811)
+                    p.includePeerToPeer = false
+                    l = try NWListener(using: p)
+                } else if let p = NWEndpoint.Port(rawValue: wantedPort()), let fixed = try? NWListener(using: TCPLink.parameters(), on: p) {
                     l = fixed
                 } else {
                     choice = .any
                     l = try NWListener(using: TCPLink.parameters())
                 }
-                l.service = NWListener.Service(name: serviceName, type: HostServer.serviceType,
-                                               txtRecord: NWTXTRecord(["v": "\(ferryProtocolVersion)", "id": String(identity.hostID.prefix(8))]))
+                if !HostLane.on {
+                    l.service = NWListener.Service(name: serviceName, type: HostServer.serviceType,
+                                                   txtRecord: NWTXTRecord(["v": "\(ferryProtocolVersion)", "id": String(identity.hostID.prefix(8))]))
+                }
                 l.serviceRegistrationUpdateHandler = { [weak self] change in
                     if case .add = change { self?.onAdvertising(.advertising) }
                 }
@@ -67,8 +76,8 @@ final class HostServer: @unchecked Sendable {
                         self.failures = 0
                         let port = l.port?.rawValue ?? 0
                         self.current.withLock { $0 = port }
-                        if self.choice != .fixed, port != 0 {
-                            UserDefaults.standard.set(Int(port), forKey: HostServer.savedPortKey)
+                        if self.choice != .fixed, port != 0, !HostLane.on {
+                            HostLane.defaults.set(Int(port), forKey: HostServer.savedPortKey)
                             // A listener built again later (after a failure) asks for this same port.
                             self.choice = .saved
                         }
@@ -104,7 +113,7 @@ final class HostServer: @unchecked Sendable {
         switch choice {
         case .fixed: return HostServer.defaultPort
         case .saved:
-            let saved = UserDefaults.standard.integer(forKey: HostServer.savedPortKey)
+            let saved = HostLane.defaults.integer(forKey: HostServer.savedPortKey)
             if saved > 0, saved <= Int(UInt16.max), UInt16(saved) != HostServer.defaultPort { return UInt16(saved) }
             choice = .any
             return 0

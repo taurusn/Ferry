@@ -158,8 +158,15 @@ final class CodeControls: @unchecked Sendable {
                 return done(.failure(CommandFailure(.failed, "Could not find this session's terminal on the Mac.")))
             }
             // The reply guard (CODE-SAY-1): nothing is typed while Claude asks something.
-            if ctx.holds(ref) || CodeRunner.waiting(e) {
+            let now = CodeRunner.live(e, ref, account)
+            if ctx.holds(ref) || now == .asking {
                 return done(.failure(CommandFailure(.busy, "Claude is asking something in that window. Answer it first, then bring the session here.")))
+            }
+            // Between turns with background shells or a subagent still running (spike S16): what `/bg` does to them was
+            // not measured, so Bring here keeps waiting for them, in their own words (lane busy-fix, the careful choice).
+            if now == .rest, CodeRunner.listSaysBusy(e) {
+                HostLog.write("\(tag) not now: background work still runs in the session")
+                return done(.failure(CommandFailure(.busy, ITermWriter.Say.bringBackground)))
             }
             let url = Transcripts.find(sessionID: ref.sessionID, in: account)
             let mark = url.map(CodeRunner.size) ?? 0
@@ -169,7 +176,7 @@ final class CodeControls: @unchecked Sendable {
             let target = ITermWriter.Target(ref: ref, account: account, pid: pid, tty: "/dev/\(tty)")
             // Claude at rest, nothing asked, no draft, nobody typing, or it fails at once (lead decision on review F2); Steer
             // and the lock are checked again right before each key.
-            let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { CodeRunner.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+            let checks = CodeRunner.checks(ref, account, ctx, allowed: allowed)
             if case .failure(let f) = ITermWriter.shared.type(target, text: "/bg", checks: checks, mode: .failAtOnce) {
                 HostLog.write("\(tag) failed: \(f.message)")
                 return done(.failure(f))
@@ -262,7 +269,7 @@ final class CodeControls: @unchecked Sendable {
                 if c.model != nil || c.effort != nil { return done(.failure(CommandFailure(.unsupported, ITermWriter.Say.modelCommand))) }
                 guard let mode = c.mode else { return done(.success(.codeControlled(CodeControlled()))) }
                 if let why = allowed() { return done(.failure(CommandFailure(.notPermitted, why))) }
-                let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { CodeRunner.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+                let checks = CodeRunner.checks(ref, account, ctx, allowed: allowed)
                 switch ITermWriter.shared.cycleMode(target, to: mode, checks: checks) {
                 case .success(let m):
                     ctx.changed(account.id)
@@ -276,10 +283,11 @@ final class CodeControls: @unchecked Sendable {
             guard e["kind"] as? String == "background", let bgID = e["id"] as? String else {
                 return done(.failure(CommandFailure(.unsupported, "This session lives in a terminal app. Type at the Mac, or bring it here.")))
             }
-            if ctx.holds(ref) || CodeRunner.waiting(e) {
+            let now = CodeRunner.live(e, ref, account)
+            if ctx.holds(ref) || now == .asking {
                 return done(.failure(CommandFailure(.busy, "Claude is asking you something. Answer it first.")))
             }
-            if c.model != nil || c.effort != nil, CodeRunner.working(e) {
+            if c.model != nil || c.effort != nil, now == .turn {
                 return done(.failure(CommandFailure(.busy, "Claude is working. Switch the model when the turn ends, or interrupt it first.")))
             }
             if let why = allowed() { return done(.failure(CommandFailure(.notPermitted, why))) }

@@ -85,7 +85,7 @@ final class ITermWriter: @unchecked Sendable {
         lock.lock(); generations[key(ref), default: 0] += 1; cancelWhy[key(ref)] = why; lock.unlock()
     }
 
-    private func generation(_ ref: CodeSessionRef) -> Int { lock.lock(); defer { lock.unlock() }; return generations[key(ref)] ?? 0 }
+    func generation(_ ref: CodeSessionRef) -> Int { lock.lock(); defer { lock.unlock() }; return generations[key(ref)] ?? 0 }
 
     private func cancelled(_ ref: CodeSessionRef, since g: Int) -> String? {
         lock.lock(); defer { lock.unlock() }
@@ -98,12 +98,15 @@ final class ITermWriter: @unchecked Sendable {
         static let typingWait = "Waiting: someone is typing in that window at the Mac."
         static let typingFail = "Someone kept typing in that window at the Mac, so the reply was not sent."
         static let draftWait = "You left words in Claude's prompt at the Mac."
+        static let unclear = "Ferry could not verify the Mac prompt. Switch away from iTerm and try again."
         static let draftFail = "Your words stayed in Claude's prompt at the Mac, so the reply was not sent."
         static let askingFail = "Claude was still asking something after 2 minutes, so the reply was not sent."
         static let busyFail = "Claude was still working after 10 minutes, so the reply was not sent."
         static let busyMode = "Claude is working. Change the mode when the turn ends."
         static let bringBusy = "Claude is working. Bring here when it finishes, or Interrupt first."
         static let bringAsking = "Claude is asking something in that window. Answer it first, then bring the session here."
+        /// Lane busy-fix: the turn is over but background shells or a subagent still run in the session.
+        static let bringBackground = "Background work is still running in that session. Bring it here once that ends."
         static let cantSee = "Ferry can't see Claude's prompt in that iTerm window. Bring here or Type at the Mac."
         static let editor = "An editor is open in that window. Close it at the Mac, then try again."
         static let menu = "A menu is open in that window. Close it at the Mac, then try again."
@@ -230,12 +233,21 @@ final class ITermWriter: @unchecked Sendable {
 
     /// What the writer needs from the runner for one action, read fresh each time.
     struct Checks {
+        var ticket: CodeReplyTicket?
+        var generation: Int?
+        var willEnter: (() -> Void)?
         /// Gate 5: Ferry holds a question for this session (in memory, no I/O).
         var holds: () -> Bool
         /// Gate 5's second half, gate 0 and the two-windows check: a fresh `claude agents` read (nil when it failed).
         var rows: () -> [[String: Any]]?
         /// Gate 6: nil while the phone may steer and the Mac is unlocked.
         var allowed: () -> String?
+        /// Gates 0 and 5 from a fresh row (lane busy-fix, spike S16): asking, in a turn, or at rest. Background work
+        /// between turns is rest. The runner reads Claude Code's session file and the transcript (`CodeRunner.live`);
+        /// without them, the list alone, as careful as before.
+        var live: ([String: Any]) -> CodeTurn.Live = {
+            CodeTurn.live(status: $0["status"] as? String, state: $0["state"] as? String, file: nil, transcript: nil)
+        }
     }
 
     /// The session's place in iTerm, by the Claude process's tty.
@@ -305,12 +317,7 @@ final class ITermWriter: @unchecked Sendable {
     }
     #endif
 
-    enum Waiting: Sendable {
-        case asking, busy, draft, typing
-        init(_ w: TerminalTyping.Wait) {
-            switch w { case .asking: self = .asking; case .busy: self = .busy; case .draft: self = .draft; case .typing: self = .typing }
-        }
-    }
+    typealias Waiting = TerminalTyping.Wait
 
     /// Bring here fails at once on any reason to wait (lead decision on review F2); replies wait.
     enum Mode { case wait, failAtOnce }
@@ -322,7 +329,7 @@ final class ITermWriter: @unchecked Sendable {
         var knownDraft: [String]?
         var knownSuggestion: [String]?
         var probes = 0
-        var told: Set<String> = []
+        var told: Waiting?
     }
 
     enum Look { case go(TerminalTyping.PromptBox), probe(TerminalTyping.PromptBox), wait(Waiting), fail(Fail) }
@@ -336,7 +343,8 @@ final class ITermWriter: @unchecked Sendable {
         if mine.count > 1 { return .fail(Fail(.busy, Say.twoWindows)) }
         // A session missing from the list is not "busy" (review F34).
         guard let row = mine.first else { return .fail(Fail(.notFound, Say.notRunningHere)) }
-        let busy = CodeRunner.working(row)
+        let live = c.live(row)
+        let busy = live == .turn
         let screen: String
         switch readScreen(t, &p) {
         case .success(let x): screen = x
@@ -348,16 +356,18 @@ final class ITermWriter: @unchecked Sendable {
         case .prompt(let b): box = b
         case .blocked(let o): obstacle = o
         }
-        let asking = c.holds() || CodeRunner.waiting(row) || obstacle == .dialog
+        let asking = c.holds() || live == .asking || obstacle == .dialog
         // The screen gate is judged at rest, at the moment of writing; while Claude works or asks, any screen means the
         // reply waits (review F4).
         if let o = obstacle, o != .dialog, !busy, !asking { return .fail(Self.obstacleFailure(o)) }
         if box?.vim == true { return .fail(Fail(.unsupported, Say.vim)) }
-        let current = (try? channel.isCurrent(p).get()) ?? false
+        let current = (try? channel.isCurrent(p).get()) ?? true
+        if current { s.knownSuggestion = nil }
         var lk = TerminalTyping.BoxLook.empty
         if !allowDraft, let box { lk = TerminalTyping.look(box, knownDraft: s.knownDraft, knownSuggestion: s.knownSuggestion, current: current) }
-        if lk == .probe, s.probes >= TerminalTyping.probeLimit { lk = .draft }
+        if lk == .probe, s.probes >= TerminalTyping.probeLimit { return .fail(Fail(.busy, Say.unclear)) }
         var facts = TerminalTyping.HoldFacts(asking: asking, busy: busy, draft: lk == .draft, current: current, keyboardQuiet: Self.keyboardQuiet())
+        facts.unclear = lk == .unclear
         let reason = TerminalTyping.reason(facts)
         let waited = s.clock.tick(reason, at: Date())
         facts.waited = waited
@@ -366,6 +376,7 @@ final class ITermWriter: @unchecked Sendable {
             switch reason {
             case .busy: return .fail(Fail(.busy, Say.bringBusy))
             case .asking: return .fail(Fail(.busy, Say.bringAsking))
+            case .unclear: return .fail(Fail(.busy, Say.unclear))
             case .draft: return .fail(Fail(.busy, Say.draftWait))
             case .typing: return .fail(Fail(.busy, Say.typingFail))
             }
@@ -374,11 +385,12 @@ final class ITermWriter: @unchecked Sendable {
         case .go:
             guard let box else { return .fail(Fail(.unsupported, Say.cantSee)) }
             return lk == .probe ? .probe(box) : .go(box)
-        case .wait(let w): return .wait(Waiting(w))
+        case .wait(let w): return .wait(w)
         case .fail(let w):
             switch w {
             case .asking: return .fail(Fail(.timedOut, Say.askingFail))
             case .busy: return .fail(Fail(.timedOut, Say.busyFail))
+            case .unclear: return .fail(Fail(.timedOut, Say.unclear))
             case .draft: return .fail(Fail(.timedOut, Say.draftFail))
             case .typing: return .fail(Fail(.busy, Say.typingFail))
             case nil: return .fail(Fail(.locked, "The Mac is locked. Unlock it to reply."))
@@ -386,18 +398,19 @@ final class ITermWriter: @unchecked Sendable {
         }
     }
 
-    /// Looks until the gates say go (or probe), telling the phone each reason to wait once. Holds no lock.
+    /// Looks until the gates say go (or probe), reporting every change of reason. Holds no lock.
     private func waitForGates(_ t: Target, _ p: inout ITermChannel.Place, _ c: Checks, _ s: inout GateState, generation g: Int,
                               allowDraft: Bool = false, mode: Mode = .wait,
                               notify: (Waiting) -> Void) -> Result<(box: TerminalTyping.PromptBox, probe: Bool), Fail> {
         while true {
+            if c.ticket?.stopped == true { return .failure(Fail(.cancelled, Say.cancelled)) }
             if let why = cancelled(t.ref, since: g) { return .failure(Fail(.failed, why)) }
             switch look(t, &p, c, &s, allowDraft: allowDraft, mode: mode) {
-            case .go(let b): return .success((b, false))
-            case .probe(let b): return .success((b, true))
+            case .go(let b): s.told = nil; return .success((b, false))
+            case .probe(let b): s.told = nil; return .success((b, true))
             case .fail(let f): return .failure(f)
             case .wait(let w):
-                if s.told.insert("\(w)").inserted { notify(w) }
+                if s.told != w { s.told = w; notify(w) }
                 Thread.sleep(forTimeInterval: w == .typing ? 0.5 : 1)
             }
         }
@@ -406,13 +419,20 @@ final class ITermWriter: @unchecked Sendable {
     /// One key, paste or Enter with gates 1, 4, 5 and 6 checked in the same slot of the iTerm queue, nothing else in
     /// between (CODE-TTY-3; reviews F2, F6, F10). "ok", or what stopped it: "process", "typing", "asking", "allowed",
     /// "write".
-    private func guardedWrite(_ t: Target, _ p: ITermChannel.Place, _ c: Checks, _ text: String?, enter: Bool = false) -> String {
-        let current = (try? channel.isCurrent(p).get()) ?? false
+    private func guardedWrite(_ t: Target, _ p: ITermChannel.Place, _ c: Checks, _ text: String?, enter: Bool = false,
+                              write: CodeReplyTicket.Write? = nil, requireBackground: Bool = false) -> String {
         return channel.exclusive {
+            let current = channel.isCurrentNow(p)
+            if current && (write == .probe || requireBackground) { return "typing" }
+            if enter { c.willEnter?() }
             if Self.process(t.pid) != .foreground { return "process" }
             if current, Self.keyboardQuiet() < TerminalTyping.quietNeeded { return "typing" }
             if c.holds() { return "asking" }
             if c.allowed() != nil { return "allowed" }
+            if let write {
+                if let g = c.generation, cancelled(t.ref, since: g) != nil { return "cancelled" }
+                if c.ticket?.begin(write) == false { return "cancelled" }
+            }
             if enter {
                 if case .failure = channel.enterNow(p) { return "write" }
             } else if let text, case .failure = channel.writeNow(p, text, newline: false) {
@@ -437,8 +457,8 @@ final class ITermWriter: @unchecked Sendable {
     /// in one of them and went again with the Backspace refuses the reply and marks the window.
     private func probe(_ t: Target, _ p: ITermChannel.Place, _ c: Checks, before: TerminalTyping.PromptBox,
                        watch: [String: String]?, tag: String) -> Result<TerminalTyping.ProbeReading?, Fail> {
-        if (try? channel.isCurrent(p).get()) == true { return .success(nil) }
-        let sent = guardedWrite(t, p, c, TerminalTyping.probeKey)
+        if (try? channel.isCurrent(p).get()) != false { return .success(nil) }
+        let sent = guardedWrite(t, p, c, TerminalTyping.probeKey, write: .probe)
         guard sent == "ok" else {
             HostLog.write("\(tag) probe not typed: \(sent)")
             return sent == "write" ? .failure(Fail(.failed, Say.noAnswer)) : .success(nil)
@@ -515,11 +535,13 @@ final class ITermWriter: @unchecked Sendable {
     private enum Step { case entered, again, retry, fail(Fail) }
 
     /// Types `text` (and the photos before it) into the session and presses Enter, or fails with one sentence.
-    /// `notify` hears each kind of wait once (the phone shows it). Ferry's text is sanitised here. Waits hold no lock;
+    /// `notify` hears each change of wait (the phone shows it). Ferry's text is sanitised here. Waits hold no lock;
     /// the session's write lock is taken only for a write sequence, and only when free (otherwise it looks again).
     func type(_ t: Target, text raw: String, photos: [URL] = [], checks c: Checks, mode: Mode = .wait,
               notify: @escaping (Waiting) -> Void = { _ in }) -> Result<Void, Fail> {
-        let g = generation(t.ref)
+        var c = c
+        let g = c.generation ?? generation(t.ref)
+        c.generation = g
         let tag = "code tty \(t.ref.sessionID.prefix(8))"
         let text = TerminalTyping.sanitize(raw.trimmingCharacters(in: .whitespacesAndNewlines)).trimmingCharacters(in: .whitespacesAndNewlines)
         // Only control characters: nothing to type, and Enter must never go on an empty box (review F21).
@@ -642,7 +664,7 @@ final class ITermWriter: @unchecked Sendable {
         // Each photo's path pasted alone; a new [Image #n] must appear (CODE-TTY-5). A gate that closes before any paste
         // stops the whole attempt, no words pasted, Ferry's pictures out again, and it waits (review F6).
         for (i, u) in photos.enumerated() {
-            switch guardedWrite(t, p, c, Self.paste(u.path)) {
+            switch guardedWrite(t, p, c, Self.paste(u.path), write: .paste, requireBackground: !pasted && !box0.isEmpty) {
             case "ok": pasted = true; typed.append(u.path)
             case "write": return stop(Fail(.failed, Say.noAnswer))
             default: return back() == .left ? .fail(Fail(.failed, Say.notTakenBack)) : .retry
@@ -668,7 +690,7 @@ final class ITermWriter: @unchecked Sendable {
         }
         if !text.isEmpty {
             let words = (photos.isEmpty ? "" : " ") + text
-            switch guardedWrite(t, p, c, Self.paste(words)) {
+            switch guardedWrite(t, p, c, Self.paste(words), write: .paste, requireBackground: !pasted && !box0.isEmpty) {
             case "ok": pasted = true; expected.text = text; typed.append(words)
             case "write": return stop(Fail(.failed, Say.noAnswer))
             default: return back() == .left ? .fail(Fail(.failed, Say.notTakenBack)) : .retry
@@ -715,12 +737,12 @@ final class ITermWriter: @unchecked Sendable {
         }
         // Gate 0 from a fresh read and a fresh box read, then gates 1, 4, 5, 6 and Enter as one Apple event in one slot
         // of the iTerm queue (CODE-TTY-3, lead decision 03:31, review F10).
-        let rest = c.rows()?.first { $0["sessionId"] as? String == t.ref.sessionID }.map { !CodeRunner.working($0) } ?? false
+        let rest = c.rows()?.first { $0["sessionId"] as? String == t.ref.sessionID }.map { c.live($0) == .rest } ?? false
         var outcome = "busy"
         if rest {
             outcome = "changed"
             if case .success(.prompt(let b)) = readBox(p, settle: 0), TerminalTyping.match(b, expected: expected, pastedBefore: pastedBefore) == .exact {
-                outcome = guardedWrite(t, p, c, nil, enter: true)
+                outcome = guardedWrite(t, p, c, nil, enter: true, write: .enter)
             }
         }
         if outcome == "ok" {
@@ -731,6 +753,7 @@ final class ITermWriter: @unchecked Sendable {
         HostLog.write("\(tag) Enter held back: \(outcome)")
         switch outcome {
         case "asking", "typing", "busy", "changed": return waitThenRetry()
+        case "cancelled": return stop(Fail(.cancelled, Say.cancelled))
         case "allowed": return stop(Fail(.notPermitted, c.allowed() ?? Say.cancelled))
         case "process": return stop(Self.processFailure(Self.process(t.pid)) ?? Fail(.failed, Say.exited))
         default: return stop(Fail(.failed, Say.noAnswer))
@@ -810,7 +833,7 @@ final class ITermWriter: @unchecked Sendable {
                 if let why = c.allowed() { return .failure(Fail(.notPermitted, why)) }
                 if let f = Self.processFailure(Self.process(t.pid)) { return .failure(f) }
                 // Gate 0: Shift+Tab only while Claude is idle at its prompt.
-                guard let row = c.rows()?.first(where: { $0["sessionId"] as? String == t.ref.sessionID }), !CodeRunner.working(row) else {
+                guard let row = c.rows()?.first(where: { $0["sessionId"] as? String == t.ref.sessionID }), c.live(row) == .rest else {
                     return .failure(Fail(.busy, Say.busyMode))
                 }
                 if seen.count > 0 { Thread.sleep(forTimeInterval: 0.35) }

@@ -34,6 +34,13 @@ public struct Permissions: OptionSet, Sendable, Hashable {
     public static let codeTerminal = Permissions(rawValue: 1 << 12)
     /// Answer also while the Mac is locked (CODE-SET-6); Steer and Terminal never are.
     public static let codeWhileLocked = Permissions(rawValue: 1 << 13)
+    /// Reach the Mac through the Ferry relay from another network (CONN-30). Off by default.
+    public static let away = Permissions(rawValue: 1 << 14)
+
+    /// Codex access is opt-in per phone. Existing Claude grants never imply it.
+    public static let codexRead = Permissions(rawValue: 1 << 15)
+    public static let codexReply = Permissions(rawValue: 1 << 16)
+    public var seesCode: Bool { contains(.codeAnswer) || contains(.codexRead) }
 
     /// Granted on the Allow sheet unless the owner switches them off. Claude Code is off by default.
     public static let defaults: Permissions = [.input, .media, .apps, .lockAndDisplay, .sleep]
@@ -45,12 +52,14 @@ public struct Permissions: OptionSet, Sendable, Hashable {
         (.sleep, "sleep"), (.screen, "screen"), (.clipboard, "clipboard"), (.files, "files"),
         (.shortcuts, "shortcuts"), (.restart, "restart"),
         (.codeAnswer, "codeAnswer"), (.codeSteer, "codeSteer"), (.codeTerminal, "codeTerminal"), (.codeWhileLocked, "codeWhileLocked"),
+        (.away, "away"), (.codexRead, "codexRead"), (.codexReply, "codexReply"),
     ]
 
     /// Terminal needs Steer and Steer needs Answer; the locked-Mac switch means nothing without Answer.
     public var normalizedForCode: Permissions {
         var p = self
         if !p.contains(.codeAnswer) { p.subtract([.codeSteer, .codeTerminal, .codeWhileLocked]) }
+        if !p.contains(.codexRead) { p.remove(.codexReply) }
         if !p.contains(.codeSteer) { p.remove(.codeTerminal) }
         return p
     }
@@ -85,6 +94,7 @@ public struct Hello: Codable, Sendable, Equatable {
     /// Control only: a one-shot connection for Siri or the Action button. It never replaces the phone's own
     /// session, never takes over from another phone and never holds input (PRD INT-1).
     public var oneShot: Bool?
+    public var supportsCodex: Bool?
 
     public init(role: ChannelRole, appVersion: String, deviceName: String, deviceModel: String,
                 pairingToken: Data? = nil, sessionID: Data? = nil, channelToken: Data? = nil, oneShot: Bool? = nil) {
@@ -166,17 +176,21 @@ public struct Welcome: Codable, Sendable, Equatable {
     public var port: UInt16?
     /// Optional features this Mac serves, such as `codeFeature`. Absent from older hosts: nothing optional.
     public var features: [String]?
+    /// The way to this Mac through the Ferry relay, for a phone with Allow from away (CONN-28). With `relayFeature`
+    /// listed and this absent, the phone forgets its saved relay route.
+    public var relay: RelayRoute?
 
     public init(hostID: String, hostName: String, hostModel: String, osVersion: String, sessionID: Data,
                 permissions: Permissions, capabilities: Capabilities, locked: Bool, paused: Bool,
                 displays: [DisplayInfo], channelTokens: [String: Data], hostTime: UInt64, addresses: [HostAddress]? = nil,
-                port: UInt16? = nil, features: [String]? = nil) {
+                port: UInt16? = nil, features: [String]? = nil, relay: RelayRoute? = nil) {
         self.protocolVersion = ferryProtocolVersion
         self.hostID = hostID; self.hostName = hostName; self.hostModel = hostModel; self.osVersion = osVersion
         self.sessionID = sessionID; self.permissions = permissions; self.capabilities = capabilities
         self.locked = locked; self.paused = paused; self.displays = displays
         self.channelTokens = channelTokens; self.hostTime = hostTime; self.addresses = addresses; self.port = port
         self.features = features
+        self.relay = relay
     }
 }
 

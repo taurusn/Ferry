@@ -439,9 +439,9 @@ import Testing
         let list = [Self.rule, "❯\(Self.nb)/co ", Self.rule, "  ❯ /compact     Clear history but keep a summary"].joined(separator: "\n")
         #expect(TerminalTyping.look(try #require(box(list)), knownDraft: nil) == .draft)
         #expect(TerminalTyping.look(try real("❯\(Self.nb)[Image #1] what is this ", Self.autoFooter), knownDraft: nil) == .draft)
-        // The session is iTerm's current one in front: the owner may be writing; an unclear box is his draft.
+        // The session is iTerm's current one in front: the owner may be writing; leave the box untouched.
         let sug = try real("❯\(Self.nb)run the tests again ", Self.autoFooter)
-        #expect(TerminalTyping.look(sug, knownDraft: nil, current: true) == .draft)
+        #expect(TerminalTyping.look(sug, knownDraft: nil, current: true) == .unclear)
         #expect(TerminalTyping.look(sug, knownDraft: nil, current: false) == .probe)
         // A clearly empty box is empty in front too.
         #expect(TerminalTyping.look(try real("❯", Self.autoFooter), knownDraft: nil, current: true) == .empty)

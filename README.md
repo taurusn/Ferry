@@ -6,11 +6,12 @@
 </p>
 
 <p align="center">
-  <strong>Your iPhone becomes the trackpad, keyboard, screen and remote for your Mac.</strong><br>
-  An iPhone and iPad app, plus Ferry Host in the Mac's menu bar. Direct connections, encrypted end to end, no accounts.
+  <strong>Control your Mac and follow Codex and Claude Code sessions from your iPhone.</strong><br>
+  Ferry on iPhone and iPad pairs with Ferry Host in the Mac menu bar. No Ferry account required.
 </p>
 
 <p align="center">
+  <a href="#code">Code</a> ·
   <a href="#the-keyboard-opens-by-itself">Keyboard</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#pairing-and-privacy">Privacy</a> ·
@@ -19,8 +20,39 @@
   <a href="docs/PRD.md">PRD</a>
 </p>
 
-> [!NOTE]
-> **A personal build, source only.** Every Launch feature but one is built. The core flows are checked end to end in the simulator against the real Ferry Host. Ferry is installed and paired on one iPhone 15 Pro, and the checks only a physical iPhone can do are still open. There is no public download yet. See [Status](#status).
+**Ferry 0.2.1 · Build 3** brings Codex into the Code tab and tracks each Claude reply from the time you tap Send. Install the same version on both devices for the new queue controls. This is a personal, source-only build.
+
+## Code
+
+Open **Code** to see sessions on the paired Mac. Sessions that need a decision come first. Tap a row to read the conversation or continue where you left off.
+
+<p align="center">
+  <img src="docs/images/code-sessions.png" width="42%" alt="Ferry groups Claude and Codex sessions under Needs you, Working and Done.">
+  &nbsp;&nbsp;
+  <img src="docs/images/code-reply.png" width="42%" alt="A Claude reply waits for the current turn to finish, with a Cancel button below the message.">
+</p>
+<p align="center"><sub>Ferry 0.2.1 in the iPhone simulator with sample sessions.</sub></p>
+
+In **Ferry Host → Settings → Phones**, choose what each phone may do. Code permissions start off.
+
+| Session | What the phone can do | What to enable on the Mac |
+|---|---|---|
+| Codex | Read open sessions and send text to threads loaded by the local Codex app server. Standalone terminal sessions are view-only. | **Codex: see sessions**, then **Codex: reply** for text replies |
+| Claude Code | Follow conversations and answer questions. With Steer, send text and photos, start or resume sessions and interrupt a turn. | **Claude Code: see and answer**, then **Claude Code: steer**. Connect Claude Code in Host settings for approval cards. |
+| Claude terminal | Open the terminal of a supported background session. | **Claude Code: terminal** in addition to Steer |
+
+Codex approvals stay on the Mac. Locking the Mac hides Codex and disables steering and terminal access. Claude questions have a separate opt-in for answering while locked.
+
+### When a Claude reply waits
+
+Each pending reply shows its own reason. Leaving the chat keeps the reply pending. Reopening it or reconnecting checks the Mac for the latest state.
+
+- **Claude is working or asking a question.** The reply can wait for that turn or answer. A second reply waits behind the first.
+- **The Mac prompt might contain a draft.** In a narrow iTerm pane, a suggestion can look like typed text. Switch away from iTerm so Ferry can check again. The **Switch Mac to Finder** button does this from a phone with Apps permission. Ferry leaves a real draft in place.
+- **You changed your mind.** Tap **Cancel** on that reply. If Ferry stopped before typing, use **Edit reply** to return it to the composer.
+- **Delivery is uncertain.** Check the conversation and the Mac prompt before trying again. Ferry does not resend automatically.
+
+The queue lives in memory. After the phone app quits, Ferry can recover a preview and photo count for replies still pending on the Mac. Keep the app open if you need the original photos for editing. See the [queue review and tests](docs/reviews/code-queue-2026-12-13.md).
 
 ## The keyboard opens by itself
 
@@ -32,11 +64,11 @@ Click into a text field on the Mac and the phone opens its keyboard, naming the 
 
 Words arrive as text, so Arabic and emoji reach any Mac app that accepts them. Corrections on the phone only delete text Ferry itself typed since you last clicked, moved the caret or switched apps. Autocorrect never eats what was already there.
 
-The key row adds what iOS lacks: <kbd>esc</kbd> <kbd>tab</kbd> <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>⌃</kbd> <kbd>⇧</kbd>, arrows, F-keys and a strip of common shortcuts. It opens only when focus moves and never for password fields. You can set it to Ask or Off.
+The key row includes <kbd>esc</kbd> <kbd>tab</kbd> <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>⌃</kbd> <kbd>⇧</kbd>, arrows, F-keys and a strip of common shortcuts. It opens only when focus moves and never for password fields. You can set it to Ask or Off.
 
 ## What it does
 
-Everything below is built. What has been checked on a physical iPhone so far is listed under [Status](#status).
+The phone also works as a trackpad, keyboard and remote display. Choose which controls stay in the bottom bar in **More → Settings**.
 
 ### Trackpad
 
@@ -84,31 +116,32 @@ Pairing starts at the Mac. Ferry Host shows a QR code carrying its public key an
 <p align="center"><img src="docs/images/pairing.png" width="880" alt="An iPad showing Check the code, 650 332, waiting for Allow on the Mac."></p>
 <p align="center"><sub>Only the iPad side is shown: Ferry Host keeps its pairing window out of screenshots and screen sharing.</sub></p>
 
-- **Each phone gets its own permissions.** On by default: Input, Media, Apps, Lock and display off, Sleep and keep awake. Off until you turn them on: Screen, Clipboard, Files, Shortcuts, Restart and shut down. Input lets a phone do anything a person at the keyboard can, and the Allow sheet says so.
+- **Each phone gets its own permissions.** Input, Media, Apps, Lock and display off, Sleep and keep awake start enabled. Screen, Clipboard, Files, Shortcuts, Restart and shut down, Code and remote access through a relay require separate grants. Input lets a phone do anything a person at the keyboard can, and the Allow sheet says so.
 - **The Mac stays in charge.** The pill shows whenever a phone is connected. <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> pauses control from the Mac's keyboard. Touching the Mac's own keyboard or trackpad pauses the phone for two seconds.
-- **Every byte is encrypted.** Each connection runs Noise IK (`Noise_IK_25519_ChaChaPoly_SHA256`) built on Apple's CryptoKit, with no third-party code, checked against the published cacophony test vectors. Keys stay in each device's Keychain and never sync. An independent review of this code is a gate for any public release.
-- **No Ferry account or cloud service.** No analytics and no third-party SDKs either. The phone connects straight to the Mac: on the same Wi-Fi, over the iPhone's Personal Hotspot, or at a saved address such as a Tailscale one.
+- **Ferry sessions use end-to-end encryption.** Each paired connection runs Noise IK (`Noise_IK_25519_ChaChaPoly_SHA256`) built on Apple's CryptoKit, with no third-party code, checked against the published cacophony test vectors. Keys stay in each device's Keychain and never sync. An independent review of this code is a gate for any public release.
+- **Direct connections come first.** The phone tries Wi-Fi, Personal Hotspot and saved addresses. For other networks, configure **Reach this Mac from away** and grant **Allow from away** to the phone. The optional [relay](docs/design/away-relay.md) forwards encrypted session traffic and cannot pair a new device.
+- **Claude alerts are optional.** Lock Screen alerts and Live Activity updates use Apple Push Notification service. The Mac needs an APNs signing key for the app. Keep that key outside the repository.
 
-**What Ferry cannot do.** Unlock the login screen or FileVault, type into admin password sheets, capture protected video, control apps that hide from Accessibility, or drive games that read raw hardware input. Brightness works on built-in and Apple displays only. Where Ferry can tell, the phone shows "not available here" in place of a control that would do nothing.
-
-Ferry was built to beat iKontroller: it matches every iKontroller 2.3 control and adds the rest of the Mac. The comparison, from the store pages as read on 2026-10-10, is in [PRD section 3](docs/PRD.md#3-competition).
+**Limits.** Ferry cannot unlock the login screen or FileVault, type into admin password sheets, capture protected video, control apps that hide from Accessibility, or drive games that read raw hardware input. Brightness works on built-in and Apple displays only. Where Ferry can tell, the phone shows "not available here" in place of a control that would do nothing.
 
 ## Build it
 
-**You need:** a Mac with Xcode 26 (built with 26.6) and [XcodeGen](https://github.com/yonaskolb/XcodeGen); an iPhone or iPad on iOS 18 or later; macOS 15 or later on the Mac. Tested on iOS 26.5 (iPhone 15 Pro) and macOS 26.5 (MacBook Air M4). The iPad layout is checked in the simulator only; older systems and Intel Macs are untested.
+Use Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) on macOS 15 or later. The phone and tablet targets require iOS or iPadOS 18 or later.
+
+1. In `project.yml`, set your development team, app and extension bundle IDs, and shared Keychain group. Check the matching identifiers in the app and host before enabling push notifications.
+2. Choose your phone identifier in the `Makefile` or pass `DEVICE` to `make device`. Find it in Xcode under **Window → Devices and Simulators**.
+3. Build and install both apps.
 
 ```sh
 brew install xcodegen
-make test       # FerryKit unit tests
-make host-app   # build Ferry Host into /Applications and open it
-make device     # build Ferry and install it on the iPhone over the cable
+make test
+make host-app
+make device DEVICE=your-device-identifier
 ```
 
-1. **Your own Apple account:** set `DEVELOPMENT_TEAM` and the bundle identifiers in `project.yml`, and `DEVICE` in the `Makefile` to your phone's identifier (Xcode, Window, Devices and Simulators).
-2. **First run on the Mac:** Ferry Host asks for Accessibility and Screen Recording. Turn both on in System Settings, then quit and reopen Ferry Host.
-3. **Pair:** open Ferry on the phone, choose Find your Mac, then Pair a phone in Ferry Host's menu.
+Grant Ferry Host Accessibility and Screen Recording in System Settings, then reopen it. On the phone choose **Find your Mac**. Choose **Pair a phone** in the Mac menu and compare the six digits before allowing the device.
 
-A free Apple account makes phone installs last 7 days. Ferry shows the days left in its Settings, and `make device` reinstalls it. `make host` runs Ferry Host from the terminal with test hooks and borrows the terminal's permissions: use it for tests, and `make host-app` for daily use. Everything else is in [docs/BUILD.md](docs/BUILD.md).
+A free Apple account makes phone installs last 7 days. Ferry shows the days left in its Settings, and `make device` reinstalls it. `make host` runs Ferry Host from the terminal with test hooks and borrows the terminal's permissions. Use it for tests and `make host-app` for daily use. Everything else is in [docs/BUILD.md](docs/BUILD.md).
 
 ### When something does not work
 
@@ -125,23 +158,26 @@ More detail, including the log line that confirms the first case, is in [docs/BU
 | `Ferry/` | The iPhone and iPad app, SwiftUI |
 | `FerryHost/` | The Mac menu bar app, SwiftUI and AppKit: sessions, input, screen capture, policy |
 | `FerryKit/` | The shared Swift package: wire protocol, Noise, sessions, the typing diff engine, layouts |
-| `FerryProbe/` | A Mac test app that records exactly what input arrives; never shipped |
+| `FerryHook/` | Helper that connects Claude Code hooks to Ferry Host |
+| `FerryNotify/` and `FerryWidgets/` | Notification service extension and Live Activity |
+| `relay/` | Optional Python relay and loopback tests |
+| `FerryProbe/` | Local Mac test app that records which input arrives |
 
-No third-party dependencies. FerryKit has 229 tests, including the published Noise vectors and 2,000 seeded fault sessions per run over a lossy in-memory link. End-to-end runs pair the simulator with the real Ferry Host. They read the result from outside the sender, mostly through Ferry Probe.
+The Apple apps use system frameworks and the local FerryKit package. Run `make test` for FerryKit and `python3 -I relay/test_relay.py` for the relay tests with Python 3.11 or later. Neither command needs a live coding session.
 
-The plan and every decision are in the [PRD](docs/PRD.md), whose Appendix A logs each review and what changed while building. Every code review is in [docs/reviews](docs/reviews).
-
-The design follows Loom's UI contract: paper and deep green, Thmanyah type, the woven dot ground, and the Ferry mark drawing itself as the only loading indicator. The 20-screen sketch is in [docs/design](docs/design). The images on this page come from the running apps and are rebuilt by `scripts/readme_images.py`.
+See the [product requirements](docs/PRD.md), [Code requirements](docs/PRD-code.md), [design sketches](docs/design) and [build guide](docs/BUILD.md).
 
 ## Status
 
-- [x] Every Launch feature in the PRD, except the editable shortcut strip
-- [x] Checked end to end in the simulator against the real Ferry Host: pairing with matching codes, pointer, clicks, typing, Follow focus, local input pausing the phone, held input released after a lost link, Apps, Screen, sending a file, Night and Arabic
-- [x] Installed and paired on an iPhone 15 Pro, 2026-10-11
-- [ ] iPhone-only checks: tilt stick, haptics, five fingers at once, dictation, Siri and the Action button from a locked phone, real Wi-Fi
-- [ ] The PRD's targets measured on the iPhone: input latency, screen frame rate, reconnect time
-- [ ] Arabic: a few strings still show in English (window counts and "In front" in Apps, the starter layout names)
-- [ ] Later: the editable shortcut strip, Control Center and a Live Activity, Edit on phone, window tiling, audio and single-window streaming
-- [ ] Release: a paid Apple account, notarised builds, TestFlight, and the independent review of the Noise and pairing code
+The 0.2.1 checks on December 13, 2026 covered the following.
+
+| Check | Result |
+|---|---|
+| Mac and physical iPhone 15 Pro | Installed build 3 on both, launched Code and verified the connection |
+| Codex | Listed live sessions in the simulator and tested a text reply against an isolated local server |
+| Claude queue | Verified cancellation, reconnect and repeated text in tests. Checked English and Arabic in the simulator and recorded actual input in isolated test terminals. |
+| Automated tests | 425 FerryKit tests across 42 suites and 14 relay tests passed |
+
+The queue controls still need a full round trip from a physical phone to a live Claude session. Tilt, haptics, dictation, locked-phone shortcuts and performance measurements also need device testing. A public release would need notarisation, distribution testing and independent review of the pairing and encryption code.
 
 <sub>Ferry is a personal project by Hatim Alshehri. There is no license yet.</sub>

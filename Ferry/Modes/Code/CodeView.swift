@@ -1,7 +1,7 @@
 import SwiftUI
 import FerryKit
 
-/// Code: every Claude Code session on the Mac in one list, the ones that need you on top (PRD-code 6.2).
+/// Code: every Claude Code and Codex session on the Mac in one list, the ones that need you on top (PRD-code 6.2).
 struct CodeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
@@ -98,14 +98,16 @@ struct CodeView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !grant.contains(.codeAnswer) {
-            empty(icon: "lock", title: "Claude Code is off for this phone",
-                  text: "Turn on Claude Code for this phone in Ferry Host's settings on the Mac.")
+        if !grant.seesCode {
+            empty(icon: "lock", title: "Code is off for this phone",
+                  text: "Allow Codex or Claude Code for this phone in Ferry Host settings on the Mac.")
+        } else if c?.state == .locked && !grant.contains(.codeWhileLocked) {
+            empty(icon: "lock", title: "The Mac is locked", text: "Unlock the Mac to see sessions.")
         } else if let snap = code.snapshot {
             notices(snap.status)
             if snap.sessions.isEmpty && snap.asks.isEmpty {
                 empty(icon: "terminal", title: "No sessions right now",
-                      text: "Claude Code sessions on \(c?.welcome?.hostName ?? "the Mac") show here as soon as they start, in iTerm, Terminal or the background.")
+                      text: "Open a session on the Mac. Sessions allowed for this phone appear here.")
             } else {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     groups(snap, now: ctx.date)
@@ -127,7 +129,7 @@ struct CodeView: View {
             CodeNotice(icon: "lock", text: Text("The Mac is locked. Unlock it to answer, or turn on \"Also while the Mac is locked\" for this phone in Ferry Host."))
                 .padding(.top, 12)
         }
-        if status.hooks != .connected {
+        if grant.contains(.codeAnswer), status.hooks != .connected {
             CodeNotice(icon: "link", text: Text(verbatim: status.message.map(MacWords.local) ?? hookWords(status.hooks))).padding(.top, 12)
         }
     }
@@ -277,7 +279,7 @@ struct CodeView: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 6) {
                 Text(verbatim: time).font(Tok.sans(12)).foregroundStyle(palette.text).monospacedDigit().lineLimit(1)
-                if code.showsAccounts { CodeTag(text: code.accountName(account)) }
+                if code.showsAccounts || account == CodeSessionRef.codexAccount { CodeTag(text: code.accountName(account)) }
             }
         }
         .padding(.vertical, 10)

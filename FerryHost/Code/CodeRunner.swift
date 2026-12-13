@@ -206,6 +206,8 @@ final class CodeRunner: @unchecked Sendable {
         var note: @Sendable (CodeSessionRef, CodeEntry) -> Void
         /// The session's working folder as the list knows it.
         var folder: @Sendable (CodeSessionRef) -> String? = { _ in nil }
+        /// A start Claude Code would not make without the owner's answer: offered as Answer at the Mac (lane new-session).
+        var atMac: @Sendable (CodeRunner.Launch) -> Void = { _ in }
     }
 
     private let context: @Sendable () -> Context
@@ -213,6 +215,9 @@ final class CodeRunner: @unchecked Sendable {
     private let lock = NSLock()
     private var lanes: [String: DispatchQueue] = [:]
     private var pending: [String: Int] = [:]
+    let replies = CodeReplyQueue()
+    /// What the phone was last told about a reply waiting in each lane, so a reply queued behind it hears the same reason.
+    private var told: [String: CodeSayOutcome] = [:]
 
     /// A queued reply gives up after this long (CODE-SAY-1).
     static let queueLimit: TimeInterval = 600
@@ -237,15 +242,32 @@ final class CodeRunner: @unchecked Sendable {
         return (true, e)
     }
 
-    /// Claude Code shows a dialog: its own `waiting`, or a background session blocked while it works.
-    static func waiting(_ e: [String: Any]) -> Bool {
-        let status = e["status"] as? String
-        return status == "waiting" || (status == nil && e["state"] as? String == "blocked")
+    /// Where a session is, read fresh (lane busy-fix, spike S16): asking (a dialog), in a turn, or at rest. Claude Code's
+    /// list says `busy` while background shells or a background subagent run between turns; its own session file
+    /// (`shell`) and the transcript's newest turn mark (FerryKit `CodeTurn`) tell a turn from background work, which
+    /// never holds a reply. The file is read after the list, so a turn that began meanwhile still counts.
+    static func live(_ e: [String: Any], _ ref: CodeSessionRef, _ account: ClaudeAccount) -> CodeTurn.Live {
+        let status = e["status"] as? String, state = e["state"] as? String
+        let file = Transcript.liveFile(pid: Int32(e["pid"] as? Int ?? 0), sessionID: ref.sessionID, in: account)
+        var stamp: CodeTurn.Stamped?
+        let word = file?.status ?? status ?? (state == "working" ? "busy" : nil)
+        if let word, word != "waiting", let url = Transcripts.find(sessionID: ref.sessionID, in: account) {
+            if !["idle", "shell"].contains(word) {
+                stamp = Transcript.turnStamp(url)
+            } else if let m = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                      Date().timeIntervalSince(m) < CodeTurn.fileLag {
+                // The file says rest, but the transcript just changed: a turn may have begun before the file turned
+                // busy (S16: 30 to 40 ms; busy-fix review finding 1). Read the mark and its time.
+                stamp = Transcript.turnStamp(url)
+            }
+        }
+        return CodeTurn.live(status: status, state: state, file: file?.status, transcript: stamp?.mark,
+                             fileUpdatedAt: file?.updatedAt, markAt: stamp?.at, now: Date())
     }
 
-    static func working(_ e: [String: Any]) -> Bool {
-        let status = e["status"] as? String
-        return status == "busy" || (status == nil && e["state"] as? String == "working") || waiting(e)
+    /// The list row alone, as Ferry read it before lane busy-fix: `busy` for a turn and for background work alike.
+    static func listSaysBusy(_ e: [String: Any]) -> Bool {
+        CodeTurn.live(status: e["status"] as? String, state: e["state"] as? String, file: nil, transcript: nil) == .turn
     }
 
     private func account(_ id: String, _ env: ClaudeEnvironment) -> ClaudeAccount? { env.accounts.first { $0.id == id } }
@@ -263,32 +285,61 @@ final class CodeRunner: @unchecked Sendable {
     /// (CODE-SET-5: revoking stops anything using it; CODE-SET-6: Steer needs the Mac unlocked; review rest R2).
     typealias Allowed = @Sendable () -> String?
 
-    func say(_ s: CodeSay, allowed: @escaping Allowed = { nil }, done: @escaping Done) {
+    func say(_ s: CodeSay, owner: String, changed: @escaping @Sendable () -> Void,
+             allowed: @escaping Allowed = { nil }, done: @escaping Done) {
         let key = "\(s.session.account)/\(s.session.sessionID)"
         lock.lock()
+        let ahead = pending[key, default: 0]
+        let ticket: CodeReplyTicket
+        switch replies.reserve(s, owner: owner, behind: ahead > 0, changed: changed) {
+        case .duplicate:
+            lock.unlock()
+            done(.success(.done))
+            changed()
+            return
+        case .full:
+            lock.unlock()
+            return done(.failure(CommandFailure(.busy, "Too many pending replies. Wait for one to finish.")))
+        case .accepted(let reserved): ticket = reserved
+        }
         let lane = lanes[key] ?? DispatchQueue(label: "ferry.host.code.say", qos: .userInitiated, target: work)
         lanes[key] = lane
-        let ahead = pending[key, default: 0]
         pending[key] = ahead + 1
-        lock.unlock()
-        // An earlier reply to this session still waits: this one waits behind it, and the phone hears so at once.
-        if ahead > 0 { done(.success(.codeSaid(.queued))) }
+        let generation = ITermWriter.shared.generation(s.session)
+        let legacy = CodeSayOutcome.behind(told: told[key], turnWords: s.turnWait == true)
+        // Dispatch in registration order, even with two phones writing to the same session.
         lane.async { [self] in
-            runSay(s, replied: ahead > 0, allowed: allowed, done: done)
-            lock.lock()
-            pending[key, default: 1] -= 1
-            lock.unlock()
+            ticket.report(.checking)
+            runSay(s, ticket: ticket, generation: generation, replied: ticket.tracked || ahead > 0,
+                   allowed: allowed, done: done) { [self] outcome in
+                lock.withLock { told[key] = outcome }
+            }
+            lock.withLock {
+                pending[key, default: 1] -= 1
+                told[key] = nil
+                if pending[key] == 0 { lanes[key] = nil; pending[key] = nil }
+            }
         }
+        lock.unlock()
+        if ticket.tracked {
+            done(.success(.done))
+            changed()
+        } else if ahead > 0 { done(.success(.codeSaid(legacy))) }
     }
 
-    private func runSay(_ s: CodeSay, replied alreadyReplied: Bool, allowed: @escaping Allowed, done: @escaping Done) {
+    private func runSay(_ s: CodeSay, ticket: CodeReplyTicket, generation: Int, replied alreadyReplied: Bool,
+                        allowed: @escaping Allowed, done: @escaping Done, waits: @escaping (CodeSayOutcome?) -> Void) {
         let ctx = context()
         let ref = s.session
         var replied = alreadyReplied
-        var queuedAt: Date?
         let tag = "code say \(ref.sessionID.prefix(8))"
         // The phone hears exactly once; a failure after `.queued` becomes Ferry's own line in the conversation.
         func finish(_ r: Result<ReplyValue, CommandFailure>) {
+            switch r {
+            case .success: ticket.finish()
+            case .failure(let f): ticket.finish(f)
+            }
+            if ticket.tracked { return }
             if !replied { replied = true; done(r); return }
             if case .failure(let f) = r {
                 ctx.note(ref, CodeEntry(id: "ferry-\(UUID().uuidString)", kind: .note, text: "Not sent: \(f.message)", isError: true, time: Date()))
@@ -312,8 +363,25 @@ final class CodeRunner: @unchecked Sendable {
         guard let account = account(ref.account, ctx.env), let claude = ctx.env.claudePath else {
             return finish(.failure(CommandFailure(.notFound, "That account is not on this Mac.")))
         }
-        let first = live(ref, account, ctx.env)
-        guard first.found else { return finish(.failure(CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac."))) }
+        func refusal() -> CommandFailure? {
+            if ticket.stopped { return CommandFailure(.cancelled, ITermWriter.Say.cancelled) }
+            if let why = allowed() { return CommandFailure(.notPermitted, why) }
+            return nil
+        }
+        if let f = refusal() { return finish(.failure(f)) }
+        let unavailable = CommandFailure(.failed, "Could not read Claude Code's sessions on the Mac.")
+        var lookup = CodeReplyLookup()
+        var first = live(ref, account, ctx.env)
+        while !first.found {
+            guard lookup.check(listRead: false, sameSession: false, asking: false, pasted: false) == .retry else {
+                return finish(.failure(unavailable))
+            }
+            ticket.report(.reconnecting)
+            Thread.sleep(forTimeInterval: 0.5)
+            if let f = refusal() { return finish(.failure(f)) }
+            first = live(ref, account, ctx.env)
+        }
+        ticket.report(.checking)
         guard let entry = first.entry else { return finish(.failure(CommandFailure(.notFound, "This session is not running on the Mac."))) }
         // A session living in iTerm: typed into its own iTerm session (lane tty, CODE-TTY-1 to 7).
         if let target = Self.iTermTarget(ref, entry, account, ctx) {
@@ -325,14 +393,29 @@ final class CodeRunner: @unchecked Sendable {
             case .plain: break
             }
             let turl = Transcripts.find(sessionID: ref.sessionID, in: account)
-            let tmark = turl.map(Self.size) ?? 0
+            var tmark: UInt64 = 0
             HostLog.write("\(tag) start iTerm chars=\(text.count)" + (pics.isEmpty ? "" : " photos=\(pics.count)"))
-            let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { Self.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+            var checks = Self.checks(ref, account, ctx, allowed: allowed)
+            // A matching prompt typed by the owner during a long wait must not confirm this send.
+            checks.willEnter = { tmark = turl.map(Self.size) ?? 0 }
+            checks.ticket = ticket
+            checks.generation = generation
             let typed = ITermWriter.shared.type(target, text: text, photos: pics, checks: checks) { w in
-                let outcome: CodeSayOutcome = w == .draft ? .waitingDraft : w == .typing ? .waitingTyping : .queued   // asking, busy
+                // A question is a question and a turn is a turn (lane busy-fix); a phone that cannot read
+                // `.waitingTurn` hears `.queued`.
+                switch w {
+                case .asking: ticket.report(.question)
+                case .busy: ticket.report(.turn)
+                case .draft: ticket.report(.draft)
+                case .unclear: ticket.report(.unclear)
+                case .typing: ticket.report(.typing)
+                }
+                let outcome = CodeSayOutcome.waiting(w, turnWords: s.turnWait == true)
                 HostLog.write("\(tag) waits: \(w)")
+                waits(outcome)
                 if !replied { replied = true; done(.success(.codeSaid(outcome))) }
             }
+            waits(nil)
             if case .failure(let f) = typed { return finish(.failure(f)) }
             pastedAny = true
             CodePhotos.markPasted(photoIDs)
@@ -343,149 +426,83 @@ final class CodeRunner: @unchecked Sendable {
         }
         let env = ctx.env.environment(for: account)
         let deadline = Date().addingTimeInterval(Self.queueLimit)
-        var term: AttachTerminal?
-        defer { term?.detach() }
-        var mark: UInt64?
-        var url = Transcripts.find(sessionID: ref.sessionID, in: account)
-        HostLog.write("\(tag) start bg=\(bgID) chars=\(text.count)" + (pics.isEmpty ? "" : " photos=\(pics.count)"))
-        // What attach draws (Ferry's own emulator), so a pasted photo's `[Image #n]` can be seen before the next paste.
         let screen = AttachScreen()
         var feed: (@Sendable (Data) -> Void)?
         if !pics.isEmpty { feed = { @Sendable d in screen.feed(d) } }
+        let uncertain = CommandFailure(.failed, "The session changed during the paste. Check the Mac before trying again.")
+        let ended = CommandFailure(.notFound, "This session is not running on the Mac.")
+        var checks = CodeReplyLookup()
+        HostLog.write("\(tag) start bg=\(bgID) chars=\(text.count)" + (pics.isEmpty ? "" : " photos=\(pics.count)"))
 
-        /// The guard (S3): no ask held for this session, and a fresh list does not say it waits.
-        func clear() -> Bool {
-            if ctx.holds(ref) { return false }
-            let l = live(ref, account, ctx.env)
-            guard l.found, let e = l.entry else { return false }
-            if Self.waiting(e) { return false }
-            return !ctx.holds(ref)
-        }
-        /// Nil to go on; a failure when the phone may no longer steer.
-        func stillAllowed() -> CommandFailure? {
-            guard let why = allowed() else { return nil }
-            HostLog.write("\(tag) not sent: the phone may no longer steer")
-            return CommandFailure(.notPermitted, why)
-        }
-        func waitClear() -> Bool {
+        // A running background turn accepts input. Only a real question gets the question wait.
+        // Once a paste has started, an ambiguous read must never cause another paste.
+        func checkSession() -> CommandFailure? {
             while Date() < deadline {
-                if stillAllowed() != nil { return false }
-                if clear() { return true }
-                if queuedAt == nil {
-                    queuedAt = Date()
-                    HostLog.write("\(tag) queued: Claude is asking something")
-                    if !replied { replied = true; done(.success(.codeSaid(.queued))) }
+                if let f = refusal() { return pastedAny ? uncertain : f }
+                let l = live(ref, account, ctx.env)
+                let same = l.entry?["kind"] as? String == "background" && l.entry?["id"] as? String == bgID
+                let asking = l.entry.map { Self.live($0, ref, account) == .asking } == true || ctx.holds(ref)
+                if let f = refusal() { return pastedAny ? uncertain : f }
+                switch checks.check(listRead: l.found, sameSession: same, asking: asking, pasted: pastedAny) {
+                case .ready:
+                    if !pastedAny { ticket.report(.checking) }
+                    return nil
+                case .question:
+                    if ticket.value.state != .question {
+                        HostLog.write("\(tag) queued: Claude is asking something")
+                        ticket.report(.question)
+                        waits(.queued)
+                        if !replied { replied = true; done(.success(.codeSaid(.queued))) }
+                    }
+                case .retry: ticket.report(.reconnecting)
+                case .ended: return ended
+                case .unavailable: return unavailable
+                case .uncertain: return uncertain
                 }
                 Thread.sleep(forTimeInterval: 1)
             }
-            return false
+            return pastedAny ? uncertain : CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")
         }
 
-        while true {
-            guard waitClear() else {
-                if let f = stillAllowed() { return finish(.failure(f)) }
-                return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
+        if let f = checkSession() { return finish(.failure(f)) }
+        let attachFailed = CommandFailure(.failed, "Could not open the session on the Mac.")
+        guard let term = AttachTerminal(claude: claude, id: bgID, env: env, onOutput: feed) else { return finish(.failure(attachFailed)) }
+        defer { term.detach() }
+        guard term.waitReady() else { return finish(.failure(attachFailed)) }
+
+        var mark: UInt64 = 0
+        var url: URL?
+        func write(_ bytes: String, _ step: CodeReplyTicket.Write) -> CommandFailure? {
+            if let f = checkSession() { return f }
+            if step == .enter {
+                url = Transcripts.find(sessionID: ref.sessionID, in: account)
+                mark = url.map(Self.size) ?? 0
             }
-            if term == nil {
-                guard let t = AttachTerminal(claude: claude, id: bgID, env: env, onOutput: feed),
-                      t.waitReady() else {
-                    return finish(.failure(CommandFailure(.failed, "Could not open the session on the Mac.")))
-                }
-                term = t
-                HostLog.write("\(tag) attached pid=\(t.pid) bytes=\(t.bytesRead)")
-                continue   // attaching takes a moment: check the guard again before any key
+            guard !term.isEnded, !ctx.holds(ref), refusal() == nil, ticket.begin(step) else {
+                return pastedAny ? uncertain : (refusal() ?? ended)
             }
-            guard let t = term else { break }
-            if url == nil { url = Transcripts.find(sessionID: ref.sessionID, in: account) }
-            if mark == nil { mark = url.map(Self.size) }
-            if ctx.holds(ref) { continue }
-            if let f = stillAllowed() { return finish(.failure(f)) }
-            // Each photo as its own bracketed paste of its path (a path pasted with words stays text, S14), each
-            // seen as `[Image #n]` before the next; then the reply whole, as one bracketed paste; then the guard
-            // again; then Enter.
             pastedAny = true
-            var attached = true
-            var asked = false
-            var ended = false
-            for (i, u) in pics.enumerated() {
-                // The guard before every paste, not only the first (review F9): an ask that arrived while the last
-                // photo was drawing sends the whole reply round again once it closes.
-                if i > 0, ctx.holds(ref) { asked = true; break }
-                if i > 0, let f = stillAllowed() {
-                    t.write("\u{15}")
-                    pastedAny = false
-                    return finish(.failure(f))
-                }
-                let before = Self.imageNumbers(screen.text())
-                guard t.write("\u{1b}[200~" + u.path + "\u{1b}[201~") else { ended = true; break }
-                if !screen.waitFor({ !Self.imageNumbers($0).subtracting(before).isEmpty }, timeout: 5) {
-                    if t.isEnded { ended = true; break }
-                    HostLog.write("\(tag) photo \(i + 1) not drawn as an image within 5 s; nothing sent")
-                    attached = false
-                    break
-                }
-            }
-            // The session went away under the paste (review F10): say so now, not after the delivery wait.
-            if ended {
-                HostLog.write("\(tag) the session ended during the paste")
-                pastedAny = false
-                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
-            }
-            if asked {
-                // As with the held Enter below: once the dialog has closed, take Ferry's line back and paste again.
-                HostLog.write("\(tag) ask arrived between photo pastes; the reply goes again once it closes")
-                guard waitClear() else {
-                    if let f = stillAllowed() { t.write("\u{15}"); pastedAny = false; return finish(.failure(f)) }
-                    return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
-                }
-                t.write("\u{15}")
-                Thread.sleep(forTimeInterval: 0.2)
-                continue
-            }
-            // Fail closed (review F2): a photo that stayed a path would reach Claude as a file path. Take the line
-            // back and press nothing.
-            if !attached {
-                t.write("\u{15}")
-                pastedAny = false
-                return finish(.failure(CommandFailure(.failed, "The photo did not attach in the session, so nothing was sent. Claude Code on the Mac may keep files outside the project out of this session.")))
-            }
-            if !text.isEmpty, !t.write("\u{1b}[200~" + (pics.isEmpty ? "" : " ") + text + "\u{1b}[201~") {
-                HostLog.write("\(tag) the session ended during the paste")
-                pastedAny = false
-                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
-            }
-            Thread.sleep(forTimeInterval: 0.15)
-            if ctx.holds(ref) {
-                // An ask arrived between the paste and Enter: no Enter. Once the dialog has closed, clear Ferry's own
-                // line and send the reply again whole, photos too (Ctrl+U takes them off with their placeholders, S14).
-                HostLog.write("\(tag) ask arrived after the paste; Enter held back")
-                guard waitClear() else {
-                    if let f = stillAllowed() {
-                        // The paste waits on the line unsent: take it back off before letting go.
-                        t.write(String(repeating: "\u{15}\u{7f}", count: text.filter { $0 == "\n" }.count) + "\u{15}")
-                        return finish(.failure(f))
-                    }
-                    return finish(.failure(CommandFailure(.timedOut, "Claude was still asking something after 10 minutes, so the reply was not sent.")))
-                }
-                let lines = text.filter { $0 == "\n" }.count
-                t.write(String(repeating: "\u{15}\u{7f}", count: lines) + "\u{15}")
-                Thread.sleep(forTimeInterval: 0.2)
-                continue
-            }
-            if let f = stillAllowed() {
-                t.write(String(repeating: "\u{15}\u{7f}", count: text.filter { $0 == "\n" }.count) + "\u{15}")
-                return finish(.failure(f))
-            }
-            guard t.write("\r") else {
-                HostLog.write("\(tag) the session ended before Enter")
-                pastedAny = false
-                return finish(.failure(CommandFailure(.failed, "The session ended before the reply was sent.")))
-            }
-            CodePhotos.markPasted(photoIDs)
-            HostLog.write("\(tag) sent\(queuedAt == nil ? "" : String(format: " after %.1fs in the queue", Date().timeIntervalSince(queuedAt!)))")
-            break
+            return term.write(bytes) ? nil : uncertain
         }
-        confirm(ref, account: account, url: url, mark: mark ?? 0, text: text, pics: pics, tag: tag, ctx: ctx, finish: finish)
+
+        for u in pics {
+            let before = Self.imageNumbers(screen.text())
+            if let f = write("\u{1b}[200~" + u.path + "\u{1b}[201~", .paste) { return finish(.failure(f)) }
+            guard screen.waitFor({ !Self.imageNumbers($0).subtracting(before).isEmpty }, timeout: 5) else {
+                return finish(.failure(CommandFailure(.failed, "The photo did not attach. Check the Mac prompt before trying again.")))
+            }
+        }
+        if !text.isEmpty {
+            let safe = TerminalTyping.sanitize(text)
+            guard !safe.isEmpty else { return finish(.failure(CommandFailure(.failed, ITermWriter.Say.nothing))) }
+            if let f = write("\u{1b}[200~" + (pics.isEmpty ? "" : " ") + safe + "\u{1b}[201~", .paste) { return finish(.failure(f)) }
+        }
+        Thread.sleep(forTimeInterval: 0.15)
+        if let f = write("\r", .enter) { return finish(.failure(f)) }
+        CodePhotos.markPasted(photoIDs)
+        waits(nil)
+        HostLog.write("\(tag) sent")
+        confirm(ref, account: account, url: url, mark: mark, text: TerminalTyping.sanitize(text), pics: pics, tag: tag, ctx: ctx, finish: finish)
     }
 
     /// The iTerm session a live row runs in, when Ferry may type into it (lane tty, CODE-TTY): nil for a background
@@ -495,6 +512,13 @@ final class CodeRunner: @unchecked Sendable {
         let pid = Int32(e["pid"] as? Int ?? 0)
         guard pid > 0, ctx.place(ref, pid).hasPrefix("iTerm"), let tty = CodeControls.tty(of: pid) else { return nil }
         return ITermWriter.Target(ref: ref, account: account, pid: pid, tty: "/dev/\(tty)")
+    }
+
+    /// The writer's checks for one session: Ferry's held asks, a fresh list, the phone's grant, and the turn as
+    /// `live` reads it (lane busy-fix).
+    static func checks(_ ref: CodeSessionRef, _ account: ClaudeAccount, _ ctx: Context, allowed: @escaping Allowed) -> ITermWriter.Checks {
+        ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { Self.agents(account, env: ctx.env, all: true) }, allowed: allowed,
+                           live: { Self.live($0, ref, account) })
     }
 
     /// Delivered only when the transcript shows it (CODE-SAY-1, CODE-TTY-7).
@@ -590,11 +614,12 @@ final class CodeRunner: @unchecked Sendable {
             if let target = Self.iTermTarget(ref, e, account, ctx) {
                 let url = Transcripts.find(sessionID: ref.sessionID, in: account)
                 let mark = url.map(Self.size) ?? 0
-                let checks = ITermWriter.Checks(holds: { ctx.holds(ref) }, rows: { Self.agents(account, env: ctx.env, all: true) }, allowed: allowed)
+                let checks = Self.checks(ref, account, ctx, allowed: allowed)
                 let r = ITermWriter.shared.interrupt(target, checks: checks, working: { [self] in
                     let x = live(ref, account, ctx.env)
                     guard x.found else { return nil }
-                    return x.entry.map(Self.working) ?? false
+                    // A turn or a dialog: Esc stops it. Background work between turns is not a turn (lane busy-fix).
+                    return x.entry.map { Self.live($0, ref, account) != .rest } ?? false
                 }, interruptedInTranscript: {
                     guard let url, let h = try? FileHandle(forReadingFrom: url) else { return false }
                     defer { try? h.close() }
@@ -612,7 +637,7 @@ final class CodeRunner: @unchecked Sendable {
                 }
             }
             guard e["kind"] as? String == "background", let bgID = e["id"] as? String else { return done(.failure(livesElsewhere(ref, e, ctx))) }
-            guard Self.working(e) else {
+            guard Self.live(e, ref, account) != .rest else {
                 HostLog.write("\(tag) nothing to interrupt (state=\(e["state"] ?? "-") status=\(e["status"] ?? "-"))")
                 return done(.success(.done))
             }
@@ -629,7 +654,7 @@ final class CodeRunner: @unchecked Sendable {
                 HostLog.write("\(tag) sent \(key == "\u{1b}" ? "Esc" : "CSI 27 u")")
                 stopped = Self.waitInterrupted(url: url, from: mark, timeout: 8) {
                     guard let e = self.live(ref, account, ctx.env).entry else { return true }
-                    return !Self.working(e)
+                    return Self.live(e, ref, account) == .rest
                 }
             }
             ctx.changed(account.id)
@@ -716,17 +741,10 @@ final class CodeRunner: @unchecked Sendable {
         }
     }
 
-    // MARK: New and resume (CODE-NEW-1, 2, 5, 6)
+    // MARK: New and resume (CODE-NEW-1, 2, 5, 6; lane new-session, CODE-ASK-7)
 
     /// The flags for how careful a session is; Skip is the account's own launch on this Mac.
-    static func careFlags(_ care: CodeCare) -> [String] {
-        switch care {
-        case .skip: ["--dangerously-skip-permissions"]
-        case .auto: ["--permission-mode", "auto"]
-        case .askFirst: ["--permission-mode", "default"]
-        case .planFirst: ["--permission-mode", "plan"]
-        }
-    }
+    static func careFlags(_ care: CodeCare) -> [String] { ClaudeStart.careFlags(care) }
 
     /// Debug test runs only: extra arguments (a JSON array) that keep the owner's own settings and hooks out of test
     /// sessions: the test script's `test-claude-args.json` in the support folder, read at each start, else
@@ -742,97 +760,129 @@ final class CodeRunner: @unchecked Sendable {
         return []
     }
 
+    /// A start, checked and ready to run: the account, `claude`, the folder and the arguments.
+    struct Launch: Sendable {
+        var account: ClaudeAccount
+        var claude: String
+        var folder: String
+        var args: [String]
+        /// The session a resume continues.
+        var resumed: String?
+
+        /// Flags only: the prompt and the name are the owner's words and stay out of the log (review rest R4).
+        var shown: String {
+            var a = args
+            if resumed == nil, !a.isEmpty { a[a.count - 1] = "<prompt>" }
+            if let i = a.firstIndex(of: "--name"), i + 1 < a.count { a[i + 1] = "<name>" }
+            return a.joined(separator: " ")
+        }
+    }
+
+    enum Prepared: Sendable {
+        case launch(Launch)
+        /// A resume of a session that still runs: it opens instead of starting a copy.
+        case running(CodeStarted)
+    }
+
+    private func prepare(_ n: CodeNewSession, _ ctx: Context) -> Result<Prepared, CommandFailure> {
+        guard let account = account(n.account, ctx.env) else { return .failure(CommandFailure(.notFound, "That account is not on this Mac.")) }
+        guard account.canStart else {
+            return .failure(CommandFailure(.notPermitted, "\(account.name) is for reading and answering only. Start sessions in another account."))
+        }
+        guard let claude = ctx.env.claudePath else { return .failure(CommandFailure(.unsupported, "Claude Code was not found on this Mac.")) }
+        let folder = ClaudeEnvironment.expand(n.folder).standardizedFileURL.path
+        var dir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder, isDirectory: &dir), dir.boolValue else {
+            // Its name, so the phone can say which one (S17: the list offered folders deleted since).
+            return .failure(CommandFailure(.notFound, ClaudeStart.goneSentence(folder: folder)))
+        }
+        guard !n.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(CommandFailure(.failed, "Write a first prompt.")) }
+        return .success(.launch(Launch(account: account, claude: claude, folder: folder, args: ClaudeStart.arguments(n, extra: Self.testArgs), resumed: nil)))
+    }
+
+    private func prepare(resume ref: CodeSessionRef, _ ctx: Context) -> Result<Prepared, CommandFailure> {
+        guard let account = account(ref.account, ctx.env) else { return .failure(CommandFailure(.notFound, "That account is not on this Mac.")) }
+        guard let claude = ctx.env.claudePath else { return .failure(CommandFailure(.unsupported, "Claude Code was not found on this Mac.")) }
+        // Still running: open it instead of starting a copy.
+        if let list = Self.agents(account, env: ctx.env, all: false), let e = list.first(where: { $0["sessionId"] as? String == ref.sessionID }) {
+            let url = Transcripts.find(sessionID: ref.sessionID, in: account)
+            HostLog.write("code resume \(ref.sessionID.prefix(8)): already running")
+            return .success(.running(CodeStarted(session: ref, backgroundID: e["kind"] as? String == "background" ? e["id"] as? String : nil,
+                                                 permissionMode: url.map { Transcript.summary($0).permissionMode } ?? nil)))
+        }
+        // Stopped but still in the background list: woken with its own saved options; flags would start a copy (S17).
+        let row = Self.agents(account, env: ctx.env, all: true)?
+            .contains { $0["sessionId"] as? String == ref.sessionID && $0["kind"] as? String == "background" } ?? false
+        guard account.canStart else {
+            return .failure(CommandFailure(.notPermitted, "\(account.name) is for reading and answering only. Start sessions in another account."))
+        }
+        guard let url = Transcripts.find(sessionID: ref.sessionID, in: account) else {
+            return .failure(CommandFailure(.notFound, "That conversation is no longer on the Mac."))
+        }
+        let folder = Self.history(url).cwd ?? ""
+        var dir: ObjCBool = false
+        guard !folder.isEmpty, FileManager.default.fileExists(atPath: folder, isDirectory: &dir), dir.boolValue else {
+            return .failure(CommandFailure(.notFound, "That session's folder is no longer on the Mac."))
+        }
+        // Hatim's own launch: skip, with Chrome (CODE-NEW-6), unless Claude Code keeps the session's own options.
+        return .success(.launch(Launch(account: account, claude: claude, folder: folder,
+                                       args: ClaudeStart.resumeArguments(ref.sessionID, backgroundRow: row, extra: Self.testArgs),
+                                       resumed: ref.sessionID)))
+    }
+
+    /// With no terminal (a phone that cannot show Claude Code's question): `claude --bg` with pipes (CODE-NEW-2).
     func start(_ n: CodeNewSession, done: @escaping Done) {
         work.async { [self] in
             let ctx = context()
-            guard let account = account(n.account, ctx.env) else { return done(.failure(CommandFailure(.notFound, "That account is not on this Mac."))) }
-            guard account.canStart else {
-                return done(.failure(CommandFailure(.notPermitted, "\(account.name) is for reading and answering only. Start sessions in another account.")))
+            switch prepare(n, ctx) {
+            case .failure(let f): done(.failure(f))
+            case .success(.running(let s)): done(.success(.codeStarted(s)))
+            case .success(.launch(let l)): done(launch(l, ctx: ctx))
             }
-            guard let claude = ctx.env.claudePath else { return done(.failure(CommandFailure(.unsupported, "Claude Code was not found on this Mac."))) }
-            let folder = ClaudeEnvironment.expand(n.folder).standardizedFileURL.path
-            var dir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: folder, isDirectory: &dir), dir.boolValue else {
-                return done(.failure(CommandFailure(.notFound, "That folder is not on the Mac.")))
-            }
-            let prompt = n.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !prompt.isEmpty else { return done(.failure(CommandFailure(.failed, "Write a first prompt."))) }
-            var args = ["--bg"] + Self.careFlags(n.care) + ["--chrome"]
-            if let m = n.model, !m.isEmpty { args += ["--model", m] }
-            if let name = n.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { args += ["--name", name] }
-            args += Self.testArgs
-            // A prompt that starts with "-" would read as a flag.
-            args.append(prompt.hasPrefix("-") ? " " + prompt : prompt)
-            done(launch(args, account: account, folder: folder, claude: claude, ctx: ctx, resumed: nil))
         }
     }
 
     func resume(_ ref: CodeSessionRef, done: @escaping Done) {
         work.async { [self] in
             let ctx = context()
-            guard let account = account(ref.account, ctx.env) else { return done(.failure(CommandFailure(.notFound, "That account is not on this Mac."))) }
-            guard let claude = ctx.env.claudePath else { return done(.failure(CommandFailure(.unsupported, "Claude Code was not found on this Mac."))) }
-            // Still running: open it instead of starting a copy.
-            if let list = Self.agents(account, env: ctx.env, all: false), let e = list.first(where: { $0["sessionId"] as? String == ref.sessionID }) {
-                let url = Transcripts.find(sessionID: ref.sessionID, in: account)
-                HostLog.write("code resume \(ref.sessionID.prefix(8)): already running")
-                return done(.success(.codeStarted(CodeStarted(session: ref, backgroundID: e["kind"] as? String == "background" ? e["id"] as? String : nil,
-                                                               permissionMode: url.map { Transcript.summary($0).permissionMode } ?? nil))))
+            switch prepare(resume: ref, ctx) {
+            case .failure(let f): done(.failure(f))
+            case .success(.running(let s)): done(.success(.codeStarted(s)))
+            case .success(.launch(let l)): done(launch(l, ctx: ctx))
             }
-            guard account.canStart else {
-                return done(.failure(CommandFailure(.notPermitted, "\(account.name) is for reading and answering only. Start sessions in another account.")))
-            }
-            guard let url = Transcripts.find(sessionID: ref.sessionID, in: account) else {
-                return done(.failure(CommandFailure(.notFound, "That conversation is no longer on the Mac.")))
-            }
-            let folder = Self.history(url).cwd ?? ""
-            var dir: ObjCBool = false
-            guard !folder.isEmpty, FileManager.default.fileExists(atPath: folder, isDirectory: &dir), dir.boolValue else {
-                return done(.failure(CommandFailure(.notFound, "That session's folder is no longer on the Mac.")))
-            }
-            // Hatim's own launch: skip, with Chrome (CODE-NEW-6).
-            let args = ["--bg", "--resume", ref.sessionID] + Self.careFlags(.skip) + ["--chrome"] + Self.testArgs
-            done(launch(args, account: account, folder: folder, claude: claude, ctx: ctx, resumed: ref.sessionID))
         }
     }
 
     /// `claude --bg` with no terminal; the background id from its output, the session id from the live list, and
-    /// the permission mode once the transcript reports it (CODE-SET-8).
-    private func launch(_ args: [String], account: ClaudeAccount, folder: String, claude: String, ctx: Context, resumed: String?)
-        -> Result<ReplyValue, CommandFailure> {
-        let env = ctx.env.environment(for: account)
+    /// the permission mode once the transcript reports it (CODE-SET-8). A refusal says Claude Code's reason, and one
+    /// that needs the owner's answer is offered as Answer at the Mac in Ferry Host's menu (lane new-session).
+    private func launch(_ l: Launch, ctx: Context) -> Result<ReplyValue, CommandFailure> {
+        let env = ctx.env.environment(for: l.account)
         // A resumed transcript already holds the old mode: only a line written after this start counts.
-        let modeFrom = resumed.flatMap { Transcripts.find(sessionID: $0, in: account) }.map(Self.size) ?? 0
+        let modeFrom = l.resumed.flatMap { Transcripts.find(sessionID: $0, in: l.account) }.map(Self.size) ?? 0
         let t0 = Date()
-        // The phone waits 60 s for codeNew and codeResume: every wait here ends by 50 s.
-        let deadline = t0.addingTimeInterval(50)
-        let (code, out, err) = CodeLaunch.run(claude, args, env: env, cwd: folder, timeout: 30)
-        // Flags only: the prompt and the name are the owner's words and stay out of the log (review rest R4).
-        var shownArgs = args
-        if resumed == nil, !shownArgs.isEmpty { shownArgs[shownArgs.count - 1] = "<prompt>" }
-        if let i = shownArgs.firstIndex(of: "--name"), i + 1 < shownArgs.count { shownArgs[i + 1] = "<name>" }
-        let shown = shownArgs.joined(separator: " ")
-        HostLog.write(String(format: "code start %@ in %@: exit=%d %.1fs out=%@ err=%@", account.name, ClaudeEnvironment.tilde(URL(fileURLWithPath: folder)),
-                             code, Date().timeIntervalSince(t0), Self.oneLine(out), Self.oneLine(err)) + " args=\(shown)")
-        if (out + err).contains("Workspace not trusted") {
-            // Never answered for him, never written for him (principle 2). Claude Code keeps no trust for the home
-            // folder ("trusted one session at a time", seen 15:03), so running claude there once would not help.
-            if (out + err).contains("home directory is trusted one session at a time") || folder == ClaudeEnvironment.home.standardizedFileURL.path {
-                return .failure(CommandFailure(.permissionMissing,
-                                               "\(account.name) has not trusted this folder: Claude Code trusts the home folder one session at a time, so a session started from the phone needs a project folder."))
-            }
-            return .failure(CommandFailure(.permissionMissing,
-                                           "\(account.name) has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt."))
+        // The phone waits `ClaudeStart.phoneWait` for codeNew and codeResume: every wait here ends by `macWait`.
+        let deadline = t0.addingTimeInterval(ClaudeStart.macWait)
+        let (code, out, err) = CodeLaunch.run(l.claude, l.args, env: env, cwd: l.folder, timeout: 30)
+        HostLog.write(String(format: "code start %@ in %@: exit=%d %.1fs out=%@ err=%@", l.account.name, ClaudeEnvironment.tilde(URL(fileURLWithPath: l.folder)),
+                             code, Date().timeIntervalSince(t0), Self.oneLine(out), Self.oneLine(err)) + " args=\(l.shown)")
+        guard code == 0, let bgID = ClaudeStart.backgroundID(out + "\n" + err) else {
+            let why = ClaudeStart.noSession(exit: code, output: err + "\n" + out, account: l.account.name)
+            guard why.needsAnswer else { return .failure(CommandFailure(code == -2 ? .timedOut : .failed, why.sentence)) }
+            // Never answered for him, never written for him (principle 2): his own terminal, on his click.
+            ctx.atMac(l)
+            return .failure(CommandFailure(.permissionMissing, why.sentence))
         }
-        guard code == 0, let bgID = Self.backgroundID(out + "\n" + err) else {
-            return .failure(CommandFailure(.failed, Self.firstLine(err) ?? Self.firstLine(out) ?? "Claude Code could not start the session."))
-        }
-        // The full session id from the live list.
-        var sessionID = resumed
+        return started(l, bgID: bgID, ctx: ctx, modeFrom: modeFrom, deadline: deadline).map { .codeStarted($0) }
+    }
+
+    /// After `backgrounded · <id>`: the full session id from the live list, then the permission mode.
+    private func started(_ l: Launch, bgID: String, ctx: Context, modeFrom: UInt64, deadline: Date) -> Result<CodeStarted, CommandFailure> {
+        var sessionID = l.resumed
         var mode: String?
         let end = min(Date().addingTimeInterval(15), deadline)
         while Date() < end {
-            if let list = Self.agents(account, env: ctx.env, all: true),
+            if let list = Self.agents(l.account, env: ctx.env, all: true),
                let e = list.first(where: { $0["id"] as? String == bgID }), let sid = e["sessionId"] as? String {
                 sessionID = sid
                 break
@@ -843,15 +893,106 @@ final class CodeRunner: @unchecked Sendable {
             return .failure(CommandFailure(.failed, "The session started (\(bgID)) but did not show in Claude Code's list."))
         }
         // A resumed session with no new prompt writes its mode late ("idle, send a prompt to start"): wait less.
-        let modeEnd = min(Date().addingTimeInterval(resumed == nil ? 15 : 3), deadline)
+        let modeEnd = min(Date().addingTimeInterval(l.resumed == nil ? 15 : 3), deadline)
         while Date() < modeEnd {
-            if let url = Transcripts.find(sessionID: sid, in: account), let m = Self.mode(url, from: modeFrom) { mode = m; break }
+            if let url = Transcripts.find(sessionID: sid, in: l.account), let m = Self.mode(url, from: modeFrom) { mode = m; break }
             Thread.sleep(forTimeInterval: 0.5)
         }
-        ctx.changed(account.id)
-        HostLog.write("code started \(account.name) session=\(sid.prefix(8)) bg=\(bgID) mode=\(mode ?? "?")")
-        return .success(.codeStarted(CodeStarted(session: CodeSessionRef(account: account.id, sessionID: sid), backgroundID: bgID, permissionMode: mode)))
+        ctx.changed(l.account.id)
+        HostLog.write("code started \(l.account.name) session=\(sid.prefix(8)) bg=\(bgID) mode=\(mode ?? "?")")
+        return .success(CodeStarted(session: CodeSessionRef(account: l.account.id, sessionID: sid), backgroundID: bgID, permissionMode: mode))
     }
+
+    /// What a start in a terminal came to before anyone answered anything.
+    enum StartIn: @unchecked Sendable {
+        case started(CodeStarted)
+        /// Claude Code asks: the terminal shows its question; the watch holds what it drew until the phone takes it.
+        case asks(PhoneTerminal, ClaudeStart.Question, StartWatch, Launch)
+    }
+
+    /// A start or resume in a pseudo-terminal Ferry Host owns (lane new-session, CODE-ASK-7, spike S17). In a folder
+    /// the account trusts, `claude --bg` prints its id and exits by itself (S17: 1.01 s), as with pipes. In one it does
+    /// not trust, and in the home folder always, Claude Code draws its own trust dialog instead of refusing; Ferry
+    /// recognises it and hands the terminal to the phone, where the owner reads it and answers with his own keys.
+    /// Ferry never types into it. `finished` runs once if the start ends by itself after asking (his Yes, or his No);
+    /// never when the phone closes the terminal, which hangs it up and starts nothing.
+    func startIn(_ s: CodeStartIn, id: UInt32, done: @escaping @Sendable (Result<StartIn, CommandFailure>) -> Void,
+                 finished: @escaping @Sendable (CodeStartDone) -> Void) {
+        work.async { [self] in
+            let ctx = context()
+            let prepared: Result<Prepared, CommandFailure>
+            if let n = s.new { prepared = prepare(n, ctx) } else if let r = s.resume { prepared = prepare(resume: r, ctx) } else {
+                prepared = .failure(CommandFailure(.failed, "There is nothing to start."))
+            }
+            let l: Launch
+            switch prepared {
+            case .failure(let f): return done(.failure(f))
+            case .success(.running(let st)): return done(.success(.started(st)))
+            case .success(.launch(let x)): l = x
+            }
+            let modeFrom = l.resumed.flatMap { Transcripts.find(sessionID: $0, in: l.account) }.map(Self.size) ?? 0
+            let watch = StartWatch()
+            let t0 = Date()
+            guard let term = PhoneTerminal(id: id, command: [l.claude] + l.args, cwd: l.folder, ref: nil, backgroundID: "",
+                                           env: ctx.env.environment(for: l.account), size: s.size, what: "start",
+                                           output: { d in watch.add(d) }, exited: { st in watch.exit(st) }) else {
+                return done(.failure(CommandFailure(.failed, "Could not open a terminal for Claude Code on the Mac.")))
+            }
+            let place = ClaudeEnvironment.tilde(URL(fileURLWithPath: l.folder))
+            HostLog.write("code start-in \(l.account.name) in \(place): term \(id) pid=\(term.pid) args=\(l.shown)")
+            // A trusted start ends in about a second; a question stays on screen. Anything else still waiting after
+            // 10 s is shown to him as it is.
+            var question: ClaudeStart.Question?
+            let wait = Date().addingTimeInterval(10)
+            while Date() < wait, watch.status == nil {
+                if let q = ClaudeStart.question(onScreen: watch.text) { question = q; break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            if let st = watch.status {
+                let r = concluded(l, status: st, text: watch.text, asked: false, ctx: ctx, modeFrom: modeFrom, t0: t0)
+                HostLog.write(String(format: "code start-in %@ ended by itself: status=%d %.1fs %@", l.account.name, st, Date().timeIntervalSince(t0),
+                                     Self.oneLine(watch.text)))
+                return done(r.map { .started($0) })
+            }
+            let q = question ?? .other
+            HostLog.write(String(format: "code start-in %@ asks (%@) after %.1fs: the phone shows Claude Code's question", l.account.name, q.rawValue,
+                                 Date().timeIntervalSince(t0)))
+            watch.whenExited { [self] st in
+                work.async { [self] in
+                    let r = concluded(l, status: st, text: watch.text, asked: true, ctx: ctx, modeFrom: modeFrom, t0: t0)
+                    HostLog.write("code start-in \(l.account.name) answered: status=\(st) " + {
+                        switch r {
+                        case .success(let s): "started \(s.session.sessionID.prefix(8))"
+                        case .failure(let f): f.message
+                        }
+                    }())
+                    switch r {
+                    case .success(let started): finished(CodeStartDone(terminalID: id, started: started, message: nil))
+                    case .failure(let f): finished(CodeStartDone(terminalID: id, started: nil, message: f.message))
+                    }
+                }
+            }
+            done(.success(.asks(term, q, watch, l)))
+        }
+    }
+
+    /// How a start in a terminal ended: the session it started, or why not. After a question, an end without a session
+    /// is his No (or Claude Code stopping); its own words stay on the phone's screen.
+    private func concluded(_ l: Launch, status: Int32, text: String, asked: Bool, ctx: Context, modeFrom: UInt64, t0: Date)
+        -> Result<CodeStarted, CommandFailure> {
+        if let bgID = ClaudeStart.backgroundID(text) {
+            return started(l, bgID: bgID, ctx: ctx, modeFrom: modeFrom, deadline: Date().addingTimeInterval(ClaudeStart.macWait - 20))
+        }
+        if asked { return .failure(CommandFailure(.cancelled, ClaudeStart.nothingStarted)) }
+        let code = (status & 0x7F) == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F)
+        switch ClaudeStart.refusal(text) {
+        case .some(let r): return .failure(CommandFailure(.failed, ClaudeStart.sentence(r, account: l.account.name)))
+        case nil: return .failure(CommandFailure(.failed, ClaudeStart.silentSentence(exit: code)))
+        }
+    }
+
+    /// "backgrounded · f7c33593 · name" (spike S8).
+    static func backgroundID(_ s: String) -> String? { ClaudeStart.backgroundID(s) }
 
     /// The newest `permission-mode` line written after `from`.
     static func mode(_ url: URL, from: UInt64) -> String? {
@@ -866,18 +1007,6 @@ final class CodeRunner: @unchecked Sendable {
             }
         }
         return mode
-    }
-
-    /// "backgrounded · f7c33593 · name" (spike S8).
-    static func backgroundID(_ s: String) -> String? {
-        for line in s.split(whereSeparator: \.isNewline) where line.contains("backgrounded") {
-            let parts = line.components(separatedBy: CharacterSet(charactersIn: "·•")).map { $0.trimmingCharacters(in: .whitespaces) }
-            if let i = parts.firstIndex(where: { $0.hasSuffix("backgrounded") }), i + 1 < parts.count {
-                let id = parts[i + 1].split(separator: " ").first.map(String.init) ?? ""
-                if !id.isEmpty, id.allSatisfy({ $0.isHexDigit }) { return id }
-            }
-        }
-        return nil
     }
 
     static func firstLine(_ s: String) -> String? {
@@ -902,9 +1031,15 @@ final class CodeRunner: @unchecked Sendable {
             if newest.modified > found[cwd] ?? .distantPast { found[cwd] = newest.modified }
         }
         let trust = Self.trustRecords(account)
-        let list = found.sorted { $0.value > $1.value }.prefix(40).map { path, last in
-            CodeFolder(path: path, account: account.id, lastUsed: last, trusted: trust.map { Self.trusted(path, records: $0) })
-        }
+        // Every account's trust, so the phone can say for the chosen account whether Claude Code will ask first
+        // (lane new-session); a folder that is gone is never offered (S17: 13 of 33 rows were).
+        let records = ctx.env.accounts.compactMap { a in Self.trustRecords(a).map { (a.id, $0) } }
+        let list = found.sorted { $0.value > $1.value }
+            .filter { path, _ in var d: ObjCBool = false; return fm.fileExists(atPath: path, isDirectory: &d) && d.boolValue }
+            .prefix(40).map { path, last in
+                CodeFolder(path: path, account: account.id, lastUsed: last, trusted: trust.map { Self.trusted(path, records: $0) },
+                           trustedBy: records.filter { Self.trusted(path, records: $0.1) }.map(\.0))
+            }
         return .success(.codeFolders(Array(list)))
     }
 

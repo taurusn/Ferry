@@ -41,6 +41,23 @@ enum MacWords {
     private static func ltr(_ s: String) -> String { CodeWords.ltr(s) }
 
     private static let exact: [String: () -> String] = [
+        "Could not cancel. Check the session before sending again.": { String(localized: "Could not cancel. Check the session before sending again.") },
+        "Delivery is unknown. Check the session before sending again.": { String(localized: "Delivery is unknown. Check the session before sending again.") },
+        "Ferry could not verify the Mac prompt. Switch away from iTerm and try again.": { String(localized: "Ferry could not verify the Mac prompt. Switch away from iTerm and try again.") },
+        "Stopped before Enter. Check the Mac prompt before trying again.": { String(localized: "Stopped before Enter. Check the Mac prompt before trying again.") },
+        "The photo did not attach. Check the Mac prompt before trying again.": { String(localized: "The photo did not attach. Check the Mac prompt before trying again.") },
+        "The session changed during the paste. Check the Mac before trying again.": { String(localized: "The session changed during the paste. Check the Mac before trying again.") },
+        "Too many pending replies. Wait for one to finish.": { String(localized: "Too many pending replies. Wait for one to finish.") },
+        "Update Ferry Host to track replies.": { String(localized: "Update Ferry Host to track replies.") },
+        "Answer in Codex on the Mac.": { String(localized: "Answer in Codex on the Mac.") },
+        "Reply in Codex on the Mac.": { String(localized: "Reply in Codex on the Mac.") },
+        "That Codex conversation is no longer available.": { String(localized: "That Codex conversation is no longer available.") },
+        "Send up to 32 KB of text to Codex.": { String(localized: "Send up to 32 KB of text to Codex.") },
+        "Codex declined the reply. Check the session on the Mac.": { String(localized: "Codex declined the reply. Check the session on the Mac.") },
+        "Check Codex on the Mac before sending again. Delivery is uncertain.": { String(localized: "Check Codex on the Mac before sending again. Delivery is uncertain.") },
+        "Unlock the Mac and allow Codex replies for this phone.": { String(localized: "Unlock the Mac and allow Codex replies for this phone.") },
+        "Unlock the Mac and allow Codex for this phone.": { String(localized: "Unlock the Mac and allow Codex for this phone.") },
+        "Code access changed on the Mac.": { String(localized: "Code access changed on the Mac.") },
         // Refusals and failures (CommandFailure messages).
         "Already handled.": { String(localized: "Already handled.") },
         "Another phone is in control.": { String(localized: "Another phone is in control.") },
@@ -98,6 +115,23 @@ enum MacWords {
         "This session lives in a terminal app. Type at the Mac, or bring it here.": { String(localized: "This session lives in a terminal app. Type at the Mac, or bring it here.") },
         "Try again in a moment.": { String(localized: "Try again in a moment.") },
         "Write a first prompt.": { String(localized: "Write a first prompt.") },
+        // Lane new-session (CODE-ASK-7): starts that need the owner's answer to Claude Code.
+        "Nothing was started.": { String(localized: "Nothing was started.") },
+        "Claude Code did not finish starting within 30 seconds. Look in agent view at the Mac before you start it again.": {
+            String(localized: "Claude Code did not finish starting within 30 seconds. Look in agent view at the Mac before you start it again.")
+        },
+        "Claude Code started the session.": { String(localized: "Claude Code started the session.") },
+        "There is nothing to start.": { String(localized: "There is nothing to start.") },
+        "Could not open a terminal for Claude Code on the Mac.": { String(localized: "Could not open a terminal for Claude Code on the Mac.") },
+        "The start was cancelled before Claude Code's question reached the phone. Nothing was started.": {
+            String(localized: "The start was cancelled before Claude Code's question reached the phone. Nothing was started.")
+        },
+        "Answering Claude Code on the phone needs Terminal for this phone. Turn it on at the Mac, in Ferry Host's settings under Phones.": {
+            String(localized: "Answering Claude Code on the phone needs Terminal for this phone. Turn it on at the Mac, in Ferry Host's settings under Phones.")
+        },
+        "Claude Code wants you to accept its warning about skipping permissions first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac. Or pick Auto or Ask first.": {
+            String(localized: "Claude Code wants you to accept its warning about skipping permissions first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac. Or pick Auto or Ask first.")
+        },
         "Answered on the Mac first. Nothing was sent.": { String(localized: "Answered on the Mac first. Nothing was sent.") },
         "Claude Code blocked it when the countdown ran out. Nothing was sent.": { String(localized: "Claude Code blocked it when the countdown ran out. Nothing was sent.") },
         "This is no longer waiting. Nothing was sent.": { String(localized: "This is no longer waiting. Nothing was sent.") },
@@ -185,6 +219,7 @@ enum MacWords {
         "Claude's prompt changed while Ferry typed, so nothing was sent.": { String(localized: "Claude's prompt changed while Ferry typed, so nothing was sent.") },
         "Claude's prompt changed while Ferry checked it, so nothing was sent. Ferry typed one x there, which may still be in the prompt. Check it at the Mac.": { String(localized: "Claude's prompt changed while Ferry checked it, so nothing was sent. Ferry typed one x there, which may still be in the prompt. Check it at the Mac.") },
         "Claude is working. Bring here when it finishes, or Interrupt first.": { String(localized: "Claude is working. Bring here when it finishes, or Interrupt first.") },
+        "Background work is still running in that session. Bring it here once that ends.": { String(localized: "Background work is still running in that session. Bring it here once that ends.") },
         "Claude is asking something in that window. Answer it first, then bring the session here.": { String(localized: "Claude is asking something in that window. Answer it first, then bring the session here.") },
         "Ferry does not end a session in an iTerm window. Type at the Mac to do it there.": { String(localized: "Ferry does not end a session in an iTerm window. Type at the Mac to do it there.") },
         "Use Bring here in the session's menu to move it to the background.": { String(localized: "Use Bring here in the session's menu to move it to the background.") },
@@ -222,6 +257,19 @@ enum MacWords {
         p("%@ is for reading and answering only. Start sessions in another account.") { c in String(localized: "\(account(c[0])) is for reading and answering only. Start sessions in another account.") },
         p("This session lives in %@. Type at the Mac, or bring it here.") { c in String(localized: "This session lives in \(c[0]). Type at the Mac, or bring it here.") },
         p("The session started (%@) but did not show in Claude Code's list.") { c in String(localized: "The session started (\(ltr(c[0]))) but did not show in Claude Code's list.") },
+        // Lane new-session (ClaudeStart.sentence): Claude Code's reason and where to answer it. Its own words stay as
+        // they came, in their own direction.
+        p("%@ has not trusted this folder yet, so Claude Code asks you first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac.") { c in
+            String(localized: "\(account(c[0])) has not trusted this folder yet, so Claude Code asks you first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac.")
+        },
+        p("Claude Code asks about the home folder at every start, so %@ needs your answer first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac.") { c in
+            String(localized: "Claude Code asks about the home folder at every start, so \(account(c[0])) needs your answer first. Answer it at the Mac: Ferry Host's menu has Answer at the Mac.")
+        },
+        p("Claude Code did not start the session. It said: %@") { c in String(localized: "Claude Code did not start the session. It said: \(ltr(c[0]))") },
+        p("Claude Code ended (exit %@) without starting the session and gave no reason.") { c in
+            String(localized: "Claude Code ended (exit \(ltr(c[0]))) without starting the session and gave no reason.")
+        },
+        p("%@ is no longer on the Mac. Pick another folder.") { c in String(localized: "\(ltr(c[0])) is no longer on the Mac. Pick another folder.") },
         p("%@ has not trusted this folder: Claude Code trusts the home folder one session at a time, so a session started from the phone needs a project folder.") { c in
             String(localized: "\(account(c[0])) has not trusted this folder: Claude Code trusts the home folder one session at a time, so a session started from the phone needs a project folder.")
         },

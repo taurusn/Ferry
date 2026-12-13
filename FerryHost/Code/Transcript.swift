@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import FerryKit
 
 /// Reads Claude Code transcripts (`<account>/projects/<folder>/<session>.jsonl`), read-only (principle 2).
 enum Transcript {
@@ -25,9 +26,13 @@ enum Transcript {
         /// The last mode that was not plan, for "Then continue in" (CODE-ASK-5).
         var modeBeforePlan: String?
         var model: String?
+        /// The tool call Claude is on, in words; nil once a new turn starts, or once that call was refused or the turn
+        /// interrupted (lane busy-fix: the refused step kept spinning under "Interrupted").
         var latestStep: String?
-        /// The newest assistant message ended its turn (no tool call pending).
+        /// The newest turn has ended (FerryKit `CodeTurn`: its last answer, the Stop hooks' summary, an interrupt).
         var turnEnded: Bool
+        /// The transcript's newest turn mark (lane busy-fix, spike S16), nil when the tail says nothing about turns.
+        var turn: CodeTurn.Mark?
         var modified: Date?
         var size: UInt64
         /// The context the last request used: input plus cache reads and writes (CODE-PROG-5).
@@ -45,8 +50,11 @@ enum Transcript {
         guard let data = try? h.readToEnd() else { return s }
         var lines = data.split(separator: 0x0A)
         if start > 0, !lines.isEmpty { lines.removeFirst() }
+        var scan = CodeTurn.Scan()
+        var steps: [String: String] = [:]
         for line in lines {
             guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            scan.feed(obj)
             switch obj["type"] as? String {
             case "ai-title": s.title = obj["aiTitle"] as? String ?? s.title
             case "custom-title": s.title = obj["customTitle"] as? String ?? s.title
@@ -63,8 +71,6 @@ enum Transcript {
                     s.permissionMode = m
                     if m != "plan" { s.modeBeforePlan = m }
                 }
-                // A real prompt (not a tool result) starts a new turn.
-                if let msg = obj["message"] as? [String: Any], msg["content"] is String { s.turnEnded = false }
             case "assistant":
                 guard let msg = obj["message"] as? [String: Any] else { continue }
                 if let m = msg["model"] as? String, !m.hasPrefix("<") { s.model = m }
@@ -74,14 +80,49 @@ enum Transcript {
                 }
                 if let content = msg["content"] as? [[String: Any]] {
                     for block in content where block["type"] as? String == "tool_use" {
-                        s.latestStep = step(tool: block["name"] as? String ?? "", input: block["input"] as? [String: Any] ?? [:])
+                        if let id = block["id"] as? String {
+                            steps[id] = step(tool: block["name"] as? String ?? "", input: block["input"] as? [String: Any] ?? [:])
+                        }
                     }
                 }
-                s.turnEnded = (msg["stop_reason"] as? String) == "end_turn"
             default: break
             }
         }
+        s.turn = scan.mark
+        s.turnEnded = scan.mark == .ended
+        s.latestStep = scan.stepID.flatMap { steps[$0] }
         return s
+    }
+
+    /// The newest turn mark, read fresh from the end of the transcript for a writer's gate (lane busy-fix): the last
+    /// 128 KB, or the last 2 MB when those say nothing about turns (a long tool result).
+    static func turnMark(_ url: URL) -> CodeTurn.Mark? { turnStamp(url)?.mark }
+
+    /// The newest turn mark and its line's time: the last 128 KB, then the last 2 MB, newest line first (FerryKit
+    /// `CodeTurn.newestMark`, tested there; busy-fix review finding 2).
+    static func turnStamp(_ url: URL) -> CodeTurn.Stamped? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        return CodeTurn.newestMark(size: size) { from in
+            try? h.seek(toOffset: from)
+            return try? h.readToEnd()
+        }
+    }
+
+    /// Claude Code's own status for a running session (`<config>/sessions/<pid>.json`, the file `claude agents` is built
+    /// from): `idle`, `busy`, `shell` (the turn ended, background shells still run) or `waiting` (spike S16). Nil when
+    /// there is no such file or it belongs to another session (a pid used again, or `/clear` gave a new id).
+    static func liveStatus(pid: Int32, sessionID: String, in account: ClaudeAccount) -> String? {
+        liveFile(pid: pid, sessionID: sessionID, in: account)?.status
+    }
+
+    /// The same, with when the status last changed (`statusUpdatedAt`; FerryKit `CodeTurn.sessionFile`, tested there).
+    static func liveFile(pid: Int32, sessionID: String, in account: ClaudeAccount) -> (status: String, updatedAt: Date?)? {
+        guard pid > 0 else { return nil }
+        let f = account.folder.appendingPathComponent("sessions/\(pid).json")
+        guard let d = try? Data(contentsOf: f) else { return nil }
+        return CodeTurn.sessionFile(d, sessionID: sessionID)
     }
 
     /// A tool call in plain words: "Editing PRD.md", "Running make test".

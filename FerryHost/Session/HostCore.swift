@@ -27,6 +27,8 @@ enum HostUIEvent: Sendable {
     case code(waiting: Int, sessions: Int)
     /// A phone answered a Claude Code prompt: the pill says so for 3 s (CODE-HOST-3).
     case codeAnswered(phoneName: String, text: String)
+    /// The relay link's state, for Settings (CONN-29).
+    case relay(RelayClient.Status)
 }
 
 struct SessionSummary: Sendable, Equatable, Identifiable {
@@ -62,6 +64,10 @@ final class HostCore: @unchecked Sendable {
     /// Connected phones with the Claude Code grant, read by the code service without touching this queue.
     let codePhones = Mutex<Int>(0)
     private(set) var server: HostServer!
+    /// The way phones with Allow from away reach this Mac from another network (CONN-29).
+    private(set) var relay: RelayClient!
+    /// The route last sent to phones, so a settings change reaches them once.
+    private var sentRelay: RelayRoute?
     private(set) var localInput: LocalInputMonitor!
     private(set) var sessionState: SessionStateMonitor!
     let paused = Mutex<Bool>(false)
@@ -111,7 +117,7 @@ final class HostCore: @unchecked Sendable {
         self.push = CodePushCenter(directory: supportDirectory)
         self.ui = ui
         self.commands = CommandRouter()
-        if let d = UserDefaults.standard.data(forKey: "pairingBackoff"), let b = try? JSONDecoder().decode(PairingBackoff.self, from: d) {
+        if let d = HostLane.defaults.data(forKey: "pairingBackoff"), let b = try? JSONDecoder().decode(PairingBackoff.self, from: d) {
             backoff = b
         } else {
             backoff = PairingBackoff()
@@ -126,10 +132,14 @@ final class HostCore: @unchecked Sendable {
         )
         server = HostServer(identity: identity, onConnection: { [weak self] link in self?.accept(link) },
                             onAdvertising: { [weak self] a in self?.ui(.advertising(a)) })
+        relay = RelayClient(supportDirectory: supportDirectory, onLink: { [weak self] link in self?.accept(link, away: true) },
+                            onStatus: { [weak self] s in self?.relayStatusChanged(s) })
+        sentRelay = relay.route
     }
 
     func start() {
         server.start()
+        relay.start()
         code.start()
         localInput.start()
         sessionState.start()
@@ -154,10 +164,11 @@ final class HostCore: @unchecked Sendable {
 
     // MARK: Connections
 
-    private func accept(_ link: TCPLink) {
+    /// A phone's channel: from the listener, or `away` from the relay (CONN-29), where pairing is never offered.
+    private func accept(_ link: TCPLink, away: Bool = false) {
         let channel: SecureChannel
         do {
-            channel = try SecureChannel(link: link, side: .responder(allowed: [.pair, .control, .video, .bulk]),
+            channel = try SecureChannel(link: link, side: .responder(allowed: away ? [.control, .video, .bulk] : [.pair, .control, .video, .bulk]),
                                         localStatic: identity.keyPair, label: "ferry.host.channel")
         } catch {
             link.close()
@@ -165,7 +176,7 @@ final class HostCore: @unchecked Sendable {
         }
         let address = link.remoteDescription
         channel.start(.init(
-            authorize: { [weak self] role, key in self?.authorize(role: role, key: key) ?? false },
+            authorize: { [weak self] role, key in self?.authorize(role: role, key: key, away: away) ?? false },
             ready: { [weak self] info in
                 guard let self else { return }
                 HostLog.write("channel \(channel.role.map { "\($0)" } ?? "?") ready path=\(link.pathSummary)")
@@ -181,9 +192,16 @@ final class HostCore: @unchecked Sendable {
         ))
     }
 
-    /// Decides inside the handshake whether a proven key may continue; it changes nothing.
-    private func authorize(role: ChannelRole, key: Data) -> Bool {
+    /// Decides inside the handshake whether a proven key may continue; it changes nothing. A channel through the relay
+    /// needs the phone's Allow from away and the relay switched on, and can never pair (CONN-30).
+    private func authorize(role: ChannelRole, key: Data, away: Bool = false) -> Bool {
         if trust.isBlocked(key) { return false }
+        if away {
+            guard role != .pair, RelayClient.enabled, let phone = trust.phone(forKey: key), phone.permissions.contains(.away) else {
+                HostLog.write("relay channel \(role) refused: \(trust.phone(forKey: key).map { "\($0.name) has no Allow from away" } ?? "unknown key")")
+                return false
+            }
+        }
         switch role {
         case .pair:
             return queue.sync { pairing?.isOpen == true && !(pairing?.isExpired(at: now) ?? true) && !backoff.isBlocked(at: wallNow) }
@@ -334,7 +352,7 @@ final class HostCore: @unchecked Sendable {
 
     /// INT-5: an owner setting keeps the Mac from idling to sleep while a phone is connected and it is on power.
     private func updateStayAwake() {
-        let want = UserDefaults.standard.bool(forKey: "stayAwakeWhileConnected") && !controls.isEmpty && SystemInfo.onPower
+        let want = HostLane.defaults.bool(forKey: "stayAwakeWhileConnected") && !controls.isEmpty && SystemInfo.onPower
         commands.keepAwake.set(want, reason: "connected")
     }
 
@@ -372,7 +390,14 @@ final class HostCore: @unchecked Sendable {
 
     /// Why this phone may not put its own words into a session right now, or nil when it may (CODE-SET-5, 6). Read
     /// at the moment a queued reply would be typed, which can be minutes after the phone sent it (review rest R2).
-    func codeSteerRefusal(phoneID: String) -> String? {
+    func codeSteerRefusal(phoneID: String, codex: Bool = false) -> String? {
+        if codex {
+            guard !isLocked, let phone = trust.all.first(where: { $0.id == phoneID }), !phone.blocked,
+                  phone.permissions.normalizedForCode.contains(.codexReply) else {
+                return "Unlock the Mac and allow Codex replies for this phone."
+            }
+            return nil
+        }
         if isLocked { return "The Mac locked before the reply could go, so it was not sent." }
         guard let p = trust.all.first(where: { $0.id == phoneID }), !p.blocked,
               p.permissions.normalizedForCode.contains(.codeSteer) else {
@@ -396,6 +421,30 @@ final class HostCore: @unchecked Sendable {
     /// Sends an event to every connected phone.
     func broadcast(_ e: HostEvent) {
         queue.async { [self] in controls.values.forEach { $0.send(event: e) } }
+    }
+
+    // MARK: Relay (CONN-28 to CONN-30)
+
+    /// The relay route for a phone with these permissions: only with Allow from away and the relay on.
+    func relayRoute(for permissions: Permissions) -> RelayRoute? {
+        permissions.contains(.away) ? relay.route : nil
+    }
+
+    /// Settings turned the relay on or off or changed its address.
+    func relaySettingsChanged() {
+        relay.reload()
+        queue.async { [self] in
+            let route = relay.route
+            guard route != sentRelay else { return }
+            sentRelay = route
+            HostLog.write("relay route \(route.map { "\($0.host):\($0.port)" } ?? "off")")
+            for s in controls.values { s.relayChanged() }
+        }
+    }
+
+    private func relayStatusChanged(_ s: RelayClient.Status) {
+        HostLog.write("relay status \(s)")
+        ui(.relay(s))
     }
 
     func frontAppChanged(bundleID: String, name: String) {
@@ -626,7 +675,7 @@ final class HostCore: @unchecked Sendable {
         case .wrong, .expired, .closed:
             backoff.failed(at: wallNow)
         }
-        if let d = try? JSONEncoder().encode(backoff) { UserDefaults.standard.set(d, forKey: "pairingBackoff") }
+        if let d = try? JSONEncoder().encode(backoff) { HostLane.defaults.set(d, forKey: "pairingBackoff") }
         return result
     }
 

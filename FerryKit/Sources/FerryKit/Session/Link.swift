@@ -29,10 +29,17 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
     private var onClose: (@Sendable (Error?) -> Void)?
     private let receivedAt = Mutex<TimeInterval>(ProcessInfo.processInfo.systemUptime)
 
-    public init(connection: NWConnection, label: String = "ferry.link") {
+    /// Bytes sent first, before anything the link's owner sends: the relay's DIAL or ACCEPT line (CONN-28, CONN-29).
+    private let preamble: Data?
+
+    public init(connection: NWConnection, label: String = "ferry.link", preamble: Data? = nil) {
         self.connection = connection
         self.queue = DispatchQueue(label: label)
+        self.preamble = preamble
     }
+
+    /// True when this link runs through the Ferry relay.
+    public var throughRelay: Bool { preamble != nil }
 
     /// System uptime when bytes last arrived, stamped on the link's own queue as they arrive, so a hang elsewhere in
     /// the app cannot make a live link look silent (PRD CONN-14). Starts at the link's creation.
@@ -50,10 +57,13 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
 
     /// Opens an outgoing TCP connection with no-delay and keepalive. `prohibitCellular` keeps a LAN route off the
     /// cellular network, where it could only hang until the timeout (PRD CONN-15).
-    public convenience init(endpoint: NWEndpoint, serviceClass: NWParameters.ServiceClass = .interactiveVoice, prohibitCellular: Bool = false) {
+    public convenience init(endpoint: NWEndpoint, serviceClass: NWParameters.ServiceClass = .interactiveVoice, prohibitCellular: Bool = false,
+                            preamble: Data? = nil, label: String = "ferry.link") {
         let p = TCPLink.parameters(serviceClass: serviceClass)
         if prohibitCellular { p.prohibitedInterfaceTypes = [.cellular] }
-        self.init(connection: NWConnection(to: endpoint, using: p))
+        // The relay is on the internet: never over the peer-to-peer radio, which only reaches nearby devices.
+        if preamble != nil { p.includePeerToPeer = false }
+        self.init(connection: NWConnection(to: endpoint, using: p), label: label, preamble: preamble)
     }
 
     public static func parameters(serviceClass: NWParameters.ServiceClass = .interactiveVoice) -> NWParameters {
@@ -70,7 +80,7 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
         return p
     }
 
-    public var remoteDescription: String { "\(connection.endpoint)" }
+    public var remoteDescription: String { preamble != nil ? "relay" : "\(connection.endpoint)" }
 
     /// The address the connection actually reached, once ready: for a Bonjour service this is the resolved address
     /// on the chosen interface, so other channels can follow the same route (PRD CONN-15).
@@ -85,7 +95,7 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
         let local = path.localEndpoint.map { "\($0)" } ?? "?"
         let remote = path.remoteEndpoint.map { "\($0)" } ?? "?"
         let flags = (path.isExpensive ? " expensive" : "") + (path.isConstrained ? " constrained" : "")
-        return "\(iface) \(local) > \(remote)\(flags)"
+        return "\(preamble != nil ? "relay " : "")\(iface) \(local) > \(remote)\(flags)"
     }
 
     static func kind(_ type: NWInterface.InterfaceType) -> String {
@@ -113,6 +123,12 @@ public final class TCPLink: ByteLink, @unchecked Sendable {
             }
             receiveLoop(onReceive)
             connection.start(queue: queue)
+            // Queued sends run in order, so the preamble always leads.
+            if let preamble {
+                connection.send(content: preamble, completion: .contentProcessed { [weak self] error in
+                    if let error { self?.finish(error) }
+                })
+            }
         }
     }
 

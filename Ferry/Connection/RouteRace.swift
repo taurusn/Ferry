@@ -18,6 +18,8 @@ final class RouteRace {
         var prohibitCellular: Bool
         /// Two candidates with one key are one route.
         var key: String
+        /// The relay's DIAL line for a route through the relay (CONN-28); nil for a direct route.
+        var preamble: Data? = nil
     }
 
     struct Win {
@@ -33,8 +35,10 @@ final class RouteRace {
 
     /// Every route worth trying to one Mac now: the Bonjour service if one is seen, and the saved routes in plan
     /// order (PRD CONN-15). Shared by the app's connection and by Siri's one-shots.
-    static func candidates(for mac: PairedMac, bonjour: NWEndpoint?) -> [Candidate] {
+    static func candidates(for mac: PairedMac, bonjour: NWEndpoint?, relay: Bool = true) -> [Candidate] {
+        let relayCandidate = relay ? relayCandidate(for: mac) : nil
         #if DEBUG
+        if TestOverrides.relayOnly { return relayCandidate.map { [$0] } ?? [] }
         if !TestOverrides.endpoints.isEmpty {
             return TestOverrides.endpoints.enumerated().map { i, e in
                 Candidate(endpoint: e, via: "test\(i)", delay: RouteBook.stagger * Double(i), prohibitCellular: false, key: "\(e)")
@@ -51,7 +55,17 @@ final class RouteRace {
             list.append(Candidate(endpoint: .hostPort(host: NWEndpoint.Host(r.address), port: port), via: r.via,
                                   delay: r.delay, prohibitCellular: r.prohibitCellular, key: r.address))
         }
+        if let relayCandidate { list.append(relayCandidate) }
         return list
+    }
+
+    /// The route through the Ferry relay, last in the race (CONN-28). Cellular is fine: the relay is on the internet.
+    static func relayCandidate(for mac: PairedMac) -> Candidate? {
+        guard let r = mac.relay, let port = NWEndpoint.Port(rawValue: r.port) else { return nil }
+        // With no Wi-Fi or Ethernet at all (cellular only), no local route can answer: go at once.
+        let delay = IPv4Subnet.current().isEmpty ? 0 : RouteBook.relayDelay
+        return Candidate(endpoint: .hostPort(host: NWEndpoint.Host(r.host), port: port), via: "relay", delay: delay,
+                         prohibitCellular: false, key: "relay", preamble: RelayWire.dialLine(dial: r.dial))
     }
 
     private let remoteKey: Data
@@ -121,7 +135,7 @@ final class RouteRace {
     private func launch(_ c: Candidate) {
         scheduled -= 1
         guard !finished else { return }
-        let link = TCPLink(endpoint: c.endpoint, serviceClass: .interactiveVoice, prohibitCellular: c.prohibitCellular)
+        let link = TCPLink(endpoint: c.endpoint, serviceClass: .interactiveVoice, prohibitCellular: c.prohibitCellular, preamble: c.preamble)
         guard let ch = try? SecureChannel(link: link, side: .initiator(role: role, remoteStatic: remoteKey),
                                           localStatic: identity, handshakeTimeout: 4, label: label) else {
             checkExhausted()

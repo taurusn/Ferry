@@ -364,13 +364,17 @@ struct CodeGrantSection: View {
                 row("Steer", on: grant.contains(.codeSteer))
                 row("Terminal", on: grant.contains(.codeTerminal))
                 row("Also while the Mac is locked", on: grant.contains(.codeWhileLocked))
+                if model.connection?.welcome?.features?.contains(codexFeature) == true {
+                    row("See Codex sessions", on: grant.contains(.codexRead))
+                    row("Reply to Codex", on: grant.contains(.codexReply))
+                }
             } else if grant != nil {
                 Text("Ferry Host on this Mac has no Claude Code yet. Update Ferry Host on the Mac.")
             } else {
                 Text("Connect to the Mac to see what this phone may do.")
             }
         } header: {
-            Text("Claude Code")
+            Text("Code")
         } footer: {
             Text("The Mac decides. Change these on the Mac: Ferry Host, Settings, Phones, \(DeviceInfo.name).")
         }

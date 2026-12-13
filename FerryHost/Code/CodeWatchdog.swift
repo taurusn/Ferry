@@ -18,6 +18,9 @@ final class CodeWatchdog {
         var alarm: Bool = false
         /// Notices already said once (CODE-WATCH-5: "says it once").
         var said: Set<String> = []
+        /// Good reads of its account's list in a row without the session (or with its process gone); nil before the
+        /// first read since Ferry Host started (FerryKit `CodeWatchRules`; lane new-session).
+        var missed: Int?
     }
 
     /// Claude's count and the task tools, per account/session.
@@ -117,6 +120,29 @@ final class CodeWatchdog {
         w.said.insert(notice)
         w.notice = notice
         w.alarm = alarm
+        HostLog.write("code watch notice: \(notice)")
+    }
+
+    /// One good read of an account's list (`claude agents --json --all`): each watched session of that account is
+    /// counted as seen or missed (its process gone counts as missed). Only reads count, never a review that merely
+    /// did not find a session among those Ferry knows (a restart before the first read, bug 2026-11-21).
+    func listRead(account: String, seen: [String: Int32?]) {
+        var changed = false
+        for (key, var w) in watches where key.hasPrefix(account + "/") {
+            let pid = seen[key] ?? nil
+            let present = seen[key] != nil
+            let pidGone = present && pid.map { $0 > 0 && kill($0, 0) != 0 && errno == ESRCH } == true
+            let m = CodeWatchRules.missed(after: w.missed, seen: present, pidGone: pidGone)
+            if m != w.missed { w.missed = m; changed = true }
+            if m == 0, w.notice == CodeWatchRules.stoppedNotice || w.said.contains(CodeWatchRules.stoppedNotice) {
+                (w.notice, w.said) = CodeWatchRules.seenAlive(notice: w.notice, said: w.said)
+                if w.notice == nil { w.alarm = false }
+                HostLog.write("code watch \(key.split(separator: "/").last?.prefix(8) ?? "") seen again: Stopped unexpectedly taken back")
+                changed = true
+            }
+            watches[key] = w
+        }
+        if changed { save() }
     }
 
     // MARK: Review (every hook event, every list read, every 30 s: CODE-WATCH-3)
@@ -148,7 +174,9 @@ final class CodeWatchdog {
         for (key, var w) in watches {
             let before = (w.notice, w.idleSince)
             guard let l = byKey[key] else {
-                // Gone from Claude Code's list while watched: say it once, then end.
+                // Not among the sessions Ferry knows. Said stopped only after two good reads of its account in a row
+                // without it (CodeWatchRules): right after a restart Ferry knows no session yet (bug 2026-11-21).
+                guard CodeWatchRules.stopped(missed: w.missed) else { continue }
                 if w.idleSince == nil {
                     say(&w, "Stopped unexpectedly", alarm: true)
                     w.idleSince = now
@@ -164,7 +192,8 @@ final class CodeWatchdog {
             let working = l.info.state == .working || l.info.state == .needsYou
             if working {
                 w.idleSince = nil
-                if let pid = l.pid, pid > 0, kill(pid, 0) != 0, errno == ESRCH { say(&w, "Stopped unexpectedly", alarm: true) }
+                // A process gone is counted by `listRead`; two good reads in a row say it (CodeWatchRules).
+                if CodeWatchRules.stopped(missed: w.missed) { say(&w, CodeWatchRules.stoppedNotice, alarm: true) }
                 if l.info.state == .working, let last = l.summary?.modified, now.timeIntervalSince(last) > Self.quiet {
                     say(&w, "Quiet for 10 min", alarm: false)
                 } else if w.notice == "Quiet for 10 min" {

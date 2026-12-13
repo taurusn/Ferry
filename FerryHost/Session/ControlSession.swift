@@ -30,6 +30,8 @@ final class ControlSession: @unchecked Sendable {
     private var permissions: Permissions
     private var active = false
     private var isLockedState = false
+    private var supportsCodex = false
+    private var watchingCode = false
     private var held = HeldInput()
     private var watch = HeartbeatWatch(now: ProcessInfo.processInfo.systemUptime)
     private var timer: DispatchSourceTimer?
@@ -65,6 +67,10 @@ final class ControlSession: @unchecked Sendable {
     /// This phone's one terminal on a Claude Code session (PRD-code CODE-TERM-1), and the id of the latest open.
     private var terminal: PhoneTerminal?
     private var terminalSerial: UInt32 = 0
+    /// Starts in a terminal whose question the phone was told about, and an end that came before that reply went
+    /// (lane new-session, CODE-ASK-7). On `queue`.
+    private var startsAsked: Set<UInt32> = []
+    private var earlyStartDone: [UInt32: CodeStartDone] = [:]
 
     init(core: HostCore, channel: SecureChannel, phone: PairedPhone, address: String) {
         self.core = core
@@ -110,6 +116,7 @@ final class ControlSession: @unchecked Sendable {
             watch.heard(at: now)
             lastFrame = now
             oneShot = hello.oneShot == true
+            supportsCodex = hello.supportsCodex == true && !oneShot
             // Whatever happens to its one command, a one-shot ends within 75 s of its hello; a Shortcut gets its 70 s.
             if oneShot { queue.asyncAfter(deadline: .now() + 75) { [weak self] in self?.end(.silent) } }
             let result = core.queue.sync { core.register(self, oneShot: oneShot) }
@@ -177,9 +184,11 @@ final class ControlSession: @unchecked Sendable {
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
-            features: oneShot ? nil : [codeFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature]
+            features: oneShot ? nil : [codeFeature, codexFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature, codeReplyFeature,
+                                       codeStartInFeature, relayFeature]
                 + (ITermWriter.enabled ? [TerminalTyping.feature] : [])
-                + (core.push.keyAvailable ? [codePushFeature] : []))
+                + (core.push.keyAvailable ? [codePushFeature] : []),
+            relay: oneShot ? nil : core.relayRoute(for: permissions))
         channel.send(.welcome, json: welcome)
         if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
         send(event: .typingEpoch(core.currentEpoch))
@@ -321,6 +330,15 @@ final class ControlSession: @unchecked Sendable {
             return
         }
         var perm = env.command.requiredPermission
+        switch env.command {
+        case .codeWatch, .codeFollow(nil):
+            if !mayReceiveClaude, mayReceiveCodex { perm = .codexRead }
+        default: break
+        }
+        if perm.contains(.codexRead), !mayReceiveCodex {
+            reply(env.id, .failure(CommandFailure(.notPermitted, "Unlock the Mac and allow Codex for this phone.")))
+            return
+        }
         // Steer needs Answer too (PRD-code CODE-SET-5): a reply, interrupt, stop, start or resume needs both.
         if perm.contains(.codeSteer) { perm.insert(.codeAnswer) }
         // Terminal needs Steer, which needs Answer (CODE-SET-5).
@@ -368,7 +386,8 @@ final class ControlSession: @unchecked Sendable {
             }
             reply(env.id, .success(.channelToken(token)))
         case .codeWatch(let on):
-            core.code.setWatching(ObjectIdentifier(self), on)
+            watchingCode = on
+            updateCodeWatches()
             reply(env.id, .success(.code(core.code.snapshot())))
         case .codeAnswer(let answer):
             let asker = CodeService.Asker(phoneName: phone.name, permissions: permissions, macLocked: isLockedState)
@@ -390,13 +409,15 @@ final class ControlSession: @unchecked Sendable {
             reply(env.id, ok ? .success(.done) : .failure(CommandFailure(.notFound, "That account is not on this Mac.")))
         case .codeSay(let say):
             let core = core, phoneID = phone.id
-            core.code.say(say, allowed: { core.codeSteerRefusal(phoneID: phoneID) }) { [weak self] r in
+            core.code.say(say, owner: phoneID, allowed: { core.codeSteerRefusal(phoneID: phoneID, codex: say.session.isCodex) }) { [weak self] r in
                 self?.reply(env.id, r)
                 let n = say.photos?.count ?? 0
                 let with = n == 0 ? "" : n == 1 ? " with a photo" : " with \(n) photos"
                 let what: String
                 switch r {
+                case .success(.done) where say.replyID != nil: what = "submitted a reply\(with) for delivery"
                 case .success(.codeSaid(.queued)): what = "sent a reply\(with), held until Claude's question is answered"
+                case .success(.codeSaid(.waitingTurn)): what = "sent a reply\(with), held until Claude finishes this turn"
                 case .success(.codeSaid(.waitingDraft)): what = "sent a reply\(with), held while words wait in Claude's prompt at the Mac"
                 case .success(.codeSaid(.waitingTyping)): what = "sent a reply\(with), held while someone types at the Mac"
                 default: what = "sent a reply\(with)"
@@ -404,6 +425,9 @@ final class ControlSession: @unchecked Sendable {
                 self?.logCode(.reply, account: say.session.account, session: say.session.sessionID,
                               digest: CodeHistory.digest(say.text), what: what, r)
             }
+        case .codeCancelReply(let ref, let id):
+            let cancelled = core.code.cancelReply(ref, owner: phone.id, id: id)
+            reply(env.id, cancelled ? .success(.done) : .failure(CommandFailure(.busy, "Could not cancel. Check the session before sending again.")))
         case .codePhoto(let photo):
             // Kept on the Mac for the reply that names it (spike S14); Steer and the lock were checked above.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -479,6 +503,11 @@ final class ControlSession: @unchecked Sendable {
         // Lane tty (CODE-TTY-9, 14): Type at the Mac selects that session's window, tab and pane; Cancel ends a
         // reply that waits for the owner's draft or typing.
         case .codeITerm(let a):
+            if a.kind == .cancelReply {
+                let cancelled = core.code.cancelReply(a.session, owner: phone.id, id: nil)
+                reply(env.id, cancelled ? .success(.done) : .failure(CommandFailure(.busy, "Could not cancel. Check the session before sending again.")))
+                return
+            }
             core.code.iTerm(a) { [weak self] r in
                 self?.reply(env.id, r)
                 if a.kind == .select {
@@ -534,6 +563,9 @@ final class ControlSession: @unchecked Sendable {
         case .codeTermClose(let id):
             if let t = terminal, t.id == id { closeTerminal(nil) }
             reply(env.id, .success(.done))
+        // Lane new-session (CODE-ASK-7): a start or resume in a terminal, so Claude Code can ask and he answers here.
+        case .codeStartIn(let s):
+            startIn(s, requestID: env.id)
         default:
             let closeAfter = oneShot
             core.commands.run(env, for: self) { [weak self] result in
@@ -547,6 +579,17 @@ final class ControlSession: @unchecked Sendable {
 
     private func reply(_ id: UInt32, _ result: Result<ReplyValue, CommandFailure>) {
         queue.async { [self] in
+            // Reads may finish after the Mac locked or the grant changed.
+            var result = result
+            switch result {
+            case .success(.code(let base)):
+                result = .success(.code(phoneSnapshot(base)))
+            case .success(.codeConversation(let page)):
+                if !(page.session.isCodex ? mayReceiveCodex : mayReceiveClaude) {
+                    result = .failure(CommandFailure(.notPermitted, "Code access changed on the Mac."))
+                }
+            default: break
+            }
             if inFlightIDs.remove(id) != nil {
                 completed[id] = result
                 if completed.count > 256, let oldest = completed.keys.min() { completed[oldest] = nil }
@@ -574,7 +617,26 @@ final class ControlSession: @unchecked Sendable {
     // MARK: Claude Code (PRD-code)
 
     /// Granted, and the Mac unlocked or the locked-Mac switch on (CODE-SET-5, 6). Call on `queue`.
-    private var mayReceiveCode: Bool {
+    private var mayReceiveCode: Bool { mayReceiveClaude || mayReceiveCodex }
+    private var mayReceiveCodex: Bool {
+        supportsCodex && !isLockedState && !core.isLocked && permissions.contains(.codexRead)
+    }
+
+    private func updateCodeWatches() {
+        let owner = ObjectIdentifier(self)
+        core.code.setWatching(owner, watchingCode && mayReceiveClaude)
+        core.code.watchCodex(owner, watchingCode && mayReceiveCodex)
+    }
+
+    private func phoneSnapshot(_ base: CodeSnapshot) -> CodeSnapshot {
+        var result = base.forPhone(claude: mayReceiveClaude, codex: mayReceiveCodex && watchingCode ? core.code.codex.rows : nil)
+        if mayReceiveClaude, !isLockedState, !core.isLocked, permissions.contains(.codeSteer) {
+            result.replies = core.code.replies(for: phone.id)
+        }
+        return result
+    }
+
+    private var mayReceiveClaude: Bool {
         !oneShot && permissions.contains(.codeAnswer) && (!isLockedState || permissions.contains(.codeWhileLocked))
     }
 
@@ -612,6 +674,13 @@ final class ControlSession: @unchecked Sendable {
         case .codeNew(let n): logCode(.start, account: n.account, session: nil, digest: CodeHistory.digest(n.prompt),
                                       what: "started a session in \((n.folder as NSString).lastPathComponent)", .failure(f))
         case .codeResume(let r): logCode(.resume, account: r.account, session: r.sessionID, what: "resumed the session", .failure(f))
+        case .codeStartIn(let s):
+            if let n = s.new {
+                logCode(.start, account: n.account, session: nil, digest: CodeHistory.digest(n.prompt),
+                        what: "started a session in \((n.folder as NSString).lastPathComponent)", .failure(f))
+            } else if let r = s.resume {
+                logCode(.resume, account: r.account, session: r.sessionID, what: "resumed the session", .failure(f))
+            }
         case .codeTermOpen(let o): logCode(.terminal, account: o.session.account, session: o.session.sessionID, what: "opened the terminal", .failure(f))
         case .codeBringHere(let r): logCode(.bring, account: r.account, session: r.sessionID, what: "brought the session here", .failure(f))
         case .codeControl(let c): logCode(.control, account: c.session.account, session: c.session.sessionID, what: "switched the session's settings", .failure(f))
@@ -669,12 +738,109 @@ final class ControlSession: @unchecked Sendable {
     }
 
     /// Lets go of this phone's terminal: attach hangs up, the session keeps running. With a reason, the phone is told.
+    /// A start's terminal (lane new-session) hangs up its `claude --bg`, so nothing starts; the phone hears that instead.
     /// Call on `queue`.
     private func closeTerminal(_ reason: String?) {
         guard let t = terminal else { return }
         terminal = nil
         t.close()
-        if let reason, helloReceived, !ended { sendTerminalNow(.ended(id: t.id, reason: reason)) }
+        if t.ref == nil {
+            startsAsked.remove(t.id)
+            earlyStartDone[t.id] = nil
+            HostLog.write("code start-in term \(t.id) closed before an answer: nothing started")
+        }
+        if let reason, helloReceived, !ended {
+            sendTerminalNow(.ended(id: t.id, reason: t.ref == nil ? ClaudeStart.nothingStarted : reason))
+        }
+    }
+
+    /// A start or resume in a terminal (lane new-session, CODE-ASK-7, spike S17). Trusted: it starts as before and the
+    /// reply is `codeStarted`. When Claude Code asks (its trust dialog), the terminal becomes this phone's and the
+    /// reply is `codeStartAsks`; his keys answer it, never Ferry's; how it ends follows as `codeStartDone`.
+    /// Call on `queue`.
+    private func startIn(_ s: CodeStartIn, requestID: UInt32) {
+        guard mayUseTerminal else {
+            let f = CommandFailure(.notPermitted, "Answering Claude Code on the phone needs Terminal for this phone. Turn it on at the Mac, in Ferry Host's settings under Phones.")
+            reply(requestID, .failure(f))
+            logRefusedCode(.codeStartIn(s), f)
+            return
+        }
+        closeTerminal(nil)
+        terminalSerial &+= 1
+        let id = terminalSerial
+        HostLog.write("session start-in phone=\(phone.name) id=\(id) size=\(s.size.cols)x\(s.size.rows)")
+        core.code.startIn(s, id: id, done: { [weak self] result in
+            guard let self else {
+                if case .success(.asks(let t, _, _, _)) = result { t.close() }
+                return
+            }
+            self.queue.async {
+                switch result {
+                case .failure(let f):
+                    self.reply(requestID, .failure(f))
+                    self.logStartIn(s, .failure(f))
+                case .success(.started(let st)):
+                    self.reply(requestID, .success(.codeStarted(st)))
+                    self.logStartIn(s, .success(.codeStarted(st)))
+                case .success(.asks(let t, let q, let watch, let l)):
+                    // Superseded by another terminal, ended, locked or revoked while it started: hang it up at once.
+                    guard !self.ended, self.terminalSerial == id, self.mayUseTerminal else {
+                        t.close()
+                        self.reply(requestID, .failure(CommandFailure(.cancelled, "The start was cancelled before Claude Code's question reached the phone. Nothing was started.")))
+                        return
+                    }
+                    self.terminal = t
+                    self.startsAsked.insert(id)
+                    self.reply(requestID, .success(.codeStartAsks(CodeStartAsks(terminal: CodeTermOpened(id: id, backgroundID: "", size: t.size),
+                                                                                question: q, account: l.account.id, folder: l.folder))))
+                    // What Claude Code drew so far, then everything after it, in order, after the reply.
+                    watch.forward { [weak self] d in self?.sendTerminal(.output(id: id, data: d)) }
+                    self.core.codeAnswered(phoneName: self.phone.name, text: "shows Claude Code's question about \((l.folder as NSString).lastPathComponent)")
+                    if let early = self.earlyStartDone.removeValue(forKey: id) { self.startDone(early, s) }
+                }
+            }
+        }, finished: { [weak self] d in
+            guard let self else { return }
+            self.queue.async {
+                guard self.startsAsked.contains(id) else {
+                    self.earlyStartDone[id] = d
+                    return
+                }
+                self.startDone(d, s)
+            }
+        })
+    }
+
+    /// The Mac's Code history line for a start in a terminal. Call on `queue`.
+    private func logStartIn(_ s: CodeStartIn, _ r: Result<ReplyValue, CommandFailure>) {
+        if let n = s.new {
+            var mode = ""
+            var session: String?
+            if case .success(.codeStarted(let st)) = r {
+                mode = st.permissionMode.map { " (\($0))" } ?? ""
+                session = st.session.sessionID
+            }
+            logCode(.start, account: n.account, session: session, digest: CodeHistory.digest(n.prompt),
+                    what: "started a session in \((n.folder as NSString).lastPathComponent)\(mode)", r)
+        } else if let ref = s.resume {
+            logCode(.resume, account: ref.account, session: ref.sessionID, what: "resumed the session", r)
+        }
+    }
+
+    /// The start that asked ended by itself: the phone hears how, then its terminal ends. Call on `queue`.
+    private func startDone(_ d: CodeStartDone, _ s: CodeStartIn) {
+        startsAsked.remove(d.terminalID)
+        if let st = d.started {
+            logStartIn(s, .success(.codeStarted(st)))
+        } else {
+            logStartIn(s, .failure(CommandFailure(.cancelled, d.message ?? ClaudeStart.nothingStarted)))
+        }
+        guard helloReceived, !ended else { return }
+        channel.send(.event, json: HostEvent.codeStartDone(d))
+        if terminal?.id == d.terminalID {
+            terminal = nil
+            sendTerminalNow(.ended(id: d.terminalID, reason: d.started == nil ? (d.message ?? ClaudeStart.nothingStarted) : "Claude Code started the session."))
+        }
     }
 
     /// Output goes out in order, only to the terminal that is open or opening (attach can write before the reply that
@@ -695,6 +861,7 @@ final class ControlSession: @unchecked Sendable {
     func sendCodeEntries(_ delta: CodeEntriesDelta) {
         queue.async { [self] in
             guard helloReceived, !ended, !welcomeDeferred, mayReceiveCode else { return }
+            guard delta.session.isCodex ? (mayReceiveCodex && watchingCode) : mayReceiveClaude else { return }
             channel.send(.event, json: HostEvent.codeEntries(delta))
         }
     }
@@ -707,7 +874,8 @@ final class ControlSession: @unchecked Sendable {
     }
 
     /// Call on `queue`. A snapshot over the frame limit is cut to what fits, and says so.
-    private func sendCodeNow(_ snap: CodeSnapshot) {
+    private func sendCodeNow(_ base: CodeSnapshot) {
+        let snap = phoneSnapshot(base)
         let encoded = (try? WireJSON.encode(HostEvent.code(snap))) ?? Data()
         if encoded.count <= FrameType.event.maxPayload {
             channel.send(Frame(.event, encoded))
@@ -815,6 +983,7 @@ final class ControlSession: @unchecked Sendable {
         receiver.withLock { $0?.abandon() }
         queue.async { [self] in
             isLockedState = true
+            updateCodeWatches()
             closeTerminal("The Mac locked, so the terminal closed. The session keeps running.")
             stopScreen()
             closeBulk()
@@ -827,12 +996,15 @@ final class ControlSession: @unchecked Sendable {
     func updatePermissions(_ p: Permissions) {
         queue.async { [self] in
             permissions = p
+            updateCodeWatches()
+            if !mayReceiveClaude { _ = core.code.follow(nil, for: ObjectIdentifier(self)) { _ in } }
             if !mayUseTerminal { closeTerminal("Terminal was turned off for this phone at the Mac. The session keeps running.") }
             if !p.contains(.input) { releaseAll() }
             if !p.contains(.screen) { stopScreen() }
             if !p.contains(.files) { closeBulk() }
             if !p.contains(.sleep) { core.commands.keepAwake.set(false, reason: "phone:\(phone.id)") }
             if !welcomeDeferred { channel.send(.event, json: HostEvent.permissions(p)) }
+            sendRelay()
             // Claude Code turned off: the phone's list and cards go at once (CODE-SET-5); turned on: they arrive.
             if helloReceived, !welcomeDeferred, !oneShot {
                 if mayReceiveCode { sendCodeNow(core.code.snapshot()) }
@@ -842,6 +1014,27 @@ final class ControlSession: @unchecked Sendable {
                         status: CodeStatus(hooks: .notConnected, message: "Claude Code is off for this phone. Turn it on in Ferry Host's settings."), at: Date())))
                 }
             }
+        }
+    }
+
+    // MARK: Relay (CONN-28, CONN-30)
+
+    /// This session came through the relay.
+    var away: Bool { address == "relay" }
+
+    /// The relay was switched on or off, or moved: tell the phone, and end a session from away that may no longer be.
+    func relayChanged() {
+        queue.async { [self] in sendRelay() }
+    }
+
+    /// Call on `queue`.
+    private func sendRelay() {
+        guard helloReceived, !ended, !oneShot else { return }
+        if !welcomeDeferred { channel.send(.event, json: HostEvent.relay(core.relayRoute(for: permissions))) }
+        if away, !permissions.contains(.away) || !RelayClient.enabled {
+            HostLog.write("session from=relay phone=\(phone.name) ended: away no longer allowed")
+            let why = permissions.contains(.away) ? "Reaching this Mac from away was turned off at the Mac." : "Allow from away was turned off for this phone at the Mac."
+            end(.goodbye(Goodbye(.revoked, why)))
         }
     }
 

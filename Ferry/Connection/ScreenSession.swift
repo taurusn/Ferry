@@ -64,8 +64,7 @@ final class ScreenSession {
     }
 
     private func openChannel(connection: MacConnection, welcome: Welcome, token: Data, gen: Int) {
-        guard let endpoint = connection.endpoint else { state = .failed(String(localized: "Lost the Mac.")); return }
-        let link = TCPLink(endpoint: endpoint, serviceClass: .interactiveVideo)
+        guard let link = connection.openLink(serviceClass: .interactiveVideo) else { state = .failed(String(localized: "Lost the Mac.")); return }
         guard let ch = try? SecureChannel(link: link, side: .initiator(role: .video, remoteStatic: connection.mac.publicKey),
                                           localStatic: AppModel.shared.identity, label: "ferry.phone.video") else { return }
         let sink = VideoSink(layer: layer, channel: ch, clockOffset: { connection.clockOffset })

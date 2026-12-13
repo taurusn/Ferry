@@ -1,0 +1,13 @@
+✻ Doodling… (33s · ↓ 1.2k tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 3 background tasks · esc to interrupt · ↓ to manage
+
+  ⏺ main
+  ◯ sample-study    Study one                          idle
+  ◯ sample-board-2  Board engine                       1h 14m 48s · ↓ 468.4k tokens
+  ◯ ferry-new …     idle
+  ◯ map-test …      idle
+  ◯ sample-grid-2 … 15m 18s · ↓ 250.6k tokens

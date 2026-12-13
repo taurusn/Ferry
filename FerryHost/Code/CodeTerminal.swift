@@ -9,7 +9,8 @@ import FerryKit
 /// stops reading never blocks the phone's session. Closing hangs up attach; the session keeps running (S3).
 final class PhoneTerminal: @unchecked Sendable {
     let id: UInt32
-    let ref: CodeSessionRef
+    /// The session it attaches to; nil for a start running in it (lane new-session, CODE-ASK-7).
+    let ref: CodeSessionRef?
     let backgroundID: String
     let pid: pid_t
     private(set) var size: CodeTermSize
@@ -19,19 +20,30 @@ final class PhoneTerminal: @unchecked Sendable {
     private var closing = false
     private var finished = false
     private let output: @Sendable (Data) -> Void
-    private let ended: @Sendable (String) -> Void
+    private let exited: @Sendable (Int32) -> Void
+    private let what: String
     private(set) var bytesOut = 0
 
     /// `ended` runs once if attach exits by itself (never after `close()`).
-    init?(id: UInt32, ref: CodeSessionRef, backgroundID: String, claude: String, env: [String: String], size: CodeTermSize,
-          output: @escaping @Sendable (Data) -> Void, ended: @escaping @Sendable (String) -> Void) {
+    convenience init?(id: UInt32, ref: CodeSessionRef, backgroundID: String, claude: String, env: [String: String], size: CodeTermSize,
+                      output: @escaping @Sendable (Data) -> Void, ended: @escaping @Sendable (String) -> Void) {
+        self.init(id: id, command: [claude, "attach", backgroundID], cwd: nil, ref: ref, backgroundID: backgroundID, env: env, size: size,
+                  what: "attach", output: output,
+                  exited: { _ in ended("The terminal closed on the Mac. The session keeps running unless it was stopped.") })
+    }
+
+    /// Any `claude` command in a pseudo-terminal, in `cwd` (the home folder when nil). `exited` runs once, with the
+    /// wait status, if the command ends by itself (never after `close()`).
+    init?(id: UInt32, command: [String], cwd: String?, ref: CodeSessionRef?, backgroundID: String, env: [String: String], size: CodeTermSize,
+          what: String, output: @escaping @Sendable (Data) -> Void, exited: @escaping @Sendable (Int32) -> Void) {
         self.id = id
         self.ref = ref
         self.backgroundID = backgroundID
         self.size = size.clamped
         self.output = output
-        self.ended = ended
-        guard let (pid, fd) = Self.spawn([claude, "attach", backgroundID], env: Self.terminalEnvironment(env), size: self.size) else { return nil }
+        self.exited = exited
+        self.what = what
+        guard let (pid, fd) = Self.spawn(command, env: Self.terminalEnvironment(env), size: self.size, cwd: cwd) else { return nil }
         self.pid = pid
         self.fd = fd
         let t = Thread { [self] in drain() }
@@ -54,7 +66,7 @@ final class PhoneTerminal: @unchecked Sendable {
     }
 
     /// forkpty with everything prepared before the fork; the child only closes files and execs.
-    static func spawn(_ args: [String], env: [String: String], size: CodeTermSize) -> (pid_t, Int32)? {
+    static func spawn(_ args: [String], env: [String: String], size: CodeTermSize, cwd: String? = nil) -> (pid_t, Int32)? {
         let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: args.count + 1)
         for (i, a) in args.enumerated() { argv[i] = strdup(a) }
         argv[args.count] = nil
@@ -62,7 +74,7 @@ final class PhoneTerminal: @unchecked Sendable {
         let envp = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: pairs.count + 1)
         for (i, p) in pairs.enumerated() { envp[i] = strdup(p) }
         envp[pairs.count] = nil
-        let home = strdup(ClaudeEnvironment.home.path)
+        let home = strdup(cwd ?? ClaudeEnvironment.home.path)
         defer {
             for i in 0..<args.count { free(argv[i]) }
             argv.deallocate()
@@ -133,10 +145,10 @@ final class PhoneTerminal: @unchecked Sendable {
             usleep(50_000)
         }
         if byUs {
-            HostLog.write("code term \(id) detached (attach pid \(pid) \(reaped ? "reaped" : "not reaped after 5 s"))")
+            HostLog.write("code term \(id) detached (\(what) pid \(pid) \(reaped ? "reaped" : "not reaped after 5 s"))")
         } else {
-            HostLog.write("code term \(id) attach exited by itself (status \(status)) after \(bytesOut) bytes")
-            ended("The terminal closed on the Mac. The session keeps running unless it was stopped.")
+            HostLog.write("code term \(id) \(what) exited by itself (status \(status)) after \(bytesOut) bytes")
+            exited(status)
         }
     }
 
@@ -202,6 +214,53 @@ final class PhoneTerminal: @unchecked Sendable {
     }
 
     private var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return finished }
+}
+
+/// What a start in a terminal drew, held until the phone takes the terminal (lane new-session): before that nothing goes
+/// to the phone; after, every byte goes in order, the held ones first. Also keeps everything for reading the end.
+final class StartWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all = Data()
+    private var held = Data()
+    private var forward: (@Sendable (Data) -> Void)?
+    private var exitStatus: Int32?
+    private var onExit: (@Sendable (Int32) -> Void)?
+    /// What is kept for reading: Claude Code's dialog and its last lines fit many times over.
+    private static let keep = 256 * 1024
+
+    func add(_ d: Data) {
+        lock.lock(); defer { lock.unlock() }
+        all.append(d)
+        if all.count > Self.keep { all.removeFirst(all.count - Self.keep) }
+        if let forward { forward(d) } else { held.append(d) }
+    }
+
+    func exit(_ status: Int32) {
+        lock.lock()
+        exitStatus = status
+        let cb = onExit
+        onExit = nil
+        lock.unlock()
+        cb?(status)
+    }
+
+    var status: Int32? { lock.lock(); defer { lock.unlock() }; return exitStatus }
+    var text: String { lock.lock(); let d = all; lock.unlock(); return ClaudeStart.plainText(d) }
+
+    /// From now on bytes go to `to`, the held ones first; `to` must not block (it queues the frame).
+    func forward(to: @escaping @Sendable (Data) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        if !held.isEmpty { to(held); held = Data() }
+        forward = to
+    }
+
+    /// Runs `cb` once when the start ends by itself, at once if it already has.
+    func whenExited(_ cb: @escaping @Sendable (Int32) -> Void) {
+        lock.lock()
+        if let s = exitStatus { lock.unlock(); cb(s); return }
+        onExit = cb
+        lock.unlock()
+    }
 }
 
 extension CodeService {

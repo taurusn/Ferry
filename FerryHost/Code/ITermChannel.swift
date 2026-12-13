@@ -116,6 +116,18 @@ final class ITermChannel: @unchecked Sendable {
       end timeout
     end isCurrent
 
+    on openTyped(txt)
+      -- Answer at the Mac (lane new-session): on the owner's click only, a new window of his default profile with his
+      -- launch written into its shell, so Claude Code asks him there. The text is a parameter, never script source.
+      with timeout of 5 seconds
+        tell application id "com.googlecode.iterm2"
+          set w to (create window with default profile)
+          tell current session of w to write text txt
+        end tell
+      end timeout
+      return "ok"
+    end openTyped
+
     on sessionsIn(wid)
       -- How many sessions the window holds, every tab counted (Broadcast Input, review F7).
       with timeout of 5 seconds
@@ -196,6 +208,12 @@ final class ITermChannel: @unchecked Sendable {
         call("isCurrent", Self.args(p)).map { $0.booleanValue }
     }
 
+    /// Inside exclusive, next to the write. Unknown focus gets the foreground safeguards.
+    func isCurrentNow(_ p: Place) -> Bool {
+        dispatchPrecondition(condition: .onQueue(queue))
+        return (try? run("isCurrent", Self.args(p)).get().booleanValue) ?? true
+    }
+
     /// How many sessions the window holds, every tab counted (Broadcast Input, review F7).
     func sessions(window: Int) -> Result<Int, Failure> {
         call("sessionsIn", [.init(int32: Int32(window))]).map { Int($0.int32Value) }
@@ -217,6 +235,11 @@ final class ITermChannel: @unchecked Sendable {
     }
 
     /// The last `n` lines of `s`, trailing blank lines and spaces taken off first.
+    /// Answer at the Mac (lane new-session): a new iTerm window with `text` written into its shell. Never launches iTerm.
+    func openWindow(typing text: String) -> Result<Void, Failure> {
+        call("openTyped", [.init(string: text)]).map { _ in () }
+    }
+
     static func lastLines(_ s: String, _ n: Int) -> String {
         var end = s.endIndex
         while end > s.startIndex, s[s.index(before: end)].isWhitespace { end = s.index(before: end) }

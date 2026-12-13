@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   ~/Desktop/.ferry-new/plain
+
+
+❯ Use the Agent tool exactly once to start a named teammate: name sleeper, subagent_type
+  general-purpose, run_in_background true, and this prompt: 'Run the Bash command sleep 150 in the
+  foreground, then reply with the single word done.' Do not wait for it. Then reply with exactly
+  the word STARTED.
+
+⏺ Remote Control is disabled by your organization's policy. Contact your organization admin
+  for access.
+
+⏺ Agent(Start sleeper teammate)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✢ Nebulizing… (1s · ↓ 131 tokens · thinking)
+                                                                                ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────── ferry-new-panel ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← for agents · ↓ to manage
+
+  ⏺ main
+  ◯ sleeper  Start sleeper teammate                                            ts

@@ -1,0 +1,2 @@
+# PTY recordings include carriage returns and terminal escape sequences.
+FerryKit/Tests/FerryKitTests/Resources/s17/*.raw binary

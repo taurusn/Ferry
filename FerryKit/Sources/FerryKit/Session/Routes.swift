@@ -45,6 +45,9 @@ public enum RouteBook {
     /// Routes for another place, and tunnels, wait this long, after Bonjour and the local routes had their chance.
     public static let laterDelay: TimeInterval = 1.0
     public static let maxPlanned = 5
+    /// The relay joins a race this long after it starts (CONN-28): at home the local routes have won by then, so the
+    /// relay is only dialled when they cannot answer.
+    public static let relayDelay: TimeInterval = 1.5
 
     /// The kind of an address from a source that does not say (the pairing QR, older saved lists).
     /// 100.64.0.0/10 is shared address space: tunnels such as Tailscale and work VPNs use it, home networks never do.
