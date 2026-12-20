@@ -1,0 +1,37 @@
+name: S0Gate
+options:
+  bundleIdPrefix: com.hatim
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  S0Gate:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: S0 Gate
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Phone
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).PhoneSceneDelegate
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarSceneDelegate
+    entitlements:
+      path: Sources/S0Gate.entitlements
+      properties:
+        com.apple.developer.carplay-maps: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hatim.cartv.s0
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"

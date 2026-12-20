@@ -1,4 +1,13 @@
 {
+"Choose Files": "اختيار ملفات",
+"Add attachment": "إضافة مرفق",
+"Remove file": "إزالة الملف",
+"Choose up to 8 files per reply.": "اختر ٨ ملفات كحد أقصى لكل رد.",
+"Files are saved to Downloads on your Mac when you send.": "تُحفظ الملفات في مجلد التنزيلات على الـ Mac عند الإرسال.",
+"Allow Files for this phone in Ferry Host settings.": "اسمح لهذا الهاتف بإرسال الملفات من إعدادات Ferry Host.",
+"Send up to 32 KB of text and four photos to Codex.": "يمكنك إرسال نص حتى ٣٢ كيلوبايت وأربع صور إلى Codex.",
+"A photo is missing. Send the reply again.": "إحدى الصور مفقودة. أعد إرسال الرد.",
+"Too many unsent photos on the Mac.": "هناك صور كثيرة لم تُرسل بعد على الـ Mac.",
 "Switch Mac to Finder": "التبديل إلى فايندر على الـ Mac",
 "Cancelled before typing": "أُلغي الرد قبل كتابته",
 "Check the session": "تحقق من الجلسة",

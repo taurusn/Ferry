@@ -16,6 +16,7 @@ public struct CodeReply: Codable, Equatable, Identifiable, Sendable {
             }
         }
 
+        public var needsReview: Bool { self == .failed || self == .uncertain }
         public var canCancel: Bool { !final && self != .confirming && self != .stopping }
     }
 

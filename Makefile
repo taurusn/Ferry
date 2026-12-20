@@ -6,7 +6,7 @@ DD = build/DerivedData
 XB = xcodebuild -project Ferry.xcodeproj -derivedDataPath $(DD) -allowProvisioningUpdates
 HOST_APP = $(DD)/Build/Products/Debug/Ferry Host.app
 
-.PHONY: gen test build host host-app probe sim device device-log clean
+.PHONY: gen test build host host-app probe sim preview device device-log clean
 
 gen:
 	xcodegen generate
@@ -43,6 +43,14 @@ sim: gen
 	xcrun simctl boot $(SIM) 2>/dev/null || true
 	xcrun simctl install $(SIM) "$(DD)/Build/Products/Debug-iphonesimulator/Ferry.app"
 	xcrun simctl launch --terminate-running-process $(SIM) com.hatim.ferry
+
+# Interactive iOS 26 preview. The debug fixture never selects a paired Mac.
+preview: gen
+	$(XB) -scheme Ferry -configuration Debug -destination 'platform=iOS Simulator,id=$(SIM)' -disableAutomaticPackageResolution COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=NO GCC_GENERATE_DEBUGGING_SYMBOLS=NO ONLY_ACTIVE_ARCH=YES build
+	xcrun simctl bootstatus $(SIM) -b
+	xcrun simctl install $(SIM) "$(DD)/Build/Products/Debug-iphonesimulator/Ferry.app"
+	SIMCTL_CHILD_FERRY_CODE_FIXTURE=demo SIMCTL_CHILD_FERRY_NATIVE_PREVIEW=1 SIMCTL_CHILD_FERRY_CODE_SAY=tracked SIMCTL_CHILD_FERRY_CODE_MODE=pad xcrun simctl launch --terminate-running-process $(SIM) com.hatim.ferry
+	open -a Simulator --args -CurrentDeviceUDID $(SIM)
 
 # The iPhone over the cable (paid team: the install lasts a year).
 device: gen

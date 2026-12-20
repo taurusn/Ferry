@@ -18,6 +18,40 @@ import Testing
         #expect(file.firstPrompt == "مرحبا")
     }
 
+    @Test func imageOnlyEventsKeepCountAndHidePaths() throws {
+        var file = CodexRollout()
+        file.append(Data("""
+        {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"img","content":[{"type":"localImage","path":"/private/one"},{"type":"image","url":"data:secret"}]}}}
+        {"type":"event_msg","payload":{"type":"user_message","message":"","images":["data:secret"],"local_images":[]}}
+
+        """.utf8))
+        #expect(file.entries.map(\.images) == [2, 1])
+        #expect(file.entries.allSatisfy { $0.text.isEmpty })
+        #expect(file.firstPrompt == nil)
+        file.append(Data((prompt + "\n").utf8))
+        #expect(file.firstPrompt == "مرحبا")
+        #expect(file.entries.last?.images == 1)
+        let encoded = String(decoding: try WireJSON.encode(file.entries), as: UTF8.self)
+        #expect(!encoded.contains("/private/one"))
+        #expect(!encoded.contains("secret"))
+    }
+
+    @Test func codexPhotosNeedBothGrantsAndNeverClaudeSteer() throws {
+        let photo = CodePhoto(session: ref, id: UUID().uuidString, jpeg: Data([255, 216, 255, 0]))
+        let upload = Command.codePhoto(photo)
+        #expect(upload.requiredPermission == [.codexRead, .codexReply])
+        #expect(!upload.allowedForOneShot)
+        #expect(!upload.allowedWhileLocked)
+        #expect(!Permissions.code.isSuperset(of: upload.requiredPermission))
+        #expect(!Permissions.codexRead.isSuperset(of: upload.requiredPermission))
+        #expect(Command.openBulk.requiredPermission == .files)
+        var claude = photo
+        claude.session = CodeSessionRef(account: "claude", sessionID: "one")
+        #expect(Command.codePhoto(claude).requiredPermission == .codeSteer)
+        let say = CodeSay(session: ref, text: "", photos: [photo.id])
+        #expect(try WireJSON.decode(CodeSay.self, from: WireJSON.encode(say)) == say)
+    }
+
     @Test func skipPrivateAndRawItems() {
         var file = CodexRollout()
         let rows = [

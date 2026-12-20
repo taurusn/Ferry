@@ -37,7 +37,7 @@ struct RootView: View {
             }
         }
         .environment(\.palette, palette)
-        .preferredColorScheme(palette.isNight ? .dark : .light)
+        .preferredColorScheme(model.settings.appearance == .system ? nil : (palette.isNight ? .dark : .light))
         .tint(palette.head)
         .animation(Tok.brandCurve, value: model.pairing == nil)
         .animation(Tok.brandCurve, value: model.hasMac)

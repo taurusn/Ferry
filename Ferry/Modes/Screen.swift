@@ -14,7 +14,53 @@ struct ScreenView: View {
     @State private var quality: ScreenRequest.Quality = .automatic
     @State private var display: UInt32?
 
+    @State private var padShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Unlocking or granting Screen can happen without a new control
+    /// handshake. Both transitions need to start the picture again.
+    private var videoSource: Data? {
+        guard let c = model.connection, c.state == .connected, c.permissions.contains(.screen) else { return nil }
+        return c.welcome?.sessionID
+    }
+
+    private var hasInput: Bool { model.isPreviewing || model.connection?.canSendInput == true }
+
     var body: some View {
+        stage
+        .onAppear { model.screen = session; begin() }
+        .onChange(of: model.keyboardOpen) { _, show in if show { padShown = false } }
+        .onDisappear {
+            session.stop()
+            if model.screen === session { model.screen = nil }
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: quality) { _, _ in change() }
+        .onChange(of: display) { _, _ in change() }
+        .onChange(of: model.connection?.displays) { old, now in displaysChanged(from: old ?? [], to: now ?? []) }
+        .onChange(of: videoSource) { _, _ in
+            guard model.screen === session else { return }
+            session.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
+            padShown = false
+            begin()
+        }
+        .onChange(of: hasInput) { _, allowed in
+            guard !allowed, model.screen === session else { return }
+            padShown = false
+            if model.keyboardOpen { model.closeKeys() }
+        }
+        .onChange(of: session.state) { _, state in
+            if case .failed = state, model.screen === session { UIApplication.shared.isIdleTimerDisabled = false }
+        }
+    }
+
+    @ViewBuilder private var stage: some View {
+        if #available(iOS 26.0, *) { immersive }
+        else { classic }
+    }
+
+    @ViewBuilder private var classic: some View {
         let landscape = vSize == .compact
         VStack(spacing: 8) {
             picture(landscape: landscape)
@@ -53,26 +99,157 @@ struct ScreenView: View {
                 }
             }
         }
-        .onAppear { model.screen = session; begin() }
-        .onDisappear {
-            session.stop()
-            if model.screen === session { model.screen = nil }
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
-        .onChange(of: quality) { _, _ in change() }
-        .onChange(of: display) { _, _ in change() }
-        .onChange(of: model.connection?.displays) { old, now in displaysChanged(from: old ?? [], to: now ?? []) }
-        .onChange(of: model.connection?.sessionEpoch) { _, _ in
-            // A new session (a reconnect, an unlock, or a swap to another link): the old screen channel belongs to
-            // the old session, so start again on this one, with no tap (PRD CONN-27).
-            guard model.connection?.state == .connected else { return }
-            switch session.state {
-            case .idle, .failed: begin()
-            case .starting, .streaming:
-                session.stop()
-                begin()
+    }
+
+    @available(iOS 26.0, *)
+    private var immersive: some View {
+        GeometryReader { g in
+            let trayHeight = min(330, g.size.height * 0.38)
+            ZStack {
+                Tok.ink2.ignoresSafeArea()
+                #if DEBUG && targetEnvironment(simulator)
+                if model.isPreviewing {
+                    SampleDesktop(zoom: session.zoom).ignoresSafeArea(.container)
+                }
+                #endif
+                if !model.isPreviewing, let connection = model.connection, connection.state != .connected {
+                    VStack(spacing: 14) {
+                        switch connection.state {
+                        case .locked: Label("Unlock your Mac to see its screen.", systemImage: "lock")
+                        case .asleep: Label("The Mac is asleep.", systemImage: "moon")
+                        case .stopped(let reason):
+                            Text(verbatim: reason)
+                            Button("Reconnect") { connection.reconnectNow() }.buttonStyle(.glass)
+                        default:
+                            ProgressView().tint(Tok.paper)
+                            Text("Reconnecting to the Mac")
+                        }
+                    }
+                    .foregroundStyle(Tok.paper).multilineTextAlignment(.center).padding()
+                } else if !model.isPreviewing {
+                    ZStack {
+                        VideoLayerView(layer: session.layer, session: session, touchMode: true)
+                            .aspectRatio(session.frameSize.width / max(session.frameSize.height, 1), contentMode: .fit)
+                            .allowsHitTesting(session.state == .streaming && hasInput)
+                        switch session.state {
+                        case .idle, .starting: ProgressView().tint(Tok.paper)
+                        case .failed(let why):
+                            VStack(spacing: 14) {
+                                Text(why).multilineTextAlignment(.center).font(Tok.sans(16)).foregroundStyle(Tok.paper)
+                                Button("Try again") { begin() }.buttonStyle(.glass)
+                            }.padding(20)
+                        case .streaming: EmptyView()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, padShown ? trayHeight : 0)
+                    .ignoresSafeArea(.container)
+                }
+                VStack {
+                    if !model.keyboardOpen {
+                        HStack(spacing: 10) {
+                            if model.code.inspectedReply != nil && model.codeAvailable {
+                                Button { model.mode = .code } label: {
+                                    Label("Code", systemImage: "chevron.backward").frame(minHeight: 30)
+                                }
+                                .buttonStyle(.glassProminent).tint(Tok.ink2)
+                                .accessibilityLabel("Back to Code")
+                            } else {
+                                Button { model.mode = .pad } label: {
+                                    Label("Back to Pad", systemImage: "chevron.backward").labelStyle(.iconOnly).frame(width: 30, height: 30)
+                                }
+                                .buttonStyle(.glass(.regular.tint(.black.opacity(0.44)))).buttonBorderShape(.circle)
+                            }
+                            Spacer()
+                            NativeAskButton().environment(\.palette, .paper)
+                            screenOptions
+                        }
+                        .padding(.top, 5)
+                    }
+                    Spacer(minLength: 0)
+                    if !model.keyboardOpen {
+                        if let id = model.code.inspectedReply, !padShown, let receipt = model.code.receipt(for: id) {
+                            if receipt.state == .delivered {
+                                Label("Delivered", systemImage: "checkmark.circle.fill")
+                                    .padding(12).background(.black.opacity(0.7), in: Capsule())
+                            } else if let item = model.code.trackedReplies.first(where: { $0.id == id }) {
+                                CodeModel.replyStatus(item).font(.subheadline.weight(.medium))
+                                    .multilineTextAlignment(.center).padding(12)
+                                    .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Button {
+                                withAnimation(reduceMotion ? nil : .snappy) { padShown.toggle() }
+                            } label: {
+                                Label(padShown ? "Hide pad" : "Pad", systemImage: padShown ? "chevron.down" : "rectangle.and.hand.point.up.left")
+                            }
+                            .accessibilityIdentifier("screen.pad")
+                            Button { model.keyboardOpen = true } label: { Label("Keys", systemImage: "keyboard") }
+                                .accessibilityIdentifier("screen.keys")
+                        }
+                        .buttonStyle(.glass(.regular.tint(.black.opacity(0.44)))).controlSize(.large)
+                        .disabled(!hasInput)
+                        if padShown {
+                            VStack(spacing: 0) {
+                                ZStack {
+                                    TrackpadRepresentable(onFirstUse: {})
+                                        .accessibilityLabel("Trackpad")
+                                    Text("Glide to move").font(Tok.sans(15)).allowsHitTesting(false)
+                                }
+                                if model.settings.clickButtons && trayHeight >= 160 {
+                                    ClickButtons().frame(height: 50)
+                                }
+                            }
+                            .environment(\.layoutDirection, .leftToRight)
+                            .environment(\.palette, .night)
+                            .frame(height: trayHeight)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 32))
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.bottom, 8)
+                .tint(Tok.paper)
+                .environment(\.colorScheme, .dark)
             }
         }
+    }
+
+    @available(iOS 26.0, *)
+    private var screenOptions: some View {
+        Menu {
+            if model.isPreviewing { Text("Demo Mac") }
+            else {
+                if !statusText.isEmpty { Text(statusText) }
+                if displays.count > 1 { displayMenu }
+                Picker("Quality", selection: $quality) {
+                    Text("Automatic").tag(ScreenRequest.Quality.automatic)
+                    Text("Saver").tag(ScreenRequest.Quality.saver)
+                    Text("Balanced").tag(ScreenRequest.Quality.balanced)
+                    Text("Sharp").tag(ScreenRequest.Quality.sharp)
+                }
+            }
+            Button { session.setZoom(session.zoom * 1.5) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }
+                .disabled(session.zoom >= 4)
+            Button { session.setZoom(session.zoom / 1.5) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }
+                .disabled(session.zoom <= 1)
+            Button { model.mode = .code } label: { Label("Code", systemImage: "chevron.right.square") }
+                .disabled(!model.codeAvailable)
+            if !model.isPreviewing {
+                Button { model.showMore = true } label: { Label("More", systemImage: "ellipsis") }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "display")
+                if model.isPreviewing { Text("Demo Mac") }
+                if session.zoom > 1.01 { Text(String(format: "%.1f×", session.zoom)) }
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }.frame(minHeight: 30)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Tok.ink2)
+        .accessibilityLabel("Screen options")
     }
 
     private var displays: [DisplayInfo] { model.connection?.displays ?? [] }

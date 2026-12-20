@@ -31,6 +31,14 @@ final class ScreenSession {
     private var sink: VideoSink?
     private var channel: SecureChannel?
     private var generation = 0
+    private weak var source: MacConnection?
+    private var sourceEpoch = 0
+    private var firstFrame: Task<Void, Never>?
+
+    private var currentSource: MacConnection? {
+        guard let source, source === AppModel.shared.connection, source.sessionEpoch == sourceEpoch else { return nil }
+        return source
+    }
     private var lastRegionSend = Date.distantPast
 
     var display: UInt32 { request?.display ?? 0 }
@@ -42,6 +50,8 @@ final class ScreenSession {
             state = .failed(String(localized: "Screen is off for this phone. Turn it on in Ferry Host's settings on the Mac."))
             return
         }
+        source = connection
+        sourceEpoch = connection.sessionEpoch
         let displayID = DisplayInfo.resolve(chosen, in: connection.displays)?.id ?? 0
         let req = ScreenRequest(display: displayID, region: nil, maxWidth: Int(maxPixels.width), maxHeight: Int(maxPixels.height), quality: quality)
         request = req
@@ -52,12 +62,19 @@ final class ScreenSession {
         let gen = generation
         Task {
             do {
-                guard case .screenStarted(let token) = try await connection.run(.startScreen(req)) else { return }
-                guard gen == generation else { return }
+                guard gen == generation, currentSource === connection else { return }
+                let response = try await connection.run(.startScreen(req))
+                guard gen == generation, currentSource === connection else { return }
+                guard case .screenStarted(let token) = response else {
+                    state = .failed(String(localized: "The screen did not start."))
+                    return
+                }
                 openChannel(connection: connection, welcome: welcome, token: token, gen: gen)
             } catch let f as CommandFailure {
+                guard gen == generation else { return }
                 state = .failed(f.message)
             } catch {
+                guard gen == generation else { return }
                 state = .failed(String(localized: "The screen did not start."))
             }
         }
@@ -66,12 +83,23 @@ final class ScreenSession {
     private func openChannel(connection: MacConnection, welcome: Welcome, token: Data, gen: Int) {
         guard let link = connection.openLink(serviceClass: .interactiveVideo) else { state = .failed(String(localized: "Lost the Mac.")); return }
         guard let ch = try? SecureChannel(link: link, side: .initiator(role: .video, remoteStatic: connection.mac.publicKey),
-                                          localStatic: AppModel.shared.identity, label: "ferry.phone.video") else { return }
+                                          localStatic: AppModel.shared.identity, label: "ferry.phone.video") else {
+            state = .failed(String(localized: "The screen did not start."))
+            return
+        }
         let sink = VideoSink(layer: layer, channel: ch, clockOffset: { connection.clockOffset })
         self.sink = sink
         channel = ch
+        // A successful start command still needs a decodable picture. Limit
+        // this timer to startup so a static desktop can stay still indefinitely.
+        firstFrame = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard let self, self.generation == gen, self.state == .starting else { return }
+            self.stop()
+            self.state = .failed(String(localized: "No picture arrived from the Mac. Try again."))
+        }
         layer.videoGravity = .resizeAspect
-        layer.flush()
+        layer.sampleBufferRenderer.flush()
         ch.start(.init(ready: { _ in
             let hello = Hello(role: .video, appVersion: DeviceInfo.appVersion, deviceName: DeviceInfo.name,
                               deviceModel: DeviceInfo.model, sessionID: welcome.sessionID, channelToken: token)
@@ -83,7 +111,12 @@ final class ScreenSession {
                 MainActor.assumeIsolated {
                     guard let s = me, s.generation == gen, s.channel === ch else { return }
                     if s.state == .streaming || s.state == .starting { s.state = .failed(String(localized: "The screen stopped. Tap to try again.")) }
+                    s.firstFrame?.cancel()
+                    s.firstFrame = nil
+                    s.sink?.invalidate()
+                    s.sink = nil
                     s.channel = nil
+                    s.layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
                 }
             }
         })
@@ -91,6 +124,8 @@ final class ScreenSession {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let s = me, s.generation == gen, s.channel === ch else { return }
+                    s.firstFrame?.cancel()
+                    s.firstFrame = nil
                     s.state = .streaming
                     s.shownDisplay = stats.display
                     s.fps = stats.fps
@@ -117,7 +152,7 @@ final class ScreenSession {
     /// Shows another display or quality. A running stream changes in place through the Mac's update path, which
     /// stops the old capture before the new one starts; otherwise the screen starts afresh.
     func change(connection: MacConnection, maxPixels: CGSize, quality: ScreenRequest.Quality, display chosen: UInt32?) {
-        guard state == .streaming, channel != nil, var req = request else {
+        guard currentSource === connection, state == .streaming, channel != nil, var req = request else {
             stop()
             start(connection: connection, maxPixels: maxPixels, quality: quality, display: chosen)
             return
@@ -134,12 +169,20 @@ final class ScreenSession {
 
     func stop() {
         generation += 1
+        firstFrame?.cancel()
+        firstFrame = nil
+        sink?.invalidate()
         channel?.close()
         channel = nil
         sink = nil
-        if state != .idle { AppModel.shared.connection?.perform(.stopScreen) }
+        if state != .idle { currentSource?.perform(.stopScreen) }
+        source = nil
+        request = nil
+        shownDisplay = nil
+        cursor = nil
+        zoom = 1
         state = .idle
-        layer.flush()
+        layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
     }
 
     // MARK: Zoom (PRD SCR-4): the zoomed region follows the pointer and is captured at full resolution.
@@ -169,7 +212,7 @@ final class ScreenSession {
             req.region = NormalizedRect(x: x, y: y, width: w, height: h)
         }
         request = req
-        AppModel.shared.connection?.perform(.updateScreen(req))
+        currentSource?.perform(.updateScreen(req))
     }
 
     /// Maps a point in the picture (0...1 of the visible video) to the display (0...1).
@@ -189,6 +232,10 @@ final class VideoSink: @unchecked Sendable {
     /// Written on the main thread, read on the channel's queue.
     private let offset = Mutex<Int64?>(nil)
     private var format: CMVideoFormatDescription?
+    // The network queue must not put the old desktop back after stop cleared it.
+    private let accepting = Mutex(true)
+    func invalidate() { accepting.withLock { $0 = false } }
+
     private var waitingForKeyframe = true
     private var lastNumber: UInt32 = 0
     private var frames = 0
@@ -217,8 +264,8 @@ final class VideoSink: @unchecked Sendable {
             waitingForKeyframe = true
         }
         lastNumber = v.number
-        if layer.status == .failed {
-            layer.flush()
+        if layer.sampleBufferRenderer.status == .failed {
+            accepting.withLock { if $0 { layer.sampleBufferRenderer.flush() } }
             waitingForKeyframe = true
         }
         guard !waitingForKeyframe, let format, let sample = VideoSink.sampleBuffer(v.payload, format: format) else {
@@ -226,7 +273,7 @@ final class VideoSink: @unchecked Sendable {
             ack(v)
             return
         }
-        layer.enqueue(sample)
+        accepting.withLock { if $0 { layer.sampleBufferRenderer.enqueue(sample) } }
         ack(v)
         stats(v)
     }

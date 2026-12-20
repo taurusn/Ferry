@@ -33,12 +33,42 @@ final class FileSender {
     /// A new session started while a run was still finishing: run again when it ends (Codex C3/C4 6).
     private var restartWanted = false
 
-    func add(name: String, source: Source, size: UInt64) {
+    /// A Code reply must wait for the actual name chosen by Downloads, including
+    /// any collision suffix. Never carry an unsent attachment to a new connection.
+    func attach(_ url: URL, to connection: MacConnection) async throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size >= 0 else {
+            throw CommandFailure(.failed, String(localized: "Could not read the file."))
+        }
+        let generation = connection.teardowns
+        let id = add(name: url.lastPathComponent, source: .file(url), size: UInt64(size))
+        defer {
+            queue.removeAll { $0.0 == id }
+            if let i = items.firstIndex(where: { $0.id == id }), items[i].state == .waiting {
+                items.remove(at: i)
+            }
+        }
+        while AppModel.shared.connection === connection, connection.teardowns == generation,
+              let item = items.first(where: { $0.id == id }) {
+            switch item.state {
+            case .saved(let name): return name
+            case .failed(let message): throw CommandFailure(.failed, message)
+            case .waiting, .sending: try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        throw CommandFailure(.failed, String(localized: "The connection closed before it finished. Send it again."))
+    }
+
+    @discardableResult
+    func add(name: String, source: Source, size: UInt64) -> UInt32 {
         let id = nextID
         nextID += 1
         items.append(Item(id: id, name: name, size: size))
         queue.append((id, name, source))
         startRun()
+        return id
     }
 
     private func startRun() {

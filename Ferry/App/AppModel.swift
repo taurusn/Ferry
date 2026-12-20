@@ -154,6 +154,7 @@ final class AppModel {
         #if DEBUG
         // Test runs only: Code screens from a seeded snapshot, with no Mac connection at all.
         if CodeFixture.active {
+            if isPreviewing { macs = [] }
             mode = CodeFixture.env["FERRY_CODE_MODE"].flatMap(Mode.init(rawValue:)) ?? .code
             if CodeFixture.env["FERRY_CODE_SETTINGS"] != nil { showMore = true }
             CodeFixture.start(code)

@@ -184,7 +184,7 @@ final class ControlSession: @unchecked Sendable {
             capabilities: SystemInfo.capabilities(), locked: isLockedState, paused: core.isPaused,
             displays: core.displays.withLock { $0 }, channelTokens: [:], hostTime: monotonicNanos(),
             addresses: core.addresses.withLock { $0 }, port: core.server.advertisedPort,
-            features: oneShot ? nil : [codeFeature, codexFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature, codeReplyFeature,
+            features: oneShot ? nil : [codeFeature, codexFeature, codexPhotosFeature, codeTerminalFeature, codeControlsFeature, codeProgressFeature, codeRemoveFeature, codePhotosFeature, codeReplyFeature,
                                        codeStartInFeature, relayFeature]
                 + (ITermWriter.enabled ? [TerminalTyping.feature] : [])
                 + (core.push.keyAvailable ? [codePushFeature] : []),
@@ -429,6 +429,13 @@ final class ControlSession: @unchecked Sendable {
             let cancelled = core.code.cancelReply(ref, owner: phone.id, id: id)
             reply(env.id, cancelled ? .success(.done) : .failure(CommandFailure(.busy, "Could not cancel. Check the session before sending again.")))
         case .codePhoto(let photo):
+            if photo.session.isCodex {
+                let core = core, owner = phone.id
+                core.code.codex.save(photo, owner: owner, allowed: { core.codeSteerRefusal(phoneID: owner, codex: true) }) { [weak self] in
+                    self?.reply(env.id, $0)
+                }
+                return
+            }
             // Kept on the Mac for the reply that names it (spike S14); Steer and the lock were checked above.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let r: Result<ReplyValue, CommandFailure> = CodePhotos.save(photo).map { .failure($0) } ?? .success(.done)

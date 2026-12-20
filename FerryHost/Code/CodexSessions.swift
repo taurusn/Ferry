@@ -160,14 +160,49 @@ final class CodexSessions: @unchecked Sendable {
         }
     }
 
+    // Only accept IDs uploaded by this phone for this exact thread. The Mac
+    // chooses a fresh storage name, separate from the IDs used by Claude.
+    private struct Upload: Hashable {
+        let owner: String
+        let thread: String
+        let id: String
+    }
+    private var uploads: [Upload: String] = [:]
+
+    func save(_ photo: CodePhoto, owner: String, allowed: @escaping CodeRunner.Allowed, done: @escaping CodeRunner.Done) {
+        worker.async { [self] in
+            guard photo.session.isCodex, CodePhoto.validID(photo.id), files[photo.session.sessionID] != nil else {
+                return done(.failure(CommandFailure(.failed, "Reply in Codex on the Mac.")))
+            }
+            if let why = allowed() { return done(.failure(CommandFailure(.notPermitted, why))) }
+            let key = Upload(owner: owner, thread: photo.session.sessionID, id: photo.id)
+            uploads = uploads.filter { CodePhotos.url($0.value) != nil }
+            guard uploads.count < 64 || uploads[key] != nil else {
+                return done(.failure(CommandFailure(.busy, "Too many unsent photos on the Mac.")))
+            }
+            var local = photo
+            local.id = UUID().uuidString
+            if let failure = CodePhotos.save(local) { return done(.failure(failure)) }
+            if let old = uploads.updateValue(local.id, forKey: key) { CodePhotos.discard([old]) }
+            done(.success(.done))
+        }
+    }
+
     /// Address the thread that is already running. Never resume a second copy,
     /// inject keys, override settings, or retry a write with an uncertain outcome.
-    func say(_ say: CodeSay, allowed: @escaping CodeRunner.Allowed, done: @escaping CodeRunner.Done) {
+    func say(_ say: CodeSay, owner: String, allowed: @escaping CodeRunner.Allowed, done: @escaping CodeRunner.Done) {
         worker.async { [self] in
             let id = say.session.sessionID
             let text = say.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty, text.utf8.count <= 32_768, (say.photos ?? []).isEmpty else {
-                return done(.failure(CommandFailure(.unsupported, "Send up to 32 KB of text to Codex.")))
+            let keys = (say.photos ?? []).map { Upload(owner: owner, thread: id, id: $0) }
+            guard !text.isEmpty || !keys.isEmpty, text.utf8.count <= 32_768,
+                  keys.count <= CodePhoto.maxPerReply, Set(keys).count == keys.count else {
+                return done(.failure(CommandFailure(.unsupported, "Send up to 32 KB of text and four photos to Codex.")))
+            }
+            let stored = keys.compactMap { uploads[$0] }
+            let urls = stored.compactMap(CodePhotos.url)
+            guard urls.count == keys.count else {
+                return done(.failure(CommandFailure(.failed, "A photo is missing. Send the reply again.")))
             }
             guard let file = files[id], let sock = try? CodexSocket(path: socketPath),
                   let ids = try? sock.call("thread/loaded/list")["data"] as? [String], ids.contains(id),
@@ -178,8 +213,13 @@ final class CodexSessions: @unchecked Sendable {
             }
             if let why = allowed() { return done(.failure(CommandFailure(.notPermitted, why))) }
             do {
-                let input: Object = ["type": "text", "text": text, "text_elements": []]
-                let result = try sock.call("turn/start", ["threadId": id, "input": [input]])
+                var inputs: [Object] = urls.map { ["type": "localImage", "path": $0.path] }
+                if !text.isEmpty { inputs.append(["type": "text", "text": text, "text_elements": []]) }
+                // After a socket error the turn may already be running. Never delete
+                // or overwrite an image it might still be reading.
+                for key in keys { uploads.removeValue(forKey: key) }
+                CodePhotos.markPasted(stored)
+                let result = try sock.call("turn/start", ["threadId": id, "input": inputs])
                 guard let turn = result["turn"] as? Object, turn["id"] is String,
                       turn["status"] as? String != "failed" else { throw CodexSocket.Failure.rejected }
                 done(.success(.codeSaid(.delivered)))

@@ -10,6 +10,8 @@ public struct CodeOutbox<Photo> {
         public let photos: [Photo]
         public let hasOriginal: Bool
         public fileprivate(set) var uploading = false
+        // Keep the last Mac revision even if a reconnect temporarily loses the record.
+        fileprivate var missing = false
         fileprivate var seen = false
         fileprivate var acknowledged = false
     }
@@ -21,6 +23,13 @@ public struct CodeOutbox<Photo> {
 
     public func session(_ ref: CodeSessionRef?) -> [Item] {
         items.filter { $0.receipt.session == ref }
+    }
+
+    /// The session can be idle even when one of its replies needs attention.
+    /// Never use an older cancellation to describe a newer outstanding send.
+    public func attention(for ref: CodeSessionRef) -> Item? {
+        let replies = session(ref)
+        return replies.first { $0.receipt.state.needsReview } ?? replies.first { !$0.receipt.state.final }
     }
 
     public mutating func prepare(_ say: CodeSay, photos: [Photo]) {
@@ -44,6 +53,7 @@ public struct CodeOutbox<Photo> {
 
     public mutating func dismiss(_ id: UUID) {
         items.removeAll { $0.id == id }
+        guard !retired.contains(id) else { return }
         retired.append(id)
         if retired.count > 128 { retired.removeFirst(retired.count - 128) }
     }
@@ -52,12 +62,22 @@ public struct CodeOutbox<Photo> {
         for receipt in receipts {
             guard !retired.contains(receipt.id) else { continue }
             if let i = items.firstIndex(where: { $0.id == receipt.id && $0.receipt.session == receipt.session }) {
-                if items[i].seen && items[i].receipt.revision >= receipt.revision { continue }
+                let prior = items[i]
+                if prior.seen {
+                    guard receipt.revision >= prior.receipt.revision else { continue }
+                    if receipt.revision == prior.receipt.revision && !prior.missing { continue }
+                    if prior.receipt.state.final && !prior.missing { continue }
+                }
                 if receipt.state == .delivered { dismiss(receipt.id); continue }
                 items[i].receipt = receipt
                 items[i].seen = true
+                items[i].missing = false
                 items[i].uploading = false
-            } else if !receipt.state.final {
+            } else if receipt.state.final {
+                // A fresh launch can see the final snapshot before an older watch reply.
+                // Do not recreate that send if the older snapshot subsequently arrives.
+                dismiss(receipt.id)
+            } else {
                 items.append(Item(receipt: receipt, text: receipt.preview, photos: [], hasOriginal: false, seen: true))
             }
         }
@@ -67,7 +87,7 @@ public struct CodeOutbox<Photo> {
         for i in items.indices where !ids.contains(items[i].id) && !items[i].receipt.state.final
             && (items[i].seen || items[i].acknowledged) {
             items[i].receipt.state = .uncertain
-            items[i].seen = false
+            items[i].missing = true
             items[i].receipt.message = "Delivery is unknown. Check the session before sending again."
         }
     }

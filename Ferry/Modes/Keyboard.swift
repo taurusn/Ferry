@@ -44,7 +44,9 @@ struct KeyboardBridge: UIViewRepresentable {
             // Someone at the Mac moved the focus themselves; the phone stays out of their way.
             if let c = m.connection, Date().timeIntervalSince(c.lastLocalInput) < 3 { return }
             suppressedField = nil
-            guard m.mode == .pad || m.mode == .screen, !m.keyboardOpen else { return }
+            guard m.mode == .pad || m.mode == .screen, m.connection?.canSendInput == true,
+                  !m.keyboardOpen, !m.code.cardOpen, !m.showMore, !m.showMacs,
+                  m.code.inspectedReply == nil else { return }
             m.keyboardOpen = true
             autoOpened = true
         } else {
@@ -113,7 +115,12 @@ final class FerryTextView: UITextView, UITextViewDelegate {
         defer { echo() }
         guard !inDelete, markedTextRange == nil else { return }
         let edits = shadow.update(to: text)
-        for e in edits { connection?.send(e.inputEvent) }
+        for e in edits {
+            #if DEBUG && targetEnvironment(simulator)
+            if AppModel.shared.isPreviewing { SampleMac.shared.edit(delete: e.delete, insert: e.insert) }
+            #endif
+            connection?.send(e.inputEvent)
+        }
         if let last = text.last, last == "\n" || last == "\t" { localReset() }
     }
 
@@ -125,6 +132,9 @@ final class FerryTextView: UITextView, UITextViewDelegate {
         inDelete = false
         if markedTextRange != nil { return }
         let removed = max(1, before - text.count)
+        #if DEBUG && targetEnvironment(simulator)
+        if AppModel.shared.isPreviewing { SampleMac.shared.edit(delete: removed, insert: "") }
+        #endif
         for _ in 0..<removed { connection?.tap(KeyCode.delete) }
         shadow.adopt(text)
         echo()
@@ -189,53 +199,86 @@ struct KeyAccessory: View {
                     if let f = model.connection?.focus { KeyboardBridge.userClosed(f) }
                     model.keyboardOpen = false
                 } label: {
-                    Text("Done").font(Tok.sans(13, medium: true, fixed: true)).foregroundStyle(palette.head)
+                    if #available(iOS 26.0, *) {
+                        Text("Done").font(.subheadline.weight(.semibold)).foregroundStyle(palette.head)
+                            .frame(minWidth: 50, minHeight: 36).contentShape(Rectangle())
+                    } else {
+                        Text("Done").font(Tok.sans(13, medium: true, fixed: true)).foregroundStyle(palette.head)
+                    }
                 }
                 .accessibilityLabel("Close the keyboard")
             }
             .padding(.horizontal, 12)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Button { page = 1 - page } label: {
-                        cap(page == 0 ? "fn" : "keys", active: false, wide: true)
-                    }.buttonStyle(.plain).accessibilityLabel(page == 0 ? "Function keys" : "Keys")
-                    if page == 0 {
-                        modifier("⌘", .command, "Command"); modifier("⌥", .option, "Option")
-                        modifier("⌃", .control, "Control"); modifier("⇧", .shift, "Shift")
-                        ForEach(keysPage, id: \.1) { label, code in key(label, code) }
-                    } else {
-                        ForEach(functionPage, id: \.1) { label, code in key(label, code) }
-                    }
-                }
-                .padding(.horizontal, 12)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
-                        let (name, hint, code, m) = item
-                        Button {
-                            model.connection?.tap(code, modifiers: m.union(mods.consume()))
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(name).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head)
-                                Text(hint).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.quiet)
+            if #available(iOS 26.0, *) {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
+                            Button {
+                                model.connection?.tap(item.2, modifiers: item.3.union(mods.consume()))
+                            } label: {
+                                Text(item.0)
+                                Text(verbatim: item.1)
                             }
-                            .padding(.horizontal, 11).frame(height: 32).glass()
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(name)
+                    } label: {
+                        Label("Shortcuts", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 28, height: 30)
+                    }
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) { macKeys }.padding(.trailing, 12)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.leading, 12)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) { macKeys }.padding(.horizontal, 12)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
+                            let (name, hint, code, m) = item
+                            Button {
+                                model.connection?.tap(code, modifiers: m.union(mods.consume()))
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(name).font(Tok.sans(12.5, medium: true, fixed: true)).foregroundStyle(palette.head)
+                                    Text(hint).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.quiet)
+                                }
+                                .padding(.horizontal, 11).frame(height: 32).glass()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(name)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
             }
         }
         .padding(.vertical, 6)
-        .frame(height: 116)
+        .frame(height: accessoryHeight)
         // In the app's own window a scroll would otherwise dismiss the keyboard (scrollable content does, since iOS 16).
         .scrollDismissesKeyboard(.never)
         // Mac keys stay in keyboard order in every language.
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var accessoryHeight: CGFloat {
+        if #available(iOS 26.0, *) { return 98 }
+        return 116
+    }
+
+    @ViewBuilder private var macKeys: some View {
+        Button { page = 1 - page } label: {
+            cap(page == 0 ? "fn" : "keys", active: false, wide: true)
+        }.buttonStyle(.plain).accessibilityLabel(page == 0 ? "Function keys" : "Keys")
+        if page == 0 {
+            modifier("⌘", .command, "Command"); modifier("⌥", .option, "Option")
+            modifier("⌃", .control, "Control"); modifier("⇧", .shift, "Shift")
+            ForEach(keysPage, id: \.1) { label, code in key(label, code) }
+        } else {
+            ForEach(functionPage, id: \.1) { label, code in key(label, code) }
+        }
     }
 
     /// What was typed since the last Return, so typing at the Mac is never blind. Only for a field the Mac reported:
@@ -265,11 +308,13 @@ struct KeyAccessory: View {
     private func cap(_ label: String, active: Bool, wide: Bool = false, locked: Bool = false) -> some View {
         // Mac key symbols come from the system font; Thmanyah has no glyphs for them.
         let symbolic = label.unicodeScalars.allSatisfy { "⌘⌥⌃⇧←↑↓→⌦⇥⎋".unicodeScalars.contains($0) }
+        let radius: CGFloat
+        if #available(iOS 26.0, *) { radius = 22 } else { radius = Tok.corner }
         return Text(label).font(symbolic ? .system(size: 15, weight: .medium) : Tok.sans(14, medium: true, fixed: true))
             .frame(minWidth: wide ? 52 : 38).frame(height: 34).padding(.horizontal, 4)
             .foregroundStyle(active ? palette.onAccent : palette.head)
-            .background(RoundedRectangle(cornerRadius: Tok.corner).fill(active ? palette.accent : palette.cap))
-            .overlay(RoundedRectangle(cornerRadius: Tok.corner).stroke(locked ? palette.head : palette.capEdge, lineWidth: locked ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: radius).fill(active ? palette.accent : palette.cap))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(locked ? palette.head : palette.capEdge, lineWidth: locked ? 2 : 1))
     }
 
     private func key(_ label: String, _ code: UInt16) -> some View {

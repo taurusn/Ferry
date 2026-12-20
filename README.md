@@ -1,43 +1,40 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-    <img src="docs/images/hero-light.png" width="880" alt="The Ferry mark and name above three iPhone screens: the running apps on the Mac, media controls, and the list of layouts.">
-  </picture>
-</p>
+# Ferry
 
-<p align="center">
-  <strong>Control your Mac and follow Codex and Claude Code sessions from your iPhone.</strong><br>
-  Ferry on iPhone and iPad pairs with Ferry Host in the Mac menu bar. No Ferry account required.
-</p>
+**Answer a coding agent on your Mac from your iPhone.** When a question needs a closer look, switch to the Mac screen, type into the focused window and return to the same conversation.
 
-<p align="center">
-  <a href="#code">Code</a> ·
-  <a href="#the-keyboard-opens-by-itself">Keyboard</a> ·
-  <a href="#what-it-does">What it does</a> ·
-  <a href="#pairing-and-privacy">Privacy</a> ·
-  <a href="#build-it">Build it</a> ·
-  <a href="#status">Status</a> ·
-  <a href="docs/PRD.md">PRD</a>
-</p>
+![Ferry on iPhone showing the session list, a Claude question over the Mac screen and the keyboard typing in Notes](docs/images/overview.jpg)
 
-**Ferry 0.2.1 · Build 3** brings Codex into the Code tab and tracks each Claude reply from the time you tap Send. Install the same version on both devices for the new queue controls. This is a personal, source-only build.
+[Sessions](docs/images/sessions.png) · [Answer a question](docs/images/question.png) · [Keyboard](docs/images/keyboard.png) · [Watch a draft survive a chat switch (21s)](docs/design/native-continuity.mp4)
+
+Ferry pairs an iPhone or iPad with a menu bar app on the Mac. You decide which controls each device gets. No Ferry account is required.
+
+[Code](#code) · [Mac controls](#what-it-does) · [Pairing and privacy](#pairing-and-privacy) · [Build](#build-it) · [Architecture](#how-it-is-built) · [Verification](#status)
 
 ## Code
 
-Open **Code** to see sessions on the paired Mac. Sessions that need a decision come first. Tap a row to read the conversation or continue where you left off.
+You're attaching a brief to a Codex reply when Claude asks how many photos the picker should allow. Open **Needs you**, answer Claude and come back. The draft, photos and files are still in the Codex conversation.
 
 <p align="center">
-  <img src="docs/images/code-sessions.png" width="42%" alt="Ferry groups Claude and Codex sessions under Needs you, Working and Done.">
+  <img src="docs/images/attachment.jpg" width="37%" alt="A draft in Codex with a photo and a document ready to send">
   &nbsp;&nbsp;
-  <img src="docs/images/code-reply.png" width="42%" alt="A Claude reply waits for the current turn to finish, with a Cancel button below the message.">
+  <img src="docs/images/code-reply.png" width="37%" alt="A Claude reply waiting for the current turn with a Cancel action">
 </p>
-<p align="center"><sub>Ferry 0.2.1 in the iPhone simulator with sample sessions.</sub></p>
+
+*Simulator captures with sample sessions. The first shows a Codex attachment. The second shows the Claude queue in the classic interface.*
+
+### What happens when you switch chats
+
+- **Drafts belong to a conversation.** The [composer store](FerryKit/Sources/FerryKit/Code/CodeComposers.swift) keeps an in-memory editor for each session. An upload that finishes after you switch chats still belongs to its original editor. [Regression tests](FerryKit/Tests/FerryKitTests/CodeComposersTests.swift) cover drafts with only a file attached.
+- **Files land on your Mac.** With Files permission, choose up to eight documents. [Ferry](Ferry/Modes/Code/CodeModel.swift) copies them to Downloads and includes their Mac paths in the Codex prompt. A file can remain there even if the reply fails. [Ferry Host](FerryHost/Code/CodexSessions.swift) associates uploaded photos with the sending client and thread.
+- **A pending reply has a reason.** If a Claude turn is busy or there's a draft in the Mac terminal, you can inspect the Mac screen before deciding whether to wait or cancel.
+
+### Permissions
 
 In **Ferry Host → Settings → Phones**, choose what each phone may do. Code permissions start off.
 
 | Session | What the phone can do | What to enable on the Mac |
 |---|---|---|
-| Codex | Read open sessions and send text to threads loaded by the local Codex app server. Standalone terminal sessions are view-only. | **Codex: see sessions**, then **Codex: reply** for text replies |
+| Codex | Read open sessions and send text, photos or files to threads loaded by the local Codex app server. Standalone terminal sessions are view-only. | **Codex: see sessions**, then **Codex: reply**. Enable **Files** for documents. |
 | Claude Code | Follow conversations and answer questions. With Steer, send text and photos, start or resume sessions and interrupt a turn. | **Claude Code: see and answer**, then **Claude Code: steer**. Connect Claude Code in Host settings for approval cards. |
 | Claude terminal | Open the terminal of a supported background session. | **Claude Code: terminal** in addition to Steer |
 
@@ -126,6 +123,10 @@ Pairing starts at the Mac. Ferry Host shows a QR code carrying its public key an
 
 ## Build it
 
+**0.2.2 · Build 4** is a source build. Install matching versions on both devices. The phone uses the native tab interface on iOS 26 and the classic layout on earlier supported versions.
+
+For a quick tour with a configured iOS 26 simulator, run `make preview`. The debug fixture uses a sample desktop and conversations. Open **Code** and start a reply, then switch chats and come back.
+
 Use Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) on macOS 15 or later. The phone and tablet targets require iOS or iPadOS 18 or later.
 
 1. In `project.yml`, set your development team, app and extension bundle IDs, and shared Keychain group. Check the matching identifiers in the app and host before enabling push notifications.
@@ -169,7 +170,11 @@ See the [product requirements](docs/PRD.md), [Code requirements](docs/PRD-code.m
 
 ## Status
 
-The 0.2.1 checks on December 13, 2026 covered the following.
+For 0.2.2, the Mac host built and 436 FerryKit tests across 43 suites plus 14 relay tests passed. The phone app, notification extension and widgets passed Swift type-checking against the simulator SDK. This check did not include a simulator launch or a physical iPhone round trip with attachments.
+
+<details>
+<summary>Earlier device checks · 0.2.1 · December 13, 2026</summary>
+
 
 | Check | Result |
 |---|---|
@@ -177,6 +182,8 @@ The 0.2.1 checks on December 13, 2026 covered the following.
 | Codex | Listed live sessions in the simulator and tested a text reply against an isolated local server |
 | Claude queue | Verified cancellation, reconnect and repeated text in tests. Checked English and Arabic in the simulator and recorded actual input in isolated test terminals. |
 | Automated tests | 425 FerryKit tests across 42 suites and 14 relay tests passed |
+
+</details>
 
 The queue controls still need a full round trip from a physical phone to a live Claude session. Tilt, haptics, dictation, locked-phone shortcuts and performance measurements also need device testing. A public release would need notarisation, distribution testing and independent review of the pairing and encryption code.
 

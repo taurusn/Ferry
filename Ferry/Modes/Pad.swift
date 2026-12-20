@@ -133,6 +133,7 @@ struct ModifierChips: View {
 struct ClickButtons: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
+    var onHoldChanged: (Bool) -> Void = { _ in }
     @State private var down: MouseButton?
 
     var body: some View {
@@ -142,6 +143,13 @@ struct ClickButtons: View {
             button(.right, "Right click")
         }
         .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+        .onDisappear {
+            if let down {
+                model.connection?.send(.button(down, down: false, modifiers: []))
+                onHoldChanged(false)
+            }
+            down = nil
+        }
     }
 
     private func button(_ b: MouseButton, _ label: LocalizedStringKey) -> some View {
@@ -154,12 +162,15 @@ struct ClickButtons: View {
                 .onChanged { _ in
                     guard down == nil else { return }
                     down = b
+                    onHoldChanged(true)
                     if model.settings.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     model.connection?.send(.button(b, down: true, modifiers: StickyModifiers.shared.consume()))
                 }
                 .onEnded { _ in
+                    guard down == b else { return }
                     model.connection?.send(.button(b, down: false, modifiers: []))
                     down = nil
+                    onHoldChanged(false)
                 })
             .accessibilityElement()
             .accessibilityLabel(label)
@@ -292,7 +303,13 @@ final class TrackpadSurface: UIView {
         pendingTouchTime = monotonicNanos()
         switch phase {
         case .pointer, .holdDrag:
-            if touches.count == 1 { pendingMove.dx += single.dx; pendingMove.dy += single.dy }
+            if touches.count == 1 {
+                pendingMove.dx += single.dx
+                pendingMove.dy += single.dy
+                #if DEBUG && targetEnvironment(simulator)
+                if model.isPreviewing { SampleMac.shared.move(dx: single.dx, dy: single.dy, bounds: bounds.size) }
+                #endif
+            }
         case .scroll:
             pendingScroll.dx += d.dx
             pendingScroll.dy += d.dy

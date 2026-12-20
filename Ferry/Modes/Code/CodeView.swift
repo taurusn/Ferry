@@ -5,6 +5,7 @@ import FerryKit
 struct CodeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
+    var nativeShell = false
     @State private var showFolded = false
     @Environment(\.verticalSizeClass) private var vSize
     /// The row whose Remove from list waits for its confirmation.
@@ -35,6 +36,11 @@ struct CodeView: View {
                 // (review F8).
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if nativeShell && !model.isPreviewing {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { model.showMore = true } label: { Label("More", systemImage: "ellipsis") }
+                        }
+                    }
                     // New session (figure 01): shown once the Mac's list is here; the sheet explains a missing Steer.
                     if grant.contains(.codeAnswer), code.snapshot != nil {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -53,7 +59,12 @@ struct CodeView: View {
                 }
         }
         // The bar spans the screen, as Apple's does; the shell's side margin is taken back here.
-        .padding(.horizontal, vSize == .compact ? -8 : -12)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if #available(iOS 26.0, *), nativeShell, !open {
+                CodeActivityStrip().padding(.horizontal, 16).padding(.bottom, 6)
+            }
+        }
+        .padding(.horizontal, nativeShell ? 0 : (vSize == .compact ? -8 : -12))
         .onAppear {
             code.setWatching(true, connection: c)
             code.setVisible(true)
@@ -62,7 +73,7 @@ struct CodeView: View {
             code.setWatching(false, connection: c)
             code.setVisible(false)
         }
-        .sheet(isPresented: $code.cardOpen, onDismiss: { code.closed() }) {
+        .sheet(isPresented: nativeShell ? .constant(false) : $code.cardOpen, onDismiss: { code.closed() }) {
             CodeCardSheet()
                 .environment(\.palette, palette)
                 .presentationDetents([.fraction(0.86), .large])
@@ -95,6 +106,9 @@ struct CodeView: View {
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .refreshable {
+            if let c, let error = await code.refreshStatus(c) { model.notice = error }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -156,16 +170,29 @@ struct CodeView: View {
 
     // MARK: Groups (CODE-LIST-4)
 
+    private enum SectionKind { case attention, check, pending, draft, working, done, folded }
+
     @ViewBuilder private func groups(_ snap: CodeSnapshot, now: Date) -> some View {
-        let byState = Dictionary(grouping: snap.sessions, by: \.state)
+        // Keep actual questions first. Never put an idle session with an
+        // outstanding reply, a delivery failure or a local draft under Done.
+        let grouped = Dictionary(grouping: snap.sessions) { session -> SectionKind in
+            let ref = session.ref
+            if session.state == .needsYou || code.ask(forSession: session) != nil { return .attention }
+            if let reply = code.attention(for: ref) {
+                return reply.receipt.state.needsReview ? .check : .pending
+            }
+            if code.hasDraft(ref) { return .draft }
+            if session.state == .working { return .working }
+            return session.state == .failed || session.state == .stopped ? .folded : .done
+        }
         let newest: ([CodeSessionInfo]) -> [CodeSessionInfo] = { $0.sorted { $0.since > $1.since } }
-        let needs = (byState[.needsYou] ?? []).sorted { a, b in
+        let needs = (grouped[.attention] ?? []).sorted { a, b in
             // Oldest waiting first among needs-you, the order the cards come in.
             (code.ask(forSession: a)?.arrivedAt ?? a.since) < (code.ask(forSession: b)?.arrivedAt ?? b.since)
         }
-        let working = newest(byState[.working] ?? [])
-        let done = newest((byState[.done] ?? []) + (byState[.idle] ?? []))
-        let folded = newest((byState[.failed] ?? []) + (byState[.stopped] ?? []))
+        let working = newest(grouped[.working] ?? [])
+        let done = newest(grouped[.done] ?? [])
+        let folded = newest(grouped[.folded] ?? [])
         // Asks whose session is not in the list yet still need a row.
         let orphanAsks = snap.asks.filter { a in !snap.sessions.contains { $0.sessionID == a.sessionID && $0.account == a.account } }
 
@@ -173,6 +200,18 @@ struct CodeView: View {
             header("Needs you", count: needs.count + orphanAsks.count)
             ForEach(needs) { s in row(s, now: now) }
             ForEach(orphanAsks) { a in orphanRow(a, now: now) }
+        }
+        if let check = grouped[.check] {
+            header("Check delivery", count: check.count)
+            ForEach(newest(check)) { s in row(s, now: now) }
+        }
+        if let pending = grouped[.pending] {
+            header("Pending replies", count: pending.count)
+            ForEach(newest(pending)) { s in row(s, now: now) }
+        }
+        if let drafts = grouped[.draft] {
+            header("Drafts", count: drafts.count)
+            ForEach(newest(drafts)) { s in row(s, now: now) }
         }
         if !working.isEmpty {
             header("Working", count: working.count)
@@ -214,11 +253,12 @@ struct CodeView: View {
     // MARK: Rows (CODE-LIST-2, 3)
 
     @ViewBuilder private func row(_ s: CodeSessionInfo, now: Date) -> some View {
-        let ask = s.state == .needsYou ? code.ask(forSession: s) : nil
+        let ask = code.ask(forSession: s)
         let body = rowBody(title: s.title, mark: s.state, ask: ask, latest: s.latest ?? s.waitingFor,
                            folder: s.folder, branch: s.branch, place: s.place,
                            time: timeWord(s, ask: ask, now: now), account: s.account,
-                           progress: s.state == .working || s.state == .needsYou ? s.progress : nil)
+                           progress: s.state == .working || s.state == .needsYou ? s.progress : nil,
+                           draft: code.hasDraft(s.ref), reply: code.attention(for: s.ref))
         // Any row opens its session; a needs-you row opens its card on top first (CODE-READ-1).
         Button { code.openFromList(s) } label: { body }
             .buttonStyle(.plain)
@@ -256,13 +296,20 @@ struct CodeView: View {
     }
 
     private func rowBody(title: String, mark: CodeSessionState, ask: CodeAsk?, latest: String?, folder: String,
-                         branch: String?, place: String, time: String, account: String, progress: CodeProgress? = nil) -> some View {
+                         branch: String?, place: String, time: String, account: String, progress: CodeProgress? = nil,
+                         draft: Bool = false, reply: CodeModel.Reply? = nil) -> some View {
         HStack(alignment: .top, spacing: 10) {
             CodeMark(state: mark).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title).font(Tok.sans(15, medium: true)).foregroundStyle(palette.head).lineLimit(2)
                 if let ask {
                     waiting(ask).font(Tok.sans(13)).foregroundStyle(palette.text).lineLimit(2)
+                } else if let reply {
+                    HStack(spacing: 5) {
+                        Image(systemName: reply.receipt.state.needsReview ? "exclamationmark.circle" : "clock")
+                        CodeModel.replyStatus(reply)
+                    }
+                    .font(Tok.sans(13, medium: true)).foregroundStyle(palette.head).lineLimit(3)
                 } else if let latest {
                     Text(verbatim: MacWords.local(latest)).font(Tok.sans(13)).foregroundStyle(palette.text).lineLimit(2)
                 }
@@ -280,6 +327,9 @@ struct CodeView: View {
             VStack(alignment: .trailing, spacing: 6) {
                 Text(verbatim: time).font(Tok.sans(12)).foregroundStyle(palette.text).monospacedDigit().lineLimit(1)
                 if code.showsAccounts || account == CodeSessionRef.codexAccount { CodeTag(text: code.accountName(account)) }
+                if draft {
+                    Label("Draft", systemImage: "pencil").font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                }
             }
         }
         .padding(.vertical, 10)

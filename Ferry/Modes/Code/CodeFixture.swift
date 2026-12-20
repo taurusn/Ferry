@@ -28,7 +28,9 @@ enum CodeFixture {
     static let active = env["FERRY_CODE_FIXTURE"] != nil
 
     static var grant: Permissions {
-        switch env["FERRY_CODE_GRANT"] {
+        if env["FERRY_NATIVE_PREVIEW"] == "1" { return [.codeAnswer, .codeSteer, .apps, .screen, .codexRead, .codexReply] }
+        return switch env["FERRY_CODE_GRANT"] {
+        case "codex": [.codexRead, .codexReply, .files]
         case "tracked": [.codeAnswer, .codeSteer, .apps]
         case "answer": [.codeAnswer]
         case "none": []
@@ -38,6 +40,14 @@ enum CodeFixture {
 
     static func snapshot() -> CodeSnapshot? {
         guard let value = env["FERRY_CODE_FIXTURE"] else { return nil }
+        if env["FERRY_NATIVE_PREVIEW"] == "1" { return nativeExample() }
+        if value == "codex" {
+            var session = CodeSessionInfo(account: CodeSessionRef.codexAccount, sessionID: "s-codex",
+                                          title: "Review the brief", folder: "/tmp", branch: nil, kind: .interactive,
+                                          place: "Codex", state: .idle, since: Date())
+            session.codexCanReply = true
+            return demo().forPhone(claude: false, codex: [session])
+        }
         if value == "demo" { return demo() }
         guard let data = Data(base64Encoded: value) else { return nil }
         return try? WireJSON.decode(CodeSnapshot.self, from: data)
@@ -45,11 +55,15 @@ enum CodeFixture {
 
     @MainActor static func start(_ model: CodeModel) {
         guard let snap = snapshot() else { return }
+        if env["FERRY_NATIVE_PREVIEW"] == "1", let receipt = snap.replies?.first {
+            model.seedOriginal(receipt)
+        }
         model.apply(snap)
         if let open = env["FERRY_CODE_OPEN"] {
             model.open(open == "first" ? nil : open)
         }
-        if let id = env["FERRY_CODE_SESSION"], let s = snap.sessions.first(where: { $0.sessionID == id }) {
+        let initial = env["FERRY_CODE_SESSION"] ?? (env["FERRY_NATIVE_PREVIEW"] == "1" ? "arabic" : nil)
+        if let id = initial, let s = snap.sessions.first(where: { $0.sessionID == id }) {
             model.openFromList(s)
             if s.state == .needsYou, env["FERRY_CODE_OPEN"] == nil { model.closed() }
             switch env["FERRY_CODE_COMPOSER"] {
@@ -116,6 +130,43 @@ enum CodeFixture {
                 model.fixtureWithdrawCurrent(reason: .answeredOnMac, outcome: .allowed)
             }
         }
+    }
+
+    private static func nativeExample() -> CodeSnapshot {
+        let now = Date()
+        let personal = "~/.claude"
+        let codex = CodeSessionRef.codexAccount
+        let accounts = [CodeAccount(id: personal, name: "Claude", canStart: false),
+                        CodeAccount(id: codex, name: "Codex", canStart: false)]
+        let folder = "~/Ferry"
+        let ask = CodeAsk(id: "photo-choice", digest: "preview", account: personal,
+                          sessionID: "photos", sessionTitle: "Photo picker", folder: folder,
+                          branch: "main", place: "Background", kind: .question,
+                          tool: "AskUserQuestion", what: "Choose a photo limit",
+                          questions: [CodeQuestion(question: "How many photos should a reply allow?", header: "Photos",
+                              options: [.init(label: "One photo", description: "Keep the picker simple"),
+                                        .init(label: "Up to four", description: "Send several screenshots together")],
+                              multiSelect: false)], permissionMode: "default", arrivedAt: now)
+        var thread = CodeSessionInfo(account: codex, sessionID: "arabic", title: "Arabic layout",
+                                     folder: folder, branch: "main", kind: .interactive, place: "Codex",
+                                     state: .working, latest: "Checking the title on a smaller screen", since: now.addingTimeInterval(-60))
+        thread.codexCanReply = true
+        let other = CodeSessionInfo(account: personal, sessionID: "reconnect", title: "Hotspot retry",
+                                    folder: folder, branch: "main", kind: .interactive, place: "iTerm",
+                                    state: .idle, latest: "Waiting for input", since: now.addingTimeInterval(-120))
+        let choice = CodeSessionInfo(account: personal, sessionID: "photos", title: ask.sessionTitle,
+                                     folder: folder, branch: "main", kind: .background, place: "Background",
+                                     state: .needsYou, waitingFor: "input needed", since: now)
+        let say = CodeSay(session: CodeSessionRef(account: personal, sessionID: other.sessionID), text: "Try twice with the same words.", replyID: UUID())
+        var snap = CodeSnapshot(status: CodeStatus(hooks: .connected, claudeVersion: "", accounts: accounts),
+                                sessions: [thread, choice, other], asks: [ask], withdrawn: [], at: now)
+        var receipt = CodeReply(say, id: say.replyID!, state: .draft)
+        if env["FERRY_PREVIEW_REPLY"] == "uncertain" {
+            receipt.state = .uncertain
+            receipt.message = "Delivery is unknown. Check the session before sending again."
+        }
+        snap.replies = [receipt]
+        return snap
     }
 
     static func demo() -> CodeSnapshot {
@@ -240,12 +291,51 @@ extension CodeFixture {
     static let trustSentence = "Personal has not trusted this folder yet. Run claude there once at the Mac and accept its trust prompt."
 
     /// What a Mac would answer, a moment later, as Ferry Host does.
+    // Simulator-only messages are kept in memory across Code reads. No Mac,
+    // terminal or network commands participate in the sample delivery.
+    @MainActor private static var simulatedEntries: [CodeSessionRef: [CodeEntry]] = [:]
+    @MainActor private static var simulatedSends: [UUID: CodeSay] = [:]
+
+    @MainActor static func finishSampleDraft(_ id: UUID, model: CodeModel) {
+        guard env["FERRY_NATIVE_PREVIEW"] == "1",
+              let item = model.trackedReplies.first(where: { $0.id == id && $0.receipt.state == .draft }) else { return }
+        advancePreview(item.receipt.session, model: model)
+    }
+
+    @MainActor private static func advancePreview(_ ref: CodeSessionRef, model: CodeModel) {
+        guard var snap = model.snapshot, let index = snap.replies?.firstIndex(where: { $0.session == ref && !$0.state.final }),
+              var receipt = snap.replies?[index], [.draft, .previous, .checking].contains(receipt.state) else { return }
+        receipt.revision += 1
+        receipt.state = .sending
+        snap.replies?[index] = receipt
+        model.apply(snap)
+        let id = receipt.id
+        Task { @MainActor [weak model] in
+            for state in [CodeReply.State.confirming, .delivered] {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard let model, var next = model.snapshot, let i = next.replies?.firstIndex(where: { $0.id == id }),
+                      var updated = next.replies?[i], !updated.state.final else { return }
+                updated.revision += 1
+                updated.state = state
+                next.replies?[i] = updated
+                model.apply(next)
+                if state == .delivered {
+                    let text = simulatedSends.removeValue(forKey: id)?.text ?? receipt.preview
+                    let entry = CodeEntry(id: id.uuidString, kind: .prompt, text: text, time: Date(), images: updated.photos)
+                    simulatedEntries[ref, default: []].append(entry)
+                    model.applyEntries(CodeEntriesDelta(session: ref, entries: [entry]))
+                    advancePreview(ref, model: model)
+                }
+            }
+        }
+    }
+
     @MainActor static func reply(to command: Command, model: CodeModel) async throws -> ReplyValue {
         try? await Task.sleep(for: .milliseconds(350))
         let now = Date()
         switch command {
         case .codeRead(let ref, let before, let limit):
-            let all = conversation(ref.sessionID, now: now)
+            let all = conversation(ref.sessionID, now: now) + (simulatedEntries[ref] ?? [])
             let page = Int(env["FERRY_CODE_PAGE"] ?? "") ?? limit
             var upTo = all.count
             if let before, let i = all.firstIndex(where: { $0.id == before }) { upTo = i }
@@ -263,12 +353,41 @@ extension CodeFixture {
             return .done
         case .codeCancelReply(_, let id):
             if var snap = model.snapshot, let i = snap.replies?.firstIndex(where: { $0.id == id }) {
+                guard let receipt = snap.replies?[i], receipt.state.canCancel else {
+                    throw CommandFailure(.busy, "Delivery is unknown. Check the session before sending again.")
+                }
                 snap.replies?[i].state = .cancelled
                 snap.replies?[i].revision += 1
                 model.apply(snap)
+                simulatedSends[id] = nil
+                if env["FERRY_NATIVE_PREVIEW"] == "1", receipt.state != .previous {
+                    if receipt.state == .draft, let next = snap.replies?.firstIndex(where: { $0.session == receipt.session && $0.state == .previous }) {
+                        // Cancelling a phone reply never clears the draft on the Mac.
+                        snap.replies?[next].state = .draft
+                        snap.replies?[next].revision += 1
+                        model.apply(snap)
+                    } else {
+                        advancePreview(receipt.session, model: model)
+                    }
+                }
             }
             return .done
         case .codeSay(let say):
+            if env["FERRY_NATIVE_PREVIEW"] == "1" {
+                if let id = say.replyID, var snap = model.snapshot {
+                    let behind = snap.replies?.contains { $0.session == say.session && !$0.state.final } == true
+                    let receipt = CodeReply(say, id: id, state: behind ? .previous : .checking)
+                    simulatedSends[id] = say
+                    snap.replies = (snap.replies ?? []) + [receipt]
+                    model.apply(snap)
+                    if !behind { advancePreview(say.session, model: model) }
+                    return .done
+                }
+                let entry = CodeEntry(id: UUID().uuidString, kind: .prompt, text: say.text, time: now)
+                simulatedEntries[say.session, default: []].append(entry)
+                model.applyEntries(CodeEntriesDelta(session: say.session, entries: [entry]))
+                return .codeSaid(.delivered)
+            }
             if let id = say.replyID, var snap = model.snapshot {
                 snap.replies = (snap.replies ?? []) + [CodeReply(say, id: id, state: .turn)]
                 model.apply(snap)
@@ -393,6 +512,8 @@ extension CodeFixture {
 
     @MainActor static func facts(_ id: String, now: Date) -> CodeSessionFacts {
         switch id {
+        case "arabic", "photos", "reconnect":
+            CodeSessionFacts(folder: "~/Ferry", branch: "main", started: now.addingTimeInterval(-180))
         case "s-tests":
             CodeSessionFacts(model: "claude-opus-5-5", effort: "high", permissionMode: "bypassPermissions",
                              folder: "/Users/hatim/Developer/Satr", branch: "sync-p2p", started: now.addingTimeInterval(-11 * 60), backgroundID: "a41f9c")
@@ -414,6 +535,11 @@ extension CodeFixture {
     @MainActor static func conversation(_ id: String, now: Date) -> [CodeEntry] {
         func at(_ minutesAgo: Double) -> Date { now.addingTimeInterval(-minutesAgo * 60) }
         switch id {
+        case "arabic", "photos", "reconnect":
+            let prompt = id == "arabic" ? "Check the title on a small iPhone." : id == "photos" ? "Let me attach photos to a reply." : "Keep my draft when the hotspot drops."
+            let reply = id == "arabic" ? "The title now starts on the right. I’m checking the longest Arabic session name at the largest text size." : id == "photos" ? "I can add a photo picker. Which limit would you like?" : "Your draft survives a reconnect. I tested the connection dropping while typing."
+            return [CodeEntry(id: "user", kind: .prompt, text: prompt, time: at(3)),
+                    CodeEntry(id: "reply", kind: .reply, text: reply, time: at(1))]
         case "s-tests":
             var list: [CodeEntry] = []
             // An earlier exchange, so paging has something to load.

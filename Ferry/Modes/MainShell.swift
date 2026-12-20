@@ -9,6 +9,45 @@ struct MainShell: View {
 
     var body: some View {
         @Bindable var model = model
+        Group {
+            if #available(iOS 26.0, *) {
+                NativeShell()
+            } else {
+                classic
+            }
+        }
+        .sheet(isPresented: $model.showMore) { MoreSheet().environment(\.palette, palette).presentationDetents([.large]) }
+        .sheet(isPresented: $model.showMacs) { MacSwitcher().environment(\.palette, palette).presentationDetents([.medium, .large]) }
+        .overlay(alignment: .bottom) {
+            if model.keyboardOpen { KeyboardBridge().frame(width: 1, height: 1).opacity(0.01) }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Ask mode: a small chip offers the keyboard when a Mac text field has focus (PRD KEY-4).
+            if !model.keyboardOpen, model.mode == .pad || model.mode == .screen, let f = model.connection?.focus, KeyboardBridge.offers(f) {
+                Button { model.keyboardOpen = true } label: {
+                    Label("Keyboard", systemImage: "keyboard").font(Tok.sans(13, medium: true)).foregroundStyle(palette.head)
+                        .padding(.horizontal, 12).frame(height: 36).glass()
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 60).padding(.trailing, 12)
+                .accessibilityLabel("Open the keyboard for \(f.appName)")
+            }
+        }
+        .onChange(of: model.connection?.focus) { _, field in KeyboardBridge.focusChanged(field) }
+        // A Mac without Ferry Code: never leave the phone on a mode the bar no longer has.
+        .onChange(of: model.codeAvailable) { _, available in if !available, model.mode == .code { model.mode = .pad } }
+        .persistentSystemOverlays(.hidden)
+        .defersSystemGestures(on: .bottom)
+        .onAppear {
+            model.connection?.connect()
+            LayoutLibrary.shared.startWatching()
+            if BuildExpiry.warnSoon {
+                model.notice = BuildExpiry.warning
+            }
+        }
+    }
+
+    @ViewBuilder private var classic: some View {
         let landscape = vSize == .compact
         // One container for both orientations: turning the phone keeps the mode's view, so a running screen
         // stream, its display and its zoom carry on instead of stopping and starting again.
@@ -45,35 +84,6 @@ struct MainShell: View {
             .clipped()
             // The Mac keys rest on the keyboard: the keyboard's safe area ends this stack at its top edge.
             if model.keyboardOpen { KeyAccessory() }
-        }
-        .sheet(isPresented: $model.showMore) { MoreSheet().environment(\.palette, palette).presentationDetents([.large]) }
-        .sheet(isPresented: $model.showMacs) { MacSwitcher().environment(\.palette, palette).presentationDetents([.medium, .large]) }
-        .overlay(alignment: .bottom) {
-            if model.keyboardOpen { KeyboardBridge().frame(width: 1, height: 1).opacity(0.01) }
-        }
-        .overlay(alignment: .topTrailing) {
-            // Ask mode: a small chip offers the keyboard when a Mac text field has focus (PRD KEY-4).
-            if !model.keyboardOpen, model.mode == .pad || model.mode == .screen, let f = model.connection?.focus, KeyboardBridge.offers(f) {
-                Button { model.keyboardOpen = true } label: {
-                    Label("Keyboard", systemImage: "keyboard").font(Tok.sans(13, medium: true)).foregroundStyle(palette.head)
-                        .padding(.horizontal, 12).frame(height: 36).glass()
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 60).padding(.trailing, 12)
-                .accessibilityLabel("Open the keyboard for \(f.appName)")
-            }
-        }
-        .onChange(of: model.connection?.focus) { _, field in KeyboardBridge.focusChanged(field) }
-        // A Mac without Ferry Code: never leave the phone on a mode the bar no longer has.
-        .onChange(of: model.codeAvailable) { _, available in if !available, model.mode == .code { model.mode = .pad } }
-        .persistentSystemOverlays(.hidden)
-        .defersSystemGestures(on: .bottom)
-        .onAppear {
-            model.connection?.connect()
-            LayoutLibrary.shared.startWatching()
-            if BuildExpiry.warnSoon {
-                model.notice = BuildExpiry.warning
-            }
         }
     }
 
@@ -133,8 +143,7 @@ struct CodeChip: View {
         if n > 0, model.codeAvailable, model.codeGrant.contains(.codeAnswer), let oldest = model.code.asks.first {
             Button {
                 model.code.dismissBanner()
-                withAnimation(Tok.feedback) { model.mode = .code }
-                model.code.openFromAsk(oldest)
+                model.reviewHere(oldest)
             } label: {
                 HStack(spacing: 6) {
                     Icon(name: Mode.code.icon, size: 16)
@@ -191,8 +200,7 @@ struct CodeBanner: View {
 
     private func review() {
         model.code.dismissBanner()
-        withAnimation(Tok.feedback) { model.mode = .code }
-        model.code.openFromAsk(ask)
+        model.reviewHere(ask)
     }
 
     /// The command for an approval, the question for a question, the plan's title for a plan.

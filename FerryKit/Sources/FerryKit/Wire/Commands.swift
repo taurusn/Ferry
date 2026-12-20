@@ -170,6 +170,7 @@ public enum Command: Codable, Sendable, Equatable {
         case .startScreen, .updateScreen, .stopScreen, .requestKeyframe: .screen
         case .codeRead(let ref, _, _) where ref.isCodex: .codexRead
         case .codeFollow(let ref?) where ref.isCodex: .codexRead
+        case .codePhoto(let photo) where photo.session.isCodex: [.codexRead, .codexReply]
         case .codeSay(let say) where say.session.isCodex: [.codexRead, .codexReply]
         // Steer is checked by the Mac against the ask itself (CodeDecision.needsSteer with its questions).
         case .codeWatch, .codeAnswer, .codeRead, .codeFollow, .codeFolders, .codeHistory, .codeCommands, .codeWatchSession,

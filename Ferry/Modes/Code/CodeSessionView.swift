@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 import FerryKit
 
 /// One session: its conversation read from the transcript and followed live (CODE-READ-1 to 4), with the composer
@@ -23,6 +24,8 @@ struct CodeSessionView: View {
     @State private var libraryOpen = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var cameraOpen = false
+    @State private var filesOpen = false
+    @State private var fileTarget: CodeSessionRef?
     /// The reader is at (or the conversation does not reach past) the top: older entries load.
     @State private var nearTop = false
     @FocusState private var field: Bool
@@ -90,6 +93,9 @@ struct CodeSessionView: View {
                 bottomNotes.padding(.bottom, 8)
             } else {
                 conversation
+                if #available(iOS 26.0, *), !field, !code.composing {
+                    CodeActivityStrip().padding(.top, 6)
+                }
                 bottom.padding(.top, 6).padding(.bottom, 8)
             }
         }
@@ -141,16 +147,21 @@ struct CodeSessionView: View {
     }
 
     private func withSheets(_ content: some View) -> some View {
-        content
+        withDialogs(content)
         // A session brought here from the Terminal tab opens its terminal; any other change of session starts on
         // the conversation.
         .onChange(of: code.openRef) { _, _ in
+            field = false
+            typeFailure = nil
+            confirmShell = false
             tab = code.openTerminalNext ? .terminal : .conversation
             code.openTerminalNext = false
             // A photo being taken or picked belongs to the session it was meant for: another session opening (a
             // banner, an alert) closes the camera and the library (review F23).
             cameraOpen = false
             libraryOpen = false
+            filesOpen = false
+            fileTarget = nil
         }
         .sheet(isPresented: $factsOpen) {
             CodeFactsSheet(title: title, accountName: code.openRef.map { code.accountName($0.account) } ?? "",
@@ -223,10 +234,21 @@ struct CodeSessionView: View {
         }
         // Typing "/" first opens the palette, as the terminal's own menu does (CODE-CMD-2).
         .onChange(of: code.draft) { old, new in
-            guard controls, new.hasPrefix("/"), !old.hasPrefix("/"), !code.paletteOpen else { return }
+            guard field, controls, new.hasPrefix("/"), !old.hasPrefix("/"), !code.paletteOpen else { return }
             code.openPalette(query: new)
         }
         .onChange(of: field) { _, on in code.composing = on }
+    }
+
+    private func withDialogs(_ content: some View) -> some View {
+        content
+        .fileImporter(isPresented: $filesOpen, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            guard let fileTarget, code.openRef == fileTarget else { return }
+            switch result {
+            case .success(let urls): code.addDocuments(urls)
+            case .failure(let error): typeFailure = error.localizedDescription
+            }
+        }
         .photosPicker(isPresented: $libraryOpen, selection: $picked,
                       maxSelectionCount: max(1, CodePhoto.maxPerReply - code.photos.count - code.photosPreparing),
                       selectionBehavior: .ordered, matching: .images)
@@ -287,7 +309,7 @@ struct CodeSessionView: View {
     /// The bar's subtitle, most telling first so a narrow bar cuts the least (review F20): the account when there is
     /// more than one, the folder, the model, then the branch and where it runs.
     private var whereText: String {
-        [accountWord, CodeWords.folderName(folder), modelID.map(CodeWords.modelName), branch.map(CodeWords.ltr), MacWords.local(place)]
+        [accountWord, CodeWords.folderName(folder), modelID.map(CodeWords.modelName), branch.map(CodeWords.ltr), isCodex && place == "Codex" ? nil : MacWords.local(place)]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -434,26 +456,6 @@ struct CodeSessionView: View {
     /// blocks' raised ink (review F22; tokens only).
     private var promptGround: Color { palette.isNight ? Tok.inkPressed : Tok.tint1 }
 
-    private func replyStatus(_ item: CodeModel.Reply) -> Text {
-        if item.uploading { return Text("Sending to the Mac") }
-        switch item.receipt.state {
-        case .previous: return Text("Waiting for the previous reply")
-        case .checking: return Text("Checking the session")
-        case .reconnecting: return Text("Checking again. Claude’s session list is unavailable.")
-        case .turn: return Text("Sends when Claude finishes this turn")
-        case .question: return Text("Waits until Claude's question is answered")
-        case .typing: return Text("Sends once no one is typing in that window at the Mac")
-        case .draft: return Text("Sends once Claude's prompt at the Mac is empty")
-        case .unclear: return Text("This could be a suggestion or a draft. Switch away from iTerm on the Mac so Ferry can check.")
-        case .sending: return Text("Entering your reply")
-        case .stopping: return Text("Stopping the reply")
-        case .confirming: return Text("Checking delivery")
-        case .cancelled: return Text("Cancelled before typing")
-        case .failed, .uncertain: return Text(verbatim: MacWords.local(item.receipt.message ?? "Delivery is unknown. Check the session before sending again."))
-        case .delivered: return Text("Delivered")
-        }
-    }
-
     private func trackedReply(_ item: CodeModel.Reply) -> some View {
         let state = item.receipt.state
         let count = item.receipt.photos
@@ -470,7 +472,15 @@ struct CodeSessionView: View {
             if count > 0 {
                 Text(verbatim: CodeModel.photoCount(count)).font(Tok.sans(12)).foregroundStyle(palette.text)
             }
-            replyStatus(item).font(Tok.sans(13)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
+            CodeModel.replyStatus(item).font(Tok.sans(13)).foregroundStyle(palette.text).fixedSize(horizontal: false, vertical: true)
+            if #available(iOS 26.0, *), model.canInspect(item) {
+                Button {
+                    field = false
+                    model.checkOnScreen(item.id)
+                } label: {
+                    Label("Check on Screen", systemImage: "display").frame(maxWidth: .infinity)
+                }.buttonStyle(.glass)
+            }
             if state == .unclear, grant.contains(.apps) {
                 Button("Switch Mac to Finder") {
                     Task {
@@ -483,6 +493,7 @@ struct CodeSessionView: View {
             }
             if state.canCancel && !item.uploading {
                 Button("Cancel") { code.cancel(item) }
+                    .disabled(!model.isPreviewing && c?.state != .connected)
                     .buttonStyle(LoomButtonStyle(kind: .line, height: 40))
             } else if state.final {
                 HStack(spacing: 8) {
@@ -733,6 +744,8 @@ struct CodeSessionView: View {
                 } else if !grant.contains(.codexReply) {
                     quietField(icon: "lock", text: Text("Allow Codex replies for this phone in Ferry Host settings."))
                 } else {
+                    if !code.documents.isEmpty { documentStrip }
+                    if !code.photos.isEmpty || code.photosPreparing > 0 { photoStrip }
                     replyField
                 }
             } else if !background, !iTermTyping {
@@ -766,21 +779,25 @@ struct CodeSessionView: View {
                         if !iTermTyping, let m = modelID { modelMenu(m) }
                     }
                     if iTermTyping {
-                        // Interrupt only: ending a session in someone's window is the window's job (CODE-TTY-8).
-                        Button { confirmInterrupt = true } label: {
-                            // A button, not a menu: no chevron.
-                            HStack(spacing: 5) {
-                                Icon(name: "stop.circle", size: 15)
-                                Text("Interrupt").lineLimit(1)
+                        if info?.state == .working {
+                            // Interrupt only: ending a session in someone's window is the window's job (CODE-TTY-8).
+                            Button { confirmInterrupt = true } label: {
+                                // A button, not a menu: no chevron.
+                                HStack(spacing: 5) {
+                                    Icon(name: "stop.circle", size: 15)
+                                    Text("Interrupt").lineLimit(1)
+                                }
+                                .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
+                                .padding(.horizontal, 10).frame(height: 30).glass()
                             }
-                            .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
-                            .padding(.horizontal, 10).frame(height: 30).glass()
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Interrupt the turn")
                         }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Interrupt the turn")
                     } else if !stopped {
                         Menu {
-                            Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
+                            if info?.state == .working {
+                                Button { confirmInterrupt = true } label: { Label("Interrupt the turn", systemImage: "stop.circle") }
+                            }
                             Button { confirmStop = true } label: { Label("Stop the session", systemImage: "power") }
                             if removable {
                                 Button { confirmRemove = true } label: { Label("Remove from list", systemImage: "trash") }
@@ -795,7 +812,7 @@ struct CodeSessionView: View {
                             .font(Tok.sans(12, medium: true)).foregroundStyle(palette.head)
                             .padding(.horizontal, 10).frame(height: 30).glass()
                         }
-                        .accessibilityLabel("Interrupt or stop the session")
+                        .accessibilityLabel(info?.state == .working ? "Interrupt or stop the session" : "Stop the session")
                     } else if removable {
                         Button { confirmRemove = true } label: {
                             HStack(spacing: 5) {
@@ -817,11 +834,41 @@ struct CodeSessionView: View {
         }
     }
 
-    private var replyField: some View {
-        @Bindable var code = model.code
+    @ViewBuilder private var replyField: some View {
+        if #available(iOS 26.0, *) {
+            @Bindable var editor = code.editor
+            HStack(alignment: .bottom, spacing: 6) {
+                if code.photosSupported { photoMenu }
+                TextField(isCodex ? "Reply to Codex" : (iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude"),
+                          text: $editor.draft, axis: .vertical)
+                    .font(Tok.sans(17)).foregroundStyle(palette.head)
+                    .lineLimit(1...5).focused($field).disabled(code.saying)
+                    .padding(.vertical, 12)
+                if field {
+                    Button { field = false } label: {
+                        Label("Close the keyboard", systemImage: "keyboard.chevron.compact.down").labelStyle(.iconOnly)
+                            .frame(width: 40, height: 44)
+                    }.buttonStyle(.plain).foregroundStyle(palette.head)
+                }
+                Button { send() } label: {
+                    if code.saying { ProgressView() } else { Image(systemName: "arrow.up").font(.body.bold()).frame(width: 28, height: 30).foregroundStyle(sendable ? palette.onAccent : .secondary) }
+                }
+                .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(palette.accent)
+                .disabled(code.saying || !sendable)
+                .accessibilityLabel(isCodex ? "Send to Codex" : "Send to Claude")
+            }
+            .padding(.leading, code.photosSupported ? 6 : 18).padding(.trailing, 5).padding(.vertical, 5)
+            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        } else {
+            classicField
+        }
+    }
+
+    private var classicField: some View {
+        @Bindable var editor = code.editor
         return HStack(alignment: .bottom, spacing: 8) {
             if code.photosSupported { photoMenu }
-            TextField(isCodex ? "Reply to Codex" : (iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude"), text: $code.draft, axis: .vertical)
+            TextField(isCodex ? "Reply to Codex" : (iTermTyping ? "Reply in iTerm on the Mac" : "Reply to Claude"), text: $editor.draft, axis: .vertical)
                 .font(Tok.sans(15)).foregroundStyle(palette.head)
                 .lineLimit(1...5)
                 .focused($field)
@@ -889,21 +936,55 @@ struct CodeSessionView: View {
     /// Words or a photo to send.
     private var sendable: Bool {
         // Never while a photo is still being prepared: the words would go without it (review F1).
-        code.photosPreparing == 0 && (!code.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !code.photos.isEmpty)
+        code.photosPreparing == 0 && (!code.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !code.photos.isEmpty || !code.documents.isEmpty)
     }
 
-    /// Take a photo or choose some (spike S14): Apple's camera and library picker, from a system menu.
+    private var documentStrip: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(code.documents, id: \.self) { url in
+                        Button { code.removeDocument(url) } label: {
+                            HStack(spacing: 6) {
+                                Icon(name: "doc", size: 15)
+                                Text(verbatim: url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                Icon(name: "xmark.circle.fill", size: 18)
+                            }
+                            .font(Tok.sans(13)).foregroundStyle(palette.head)
+                            .padding(.horizontal, 10).frame(maxWidth: 240, minHeight: 44).glass()
+                        }
+                        .buttonStyle(.plain).disabled(code.saying)
+                        .accessibilityHint("Remove file")
+                    }
+                }
+            }
+            Text("Files are saved to Downloads on your Mac when you send.")
+                .font(Tok.sans(12)).foregroundStyle(palette.text)
+        }
+    }
+
     private var photoMenu: some View {
         Menu {
             if CodeCamera.available {
-                Button { field = false; cameraOpen = true } label: { Label("Take Photo", systemImage: "camera") }
+                Button { field = false; cameraOpen = true } label: { Label("Take Photo", systemImage: "camera") }.disabled(!code.canAddPhoto)
             }
-            Button { field = false; libraryOpen = true } label: { Label("Choose from Library", systemImage: "photo.on.rectangle") }
+            Button { field = false; libraryOpen = true } label: { Label("Choose from Library", systemImage: "photo.on.rectangle") }.disabled(!code.canAddPhoto)
+            if isCodex {
+                Button {
+                    field = false
+                    if grant.contains(.files) {
+                        typeFailure = nil
+                        fileTarget = code.openRef
+                        filesOpen = true
+                    } else { typeFailure = String(localized: "Allow Files for this phone in Ferry Host settings.") }
+                } label: { Label("Choose Files", systemImage: "folder") }
+                .disabled(code.documents.count >= 8)
+            }
         } label: {
-            Icon(name: "photo", size: 20).foregroundStyle(palette.head).frame(width: 40, height: 52).contentShape(Rectangle())
+            Icon(name: isCodex ? "paperclip" : "photo", size: 20).foregroundStyle(palette.head).frame(width: 44, height: 52).contentShape(Rectangle())
         }
-        .disabled(code.saying || !code.canAddPhoto)
-        .accessibilityLabel("Add a photo")
+        .disabled(code.saying || (!isCodex && !code.canAddPhoto))
+        .accessibilityLabel(isCodex ? "Add attachment" : "Add a photo")
     }
 
     /// The photos going with the reply, each with its own remove button, in the order they will reach Claude.

@@ -1,6 +1,7 @@
 import Foundation
 
 public let codexFeature = "codex"
+public let codexPhotosFeature = "codexPhotos"
 
 extension CodeSessionRef {
     /// A provider namespace, never a Claude account directory.
@@ -54,6 +55,7 @@ public struct CodexRollout {
     }
 
     private mutating func consume(_ body: [String: Any], timestamp: String?) {
+        var images = 0
         let kind: CodeEntry.Kind
         let text: String
         var id = "line-\(lineNumber)"
@@ -70,6 +72,9 @@ public struct CodexRollout {
             default: return
             }
             if let key = item["id"] as? String, !key.isEmpty, key.utf8.count <= 256 { id = key }
+            if kind == .prompt {
+                images = parts.filter { ["image", "localimage", "local_image"].contains(($0["type"] as? String)?.lowercased() ?? "") }.count
+            }
             text = parts.compactMap { part -> String? in
                 guard (part["type"] as? String)?.lowercased() == "text" else { return nil }
                 return part["text"] as? String
@@ -77,16 +82,19 @@ public struct CodexRollout {
         case "user_message", "agent_message":
             guard let message = body["message"] as? String else { return }
             kind = body["type"] as? String == "user_message" ? .prompt : .reply
+            if kind == .prompt {
+                images = ((body["images"] as? [Any])?.count ?? 0) + ((body["local_images"] as? [Any])?.count ?? 0)
+            }
             text = message
         default: return
         }
-        guard !text.isEmpty, ids.insert(id).inserted else { return }
-        if kind == .prompt, firstPrompt == nil { firstPrompt = String(text.prefix(90)) }
+        guard !text.isEmpty || images > 0, ids.insert(id).inserted else { return }
+        if kind == .prompt, !text.isEmpty, firstPrompt == nil { firstPrompt = String(text.prefix(90)) }
         let date = timestamp.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }
             ?? timestamp.flatMap { try? Date.ISO8601FormatStyle().parse($0) } ?? Date(timeIntervalSince1970: 0)
         let bytes = text.utf8.prefix(32 * 1024)
         entries.append(CodeEntry(id: id, kind: kind, text: String(decoding: bytes, as: UTF8.self),
-                                 truncated: bytes.count < text.utf8.count, time: date))
+                                 truncated: bytes.count < text.utf8.count, time: date, images: images > 0 ? images : nil))
     }
 
     public static func status(_ status: [String: Any]) -> CodeSessionState? {

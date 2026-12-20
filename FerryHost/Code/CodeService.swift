@@ -786,7 +786,7 @@ final class CodeService: @unchecked Sendable {
     }
 
     func say(_ s: CodeSay, owner: String = "", allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) {
-        if s.session.isCodex { codex.say(s, allowed: allowed, done: done); return }
+        if s.session.isCodex { codex.say(s, owner: owner, allowed: allowed, done: done); return }
         actions.say(s, owner: owner, changed: { [weak self] in self?.republish() }, allowed: allowed, done: done)
     }
     func interrupt(_ ref: CodeSessionRef, allowed: @escaping CodeRunner.Allowed = { nil }, done: @escaping CodeRunner.Done) { actions.interrupt(ref, allowed: allowed, done: done) }

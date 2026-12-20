@@ -170,6 +170,50 @@ struct CodeReplyTests {
         #expect(box.items.isEmpty)
     }
 
+    @Test func attentionIsScopedToSessionAndPrioritizesUncertainDelivery() throws {
+        let first = try take(say())
+        let second = try take(say(), behind: true)
+        let third = try take(say(other))
+        var box = CodeOutbox<String>()
+        first.report(.draft)
+        box.apply(queue.snapshot(for: "phone"))
+        #expect(box.attention(for: ref)?.receipt.state == .draft)
+        #expect(box.attention(for: other)?.id == third.value.id)
+        #expect(first.begin(.paste))
+        first.finish(CommandFailure(.failed, "disconnected"))
+        box.apply(queue.snapshot(for: "phone"))
+        #expect(box.attention(for: ref)?.receipt.state == .uncertain)
+        box.dismiss(first.value.id)
+        #expect(box.attention(for: ref)?.id == second.value.id)
+        #expect(second.cancel())
+        box.apply(queue.snapshot(for: "phone"))
+        #expect(box.attention(for: ref) == nil)
+    }
+
+    @Test func staleWaitCannotReplaceANewerReasonAfterDisconnect() throws {
+        let ticket = try take(say())
+        let old = ticket.value
+        var box = CodeOutbox<String>()
+        ticket.report(.draft)
+        box.apply([ticket.value])
+        box.apply([])
+        box.apply([old])
+        #expect(box.items.first?.receipt.state == .uncertain)
+        box.apply([ticket.value])
+        #expect(box.items.first?.receipt.state == .draft)
+    }
+
+    @Test func aFinalReceiptSeenFirstStillRetiresTheID() throws {
+        let ticket = try take(say())
+        ticket.report(.turn)
+        let waiting = ticket.value
+        ticket.finish()
+        var box = CodeOutbox<String>()
+        box.apply([ticket.value])
+        box.apply([waiting])
+        #expect(box.items.isEmpty)
+    }
+
     @Test func backgroundQuestionIsDifferentFromAnUnavailableList() {
         var l = CodeReplyLookup()
         for expected in [CodeReplyLookup.Result.retry, .retry, .unavailable] {

@@ -111,38 +111,105 @@ final class CodeModel {
     /// When the first page arrived: older pages load on scroll only after it has been drawn.
     private(set) var firstPageAt: Date?
 
-    /// The composer's text, kept while a reply is sent or fails.
-    var draft = ""
-    /// Photos for the next reply, in order (lane threads, spike S14); kept while it is sent or fails, like the text.
-    private(set) var photos: [CodeDraftPhoto] = []
-    /// A picked photo is being made ready.
-    private(set) var photosPreparing = 0
-    private(set) var saying = false
-    /// Why the last reply, interrupt or stop failed, shown in rust; the text stays in the field.
-    private(set) var sayFailure: String?
-    /// Replies Ferry Host holds (Claude asking, in a turn, or the Mac's prompt busy); each leaves once it shows in the
-    /// transcript.
-    private(set) var queued: [String] = []   // Legacy hosts without codeReplyFeature.
+    private var composers = CodeComposers<CodeDraftPhoto>()
+    var editor: CodeComposer<CodeDraftPhoto> { composers.current }
+    func hasDraft(_ ref: CodeSessionRef) -> Bool {
+        guard let other = composers.editor(for: ref) else { return false }
+        return other.hasDraft && !other.saying
+    }
+
+    var draft: String {
+        get { editor.draft }
+        set { editor.draft = newValue }
+    }
+    private(set) var photos: [CodeDraftPhoto] {
+        get { editor.photos }
+        set { editor.photos = newValue }
+    }
+    private(set) var photosPreparing: Int {
+        get { editor.photosPreparing }
+        set { editor.photosPreparing = newValue }
+    }
+    private(set) var saying: Bool {
+        get { editor.saying }
+        set { editor.saying = newValue }
+    }
+    private(set) var sayFailure: String? {
+        get { editor.sayFailure }
+        set { editor.sayFailure = newValue }
+    }
+    private var lastSent: String? {
+        get { editor.lastSent }
+        set { editor.lastSent = newValue }
+    }
+    private(set) var ttyWait: CodeSayOutcome? {
+        get { editor.ttyWait }
+        set { editor.ttyWait = newValue }
+    }
+    private(set) var queued: [String] {
+        get { editor.queued }
+        set { editor.queued = newValue }
+    }
+    private var queuedWhy: [CodeSayOutcome] {
+        get { editor.queuedWhy }
+        set { editor.queuedWhy = newValue }
+    }
+    private var queuedPhotos: [[CodeDraftPhoto]] {
+        get { editor.queuedPhotos }
+        set { editor.queuedPhotos = newValue }
+    }
+
+    private(set) var documents: [URL] {
+        get { editor.documents }
+        set { editor.documents = newValue }
+    }
+
+    func addDocuments(_ urls: [URL]) {
+        guard openRef?.isCodex == true, !saying else { return }
+        var seen = Set(documents)
+        let added = urls.filter { seen.insert($0).inserted }
+        guard documents.count + added.count <= 8 else {
+            sayFailure = String(localized: "Choose up to 8 files per reply.")
+            return
+        }
+        sayFailure = nil
+        documents += added
+    }
+
+    func removeDocument(_ url: URL) {
+        guard !saying else { return }
+        documents.removeAll { $0 == url }
+    }
+
     typealias Reply = CodeOutbox<CodeDraftPhoto>.Item
     private var outbox = CodeOutbox<CodeDraftPhoto>()
     var pendingReplies: [Reply] { outbox.session(openRef) }
+    var trackedReplies: [Reply] { outbox.items }
+    func attention(for ref: CodeSessionRef) -> Reply? { outbox.attention(for: ref) }
+
+    /// The phone can inspect a blocked reply on Screen without disturbing its draft.
+    var inspectedReply: UUID?
+    func receipt(for id: UUID) -> CodeReply? {
+        trackedReplies.first { $0.id == id }?.receipt ?? snapshot?.replies?.first { $0.id == id }
+    }
+
+    func restrictDrafts(to permissions: Permissions) {
+        composers.discard { ref in
+            ref.isCodex ? !permissions.contains(.codexReply) : !permissions.contains(.codeSteer)
+        }
+    }
 
     func forgetReplies() {
+        inspectedReply = nil
         outbox = CodeOutbox()
         snapshot?.replies = nil
     }
-    /// Why each queued reply waits, in the same order (lane busy-fix): a question, a turn, a draft or typing at the Mac.
-    private var queuedWhy: [CodeSayOutcome] = []
-    /// The photos of each queued reply, in the same order, so a reply Ferry Host gives up on comes back whole and a
-    /// photo-only reply settles by its picture count (review F3).
-    private var queuedPhotos: [[CodeDraftPhoto]] = []
+
     /// What an interrupt or stop did, for a moment.
     private(set) var controlNote: String?
     // Lane tty (CODE-TTY-8 to 10): a reply to a session in iTerm that waits for the owner's draft or typing at the
     // Mac, the words of the last reply sent (an Interrupt can hand them back), the sessions whose first-time line was
     // shown, and the menu command refused for an iTerm session (shown with Type at the Mac).
-    private(set) var ttyWait: CodeSayOutcome?
-    private var lastSent: String?
     private(set) var ttyIntroShown: Set<String> = []
     var ttyMenuRefusal: String?
     private var controlNoteClear: Task<Void, Never>?
@@ -288,6 +355,7 @@ final class CodeModel {
 
     func removeCodex() {
         if openRef?.isCodex == true { closeSession() }
+        composers.discard { $0.isCodex }
         snapshot?.sessions.removeAll { $0.account == CodeSessionRef.codexAccount }
         snapshot?.status.accounts.removeAll { $0.id == CodeSessionRef.codexAccount }
     }
@@ -305,6 +373,8 @@ final class CodeModel {
         failures = [:]
         advance?.cancel()
         clearSession()
+        composers = CodeComposers()
+        pendingAlert = nil
         newOpen = false
         terminal.reset()
         dismissBanner()
@@ -404,15 +474,28 @@ final class CodeModel {
         sendWatch(connection)
     }
 
-    /// Also on every new session with the Mac, so a reconnect brings the list back at once.
+    /// A pull to refresh and reconnect both read the same per-phone snapshot.
+    /// A read for a previous Mac, session or visibility state cannot replace it.
     func sendWatch(_ connection: MacConnection?) {
-        guard let connection, connection.supportsCode, connection.permissions.seesCode else { return }
+        guard let connection else { return }
+        Task { [weak self] in _ = await self?.refreshStatus(connection) }
+    }
+
+    func refreshStatus(_ connection: MacConnection) async -> String? {
+        guard connection === AppModel.shared.connection, connection.supportsCode, connection.permissions.seesCode else { return nil }
         let on = watching
-        Task { [weak self] in
-            guard case .code(let snap)? = try? await connection.run(.codeWatch(on)) else { return }
-            guard let self, connection === AppModel.shared.connection, connection.permissions.seesCode, on == self.watching else { return }
-            self.apply(snap)
-            if !connection.permissions.contains(.codexRead) || connection.state == .locked { self.removeCodex() }
+        let epoch = connection.sessionEpoch
+        let permissions = connection.permissions
+        do {
+            guard case .code(let snap) = try await connection.run(.codeWatch(on)),
+                  connection === AppModel.shared.connection, on == watching,
+                  connection.sessionEpoch == epoch, permissions == connection.permissions else { return nil }
+            apply(snap)
+            if !permissions.contains(.codexRead) || connection.state == .locked { removeCodex() }
+            return nil
+        } catch {
+            guard connection === AppModel.shared.connection, connection.sessionEpoch == epoch else { return nil }
+            return CodeModel.message(error)
         }
     }
 
@@ -443,6 +526,7 @@ final class CodeModel {
         if openRef != nil { stopFollowing() }
         clearSession()
         openRef = ref
+        composers.select(ref)
         lastLooked = (UserDefaults.standard.dictionary(forKey: "codeLastLooked")?["\(ref.account)/\(ref.sessionID)"] as? Double)
             .map { Date(timeIntervalSince1970: $0) }
         openHint = hint
@@ -474,16 +558,8 @@ final class CodeModel {
         startedNote = nil
         firstPageAt = nil
         following = false
-        draft = ""
-        photos = []
-        saying = false
-        sayFailure = nil
-        ttyWait = nil
+        composers.select(nil)
         ttyMenuRefusal = nil
-        queued = []
-        queuedPhotos = []
-        queuedWhy = []
-        photosPreparing = 0
         controlNote = nil
         composing = false
         paletteOpen = false
@@ -587,7 +663,9 @@ final class CodeModel {
     private func continueIn(_ next: String) {
         guard let ref = openRef else { return }
         stopFollowing()
-        openRef = CodeSessionRef(account: ref.account, sessionID: next)
+        let destination = CodeSessionRef(account: ref.account, sessionID: next)
+        composers.continued(in: destination)
+        openRef = destination
         readNewest(after: entries.last?.time)
     }
 
@@ -655,17 +733,16 @@ final class CodeModel {
         guard photosPreparing == 0 else { return }
         // A slash command goes alone: Claude Code would read "[Image #1] /compact" as a prompt. The photos stay in
         // the strip for the next reply (review F23).
-        let command = draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
+        let command = openRef?.isCodex != true && draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
         say(text: draft, photos: command ? [] : photos)
     }
 
     /// The Mac takes photos into a reply (its welcome lists `codePhotosFeature`).
     var photosSupported: Bool {
-        if openRef?.isCodex == true { return false }
         #if DEBUG
         if CodeFixture.active { return true }
         #endif
-        return AppModel.shared.connection?.welcome?.features?.contains(codePhotosFeature) == true
+        return AppModel.shared.connection?.welcome?.features?.contains(openRef?.isCodex == true ? codexPhotosFeature : codePhotosFeature) == true
     }
 
     var canAddPhoto: Bool { photos.count + photosPreparing < CodePhoto.maxPerReply }
@@ -718,22 +795,22 @@ final class CodeModel {
 
     /// Picked from the library, already reserved: loaded and made ready one at a time, so only one original is in
     /// memory at once (a ProRAW original can pass 50 MB; review F23), then added in the order picked; a picture whose
-    /// bytes did not load is reported, never dropped silently. The session is the one open when they were picked: if
-    /// another opens meanwhile, they are dropped and its own count is left alone.
+    /// bytes did not load is reported, never dropped silently. The session is the one open when they were picked: the
+    /// captured editor also receives the photos if the owner leaves the chat during preparation.
     func addPhotos(_ items: [PhotosPickerItem], reserved: Int) {
         guard let ref = openRef else { photosPreparing = max(0, photosPreparing - reserved); return }
-        let gen = sessionGen
-        Task { [weak self] in
+        let owner = editor
+        Task { [weak owner] in
             var made: [CodeDraftPhoto?] = []
             for item in items {
                 let data = try? await item.loadTransferable(type: Data.self)
                 made.append(await Task.detached(priority: .userInitiated) { data.flatMap { CodePhotoMaker.make($0, for: ref) } }.value)
             }
-            guard let self, self.sessionGen == gen else { return }
-            self.photosPreparing = max(0, self.photosPreparing - reserved)
-            self.photos += made.compactMap { $0 }
+            guard let owner else { return }
+            owner.photosPreparing = max(0, owner.photosPreparing - reserved)
+            owner.photos += made.compactMap { $0 }
             if made.contains(where: { $0 == nil }) {
-                self.sayFailure = String(localized: "That picture could not be read. Try another one.")
+                owner.sayFailure = String(localized: "That picture could not be read. Try another one.")
             }
         }
     }
@@ -742,13 +819,13 @@ final class CodeModel {
     func addPhoto(_ image: UIImage) {
         guard let ref = openRef, canAddPhoto else { return }
         photosPreparing += 1
-        let gen = sessionGen
-        Task.detached(priority: .userInitiated) {
+        let owner = editor
+        Task.detached(priority: .userInitiated) { [weak owner] in
             let made = CodePhotoMaker.make(image, for: ref)
-            await MainActor.run { [weak self] in
-                guard let self, self.sessionGen == gen else { return }
-                self.photosPreparing = max(0, self.photosPreparing - 1)
-                if let made { self.photos.append(made) } else { self.sayFailure = String(localized: "That picture could not be read. Try another one.") }
+            await MainActor.run { [weak owner] in
+                guard let owner else { return }
+                owner.photosPreparing = max(0, owner.photosPreparing - 1)
+                if let made { owner.photos.append(made) } else { owner.sayFailure = String(localized: "That picture could not be read. Try another one.") }
             }
         }
     }
@@ -776,10 +853,10 @@ final class CodeModel {
         photos.removeAll { p in sending.contains { $0.id == p.id } }
         sayFailure = nil
         saying = true
-        let gen = sessionGen
+        let owner = editor
         Task { [weak self] in
             guard let self else { return }
-            defer { if self.sessionGen == gen { self.saying = false } }
+            defer { owner.saying = false }
             @MainActor func current() -> Bool {
                 connection === AppModel.shared.connection && self.outbox.items.contains { $0.id == id }
             }
@@ -795,7 +872,7 @@ final class CodeModel {
                 submitted = true
                 _ = try await self.run(.codeSay(say))
                 self.outbox.acknowledge(id)
-                if self.sessionGen == gen { self.lastSent = text }
+                owner.lastSent = text
             } catch {
                 guard current() else { return }
                 let failure = error as? CommandFailure
@@ -808,7 +885,7 @@ final class CodeModel {
         }
     }
 
-    func cancel(_ item: Reply) {
+    func cancel(_ item: Reply, onFailure: (@MainActor (String) -> Void)? = nil) {
         guard tracksReplies, item.receipt.state.canCancel, !item.uploading else { return }
         let connection = AppModel.shared.connection
         Task { [weak self] in
@@ -817,8 +894,10 @@ final class CodeModel {
                 _ = try await self.run(.codeCancelReply(item.receipt.session, item.id))
                 // The command only requests cancellation. Wait for the matching receipt.
             } catch {
-                if connection === AppModel.shared.connection, self.openRef == item.receipt.session {
-                    self.sayFailure = CodeModel.message(error)
+                if connection === AppModel.shared.connection {
+                    let message = CodeModel.message(error)
+                    onFailure?(message)
+                    if self.openRef == item.receipt.session { self.sayFailure = message }
                     self.sendWatch(connection)
                 }
             }
@@ -840,7 +919,8 @@ final class CodeModel {
     func say(text raw: String, photos sending: [CodeDraftPhoto] = []) {
         guard let ref = openRef, !saying else { return }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !sending.isEmpty else { return }
+        let uploads = ref.isCodex ? documents : []
+        guard !text.isEmpty || !sending.isEmpty || !uploads.isEmpty else { return }
         if !ref.isCodex && tracksReplies {
             guard !pendingReplies.contains(where: { $0.uploading }) else {
                 sayFailure = String(localized: "Wait for the previous upload to finish.")
@@ -851,34 +931,58 @@ final class CodeModel {
         }
         saying = true
         sayFailure = nil
-        let gen = sessionGen
+        let owner = editor
+        let connection = AppModel.shared.connection
+        let generation = connection?.teardowns
         Task { [weak self] in
+            guard let self else { return }
+            defer { owner.saying = false }
+            // Returning to the list is allowed. A change of Mac or lost access
+            // must stop all later uploads, even on the untracked and Codex paths.
+            @MainActor func current() -> Bool {
+                connection === AppModel.shared.connection && self.composers.editor(for: ref) === owner
+            }
             do {
-                // Each photo first, then the reply naming them. A photo the Mac already holds from a failed try goes
-                // again: the Mac keeps it by its id.
-                for p in sending {
-                    _ = try await self?.run(.codePhoto(CodePhoto(session: ref, id: p.id, jpeg: p.jpeg)), timeout: 30)
+                @MainActor func checkTarget() throws {
+                    guard current(),
+                          generation == connection?.teardowns else {
+                        throw CommandFailure(.failed, String(localized: "The connection closed before it finished. Send it again."))
+                    }
                 }
-                // The Mac answers once the reply shows in the transcript (up to 15 s) or once it is queued.
-                // `turnWait`: this phone words a reply waiting on a turn as such (lane busy-fix).
-                let v = try await self?.run(.codeSay(CodeSay(session: ref, text: text, photos: sending.map(\.id), turnWait: true)), timeout: 45)
-                guard let self, self.sessionGen == gen else { return }
-                self.saying = false
-                guard case .codeSaid(let outcome)? = v else { return }
-                if CodeModel.same(self.draft, text) { self.draft = "" }
-                if !sending.isEmpty { self.photos.removeAll { p in sending.contains { $0.id == p.id } } }
-                self.lastSent = text
-                if outcome == .waitingDraft || outcome == .waitingTyping { self.ttyWait = outcome }
-                if outcome == .queued || outcome == .waitingTurn || outcome == .waitingDraft || outcome == .waitingTyping,
-                   !self.entries.contains(where: { $0.kind == .prompt && CodeModel.same($0.text, text) && $0.time > Date().addingTimeInterval(-60) }) {
-                    self.queued.append(text.isEmpty ? CodeModel.photoCount(sending.count) : text)
-                    self.queuedPhotos.append(sending)
-                    self.queuedWhy.append(outcome)
+                var paths: [String] = []
+                for url in uploads {
+                    try checkTarget()
+                    guard let connection else { throw CommandFailure(.failed, String(localized: "Not connected to the Mac.")) }
+                    let name = try await AppModel.shared.files.attach(url, to: connection)
+                    paths.append("~/Downloads/" + name)
+                }
+                for p in sending {
+                    try checkTarget()
+                    _ = try await self.run(.codePhoto(CodePhoto(session: ref, id: p.id, jpeg: p.jpeg)), timeout: 30)
+                }
+                try checkTarget()
+                var prompt = text
+                if !paths.isEmpty {
+                    let list = try JSONEncoder().encode(paths)
+                    prompt += (text.isEmpty ? "" : "\n\n") + "Files on this Mac: " + String(decoding: list, as: UTF8.self)
+                }
+                let v = try await self.run(.codeSay(CodeSay(session: ref, text: prompt, photos: sending.map(\.id), turnWait: true)), timeout: 45)
+                guard case .codeSaid(let outcome) = v else { return }
+                if CodeModel.same(owner.draft, text) { owner.draft = "" }
+                owner.photos.removeAll { p in sending.contains { $0.id == p.id } }
+                owner.documents.removeAll { uploads.contains($0) }
+                owner.lastSent = prompt
+                if outcome == .waitingDraft || outcome == .waitingTyping { owner.ttyWait = outcome }
+                let shown = self.openRef == ref && self.entries.contains {
+                    $0.kind == .prompt && CodeModel.same($0.text, prompt) && $0.time > Date().addingTimeInterval(-60)
+                }
+                if !shown && [.queued, .waitingTurn, .waitingDraft, .waitingTyping].contains(outcome) {
+                    owner.queued.append(prompt.isEmpty ? CodeModel.photoCount(sending.count) : prompt)
+                    owner.queuedPhotos.append(sending)
+                    owner.queuedWhy.append(outcome)
                 }
             } catch {
-                guard let self, self.sessionGen == gen else { return }
-                self.saying = false
-                self.sayFailure = CodeModel.message(error)
+                owner.sayFailure = CodeModel.message(error)
             }
         }
     }
@@ -900,6 +1004,7 @@ final class CodeModel {
                 _ = try await self?.run(.codeRemove(ref), timeout: 45)
                 guard let self else { return }
                 if self.openRef == ref { self.closeSession() }
+                self.composers.discard { $0 == ref }
                 AppModel.shared.notice = String(localized: "Removed from the list. Its conversation is kept; Resume can open it.")
             } catch {
                 guard let self else { return }
@@ -980,6 +1085,10 @@ final class CodeModel {
     func queuedReason(_ i: Int) -> CodeSayOutcome { i < queuedWhy.count ? queuedWhy[i] : .queued }
 
     #if DEBUG
+    func seedOriginal(_ receipt: CodeReply) {
+        outbox.prepare(CodeSay(session: receipt.session, text: receipt.preview, replyID: receipt.id), photos: [])
+    }
+
     /// Test runs only: seeds the composer's states for screenshots.
     func fixtureSeed(draft: String? = nil, queued: [String] = [], why: CodeSayOutcome = .queued, failure: String? = nil) {
         if let draft { self.draft = draft }
@@ -993,6 +1102,11 @@ final class CodeModel {
     private func fixtureAnswered(_ ask: CodeAsk, _ decision: CodeDecision) {
         guard var snap = snapshot else { return }
         snap.asks.removeAll { $0.id == ask.id }
+        if CodeFixture.env["FERRY_NATIVE_PREVIEW"] == "1",
+           let i = snap.sessions.firstIndex(where: { $0.account == ask.account && $0.sessionID == ask.sessionID }) {
+            snap.sessions[i].state = .working
+            snap.sessions[i].waitingFor = nil
+        }
         let outcome: CodeWithdrawal.Outcome
         switch decision {
         case .deny, .keepPlanning: outcome = .denied

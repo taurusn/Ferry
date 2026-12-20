@@ -1,6 +1,396 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Last known status. Reconnect to the Mac for updates." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه آخر حالة معروفة. أعد الاتصال بالماك لتحديثها."
+          }
+        }
+      }
+    },
+    "No picture arrived from the Mac. Try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم تصل صورة من الماك. حاول مرة أخرى."
+          }
+        }
+      }
+    },
+    "Reconnect" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة الاتصال"
+          }
+        }
+      }
+    },
+    "Reconnecting to the Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إعادة الاتصال بالماك"
+          }
+        }
+      }
+    },
+    "Reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ردّ"
+          }
+        }
+      }
+    },
+    "The Mac is asleep." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الماك في وضع السكون."
+          }
+        }
+      }
+    },
+    "Unlock your Mac to see its screen." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح قفل الماك لعرض شاشته."
+          }
+        }
+      }
+    },
+    "Back to Code" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العودة إلى الكود"
+          }
+        }
+      }
+    },
+    "Check delivery" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحقّق من الإرسال"
+          }
+        }
+      }
+    },
+    "Check on Screen" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عرض شاشة الماك"
+          }
+        }
+      }
+    },
+    "Check the hotspot again…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحقّق من نقطة الاتصال مجددًا…"
+          }
+        }
+      }
+    },
+    "Draft" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسودة"
+          }
+        }
+      }
+    },
+    "Drafts" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المسودات"
+          }
+        }
+      }
+    },
+    "Hotspot retry" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة تجربة نقطة الاتصال"
+          }
+        }
+      }
+    },
+    "Replies" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الردود"
+          }
+        }
+      }
+    },
+    "Simulate finishing the draft" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محاكاة إنهاء المسودة"
+          }
+        }
+      }
+    },
+    "There’s a draft in Claude on the Mac. Your reply waits until the prompt is empty." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هناك مسودة في Claude على الماك. سيُرسل ردك عندما يفرغ حقل الكتابة."
+          }
+        }
+      }
+    },
+    "Unfinished Mac draft" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مسودة على الماك"
+          }
+        }
+      }
+    },
+    "Back to Pad" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العودة إلى اللوحة"
+          }
+        }
+      }
+    },
+    "Cancel reply" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إلغاء الرد"
+          }
+        }
+      }
+    },
+    "Cancel this reply?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد إلغاء هذا الرد؟"
+          }
+        }
+      }
+    },
+    "Demo Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ماك تجريبي"
+          }
+        }
+      }
+    },
+    "Field journal" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يوميات الرحلة"
+          }
+        }
+      }
+    },
+    "Hide pad" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إخفاء اللوحة"
+          }
+        }
+      }
+    },
+    "Keep waiting" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متابعة الانتظار"
+          }
+        }
+      }
+    },
+    "Last light" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آخر ضوء"
+          }
+        }
+      }
+    },
+    "No pending replies" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد ردود معلّقة"
+          }
+        }
+      }
+    },
+    "No requests right now" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد طلبات الآن"
+          }
+        }
+      }
+    },
+    "No sessions running" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد جلسات تعمل الآن"
+          }
+        }
+      }
+    },
+    "Notes" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الملاحظات"
+          }
+        }
+      }
+    },
+    "Open chat" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح المحادثة"
+          }
+        }
+      }
+    },
+    "Pending" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "معلّق"
+          }
+        }
+      }
+    },
+    "Pending replies" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الردود المعلّقة"
+          }
+        }
+      }
+    },
+    "Recent replies" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الردود الأخيرة"
+          }
+        }
+      }
+    },
+    "Screen options" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خيارات الشاشة"
+          }
+        }
+      }
+    },
+    "This simulator uses a sample desktop and sessions. Nothing is sent to a Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعرض المحاكي سطح مكتب وجلسات تجريبية. لن يُرسل شيء إلى الماك."
+          }
+        }
+      }
+    },
+    "We made it just before sunset." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وصلنا قبل الغروب بقليل."
+          }
+        }
+      }
+    },
+    "Zoom in" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تكبير"
+          }
+        }
+      }
+    },
+    "Zoom out" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تصغير"
+          }
+        }
+      }
+    },
     "Switch Mac to Finder" : {
       "localizations" : {
         "ar" : {
@@ -9629,6 +10019,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "· %@"
+          }
+        }
+      }
+    },
+    "Choose Files" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيار ملفات"
+          }
+        }
+      }
+    },
+    "Add attachment" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إضافة مرفق"
+          }
+        }
+      }
+    },
+    "Remove file" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إزالة الملف"
+          }
+        }
+      }
+    },
+    "Choose up to 8 files per reply." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر ٨ ملفات كحد أقصى لكل رد."
+          }
+        }
+      }
+    },
+    "Files are saved to Downloads on your Mac when you send." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُحفظ الملفات في مجلد التنزيلات على الـ Mac عند الإرسال."
+          }
+        }
+      }
+    },
+    "Allow Files for this phone in Ferry Host settings." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسمح لهذا الهاتف بإرسال الملفات من إعدادات Ferry Host."
+          }
+        }
+      }
+    },
+    "Send up to 32 KB of text and four photos to Codex." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكنك إرسال نص حتى ٣٢ كيلوبايت وأربع صور إلى Codex."
+          }
+        }
+      }
+    },
+    "A photo is missing. Send the reply again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إحدى الصور مفقودة. أعد إرسال الرد."
+          }
+        }
+      }
+    },
+    "Too many unsent photos on the Mac." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هناك صور كثيرة لم تُرسل بعد على الـ Mac."
           }
         }
       }

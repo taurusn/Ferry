@@ -444,7 +444,7 @@ struct CodeCard: View {
         HStack(spacing: 8) {
             if n > 1 {
                 Button("Back") { withAnimation(Tok.feedback) { page = max(0, page - 1) } }
-                    .buttonStyle(LoomButtonStyle(kind: .line, height: 54))
+                    .modifier(QuestionAction(primary: false))
                     .disabled(page == 0 || ended != nil || busy)
             }
             Button {
@@ -455,7 +455,7 @@ struct CodeCard: View {
                     withAnimation(Tok.feedback) { page += 1 }
                 }
             } label: { busyLabel(last ? (n > 1 ? "Send answers" : "Send answer") : "Next question") }
-                .buttonStyle(LoomButtonStyle(kind: .fill, height: 54))
+                .modifier(QuestionAction(primary: true))
                 .disabled(!answered(page) || (last && !(0..<n).allSatisfy(answered)))
         }
     }
@@ -514,6 +514,24 @@ struct CodeCard: View {
                 WeaveIndicator(color: palette.onAccent, lineWidth: 1.4).frame(width: 22)
             }
             Text(title)
+        }
+    }
+}
+
+private struct QuestionAction: ViewModifier {
+    let primary: Bool
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if primary {
+                content.buttonStyle(.glassProminent).controlSize(.large)
+                    .buttonSizing(.flexible).tint(palette.accent).foregroundStyle(palette.onAccent)
+            } else {
+                content.buttonStyle(.glass).controlSize(.large)
+            }
+        } else {
+            content.buttonStyle(LoomButtonStyle(kind: primary ? .fill : .line, height: 54))
         }
     }
 }

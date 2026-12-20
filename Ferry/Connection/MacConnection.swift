@@ -595,6 +595,7 @@ final class MacConnection {
             // Ferry Code: a phone without the grant keeps nothing; one with it asks for the list again (CODE-LIST-1).
             if !w.permissions.seesCode || !supportsCode { AppModel.shared.code.reset() }
             else {
+                AppModel.shared.code.restrictDrafts(to: w.permissions)
                 if !w.permissions.contains(.codeSteer) { AppModel.shared.code.forgetReplies() }
                 AppModel.shared.code.sendWatch(self)
                 // The Mac's follow lived on the old session: an open conversation reads again and follows again.
@@ -680,6 +681,7 @@ final class MacConnection {
             if !p.seesCode || (prior.contains(.codeAnswer) && !p.contains(.codeAnswer)) {
                 code.reset()
             } else if !p.contains(.codexRead) { code.removeCodex() }
+            code.restrictDrafts(to: p)
             if !p.contains(.codeSteer) { code.forgetReplies() }
             if p.seesCode { code.sendWatch(self) }
         case .displays(let d): displays = d
